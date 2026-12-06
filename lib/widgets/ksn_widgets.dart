@@ -293,7 +293,7 @@ class KsnPill extends StatelessWidget {
           Icon(icon, size: 14, color: fg),
           const SizedBox(width: 4),
         ],
-        Text(label, style: KsnText.labelSm.colored(fg)),
+        Flexible(child: Text(label, style: KsnText.labelSm.colored(fg))),
       ],
     ),
   );
@@ -539,15 +539,20 @@ class KsnSectionHeader extends StatelessWidget {
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     crossAxisAlignment: CrossAxisAlignment.center,
     children: [
-      Text(title, style: KsnText.headlineSm),
-      if (action != null)
-        GestureDetector(
-          onTap: onAction,
-          child: Text(
-            action!,
-            style: KsnText.labelMd.colored(KsnColors.primary),
+      Expanded(child: Text(title, style: KsnText.headlineSm)),
+      if (action != null) ...[
+        const SizedBox(width: 8),
+        Flexible(
+          child: GestureDetector(
+            onTap: onAction,
+            child: Text(
+              action!,
+              style: KsnText.labelMd.colored(KsnColors.primary),
+              textAlign: TextAlign.end,
+            ),
           ),
         ),
+      ],
     ],
   );
 }
@@ -701,10 +706,12 @@ class KsnFavoriteButton extends StatelessWidget {
     required this.saved,
     required this.onTap,
     this.size = 36,
+    this.savedColor = KsnColors.error,
   });
   final bool saved;
   final VoidCallback onTap;
   final double size;
+  final Color savedColor;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -719,7 +726,7 @@ class KsnFavoriteButton extends StatelessWidget {
       child: Icon(
         saved ? Icons.favorite : Icons.favorite_border,
         size: 20,
-        color: saved ? KsnColors.error : KsnColors.onSurface,
+        color: saved ? savedColor : KsnColors.onSurface,
       ),
     ),
   );

@@ -45,9 +45,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final featured = [lots[0], lots[1]];
-    final textScaler = MediaQuery.textScalerOf(context);
-    final featuredCardHeight =
-        252 + textScaler.scale(26) - 26 + textScaler.scale(20) - 20;
     final visit = siteVisits.first;
     return SafeArea(
       bottom: false,
@@ -57,45 +54,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              PopupMenuButton<String>(
-                onSelected: (v) => setState(() => _province = v),
-                offset: const Offset(0, 40),
-                color: KsnColors.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(KsnRadius.md),
-                  side: const BorderSide(color: KsnColors.outlineVariant),
-                ),
-                itemBuilder: (_) => [
-                  for (final p in ['Negros Occidental', 'Negros Oriental'])
-                    PopupMenuItem(
-                      value: p,
-                      child: Row(
-                        children: [
-                          Expanded(child: Text(p, style: KsnText.bodyMd)),
-                          if (p == _province)
-                            const Icon(
-                              Icons.check,
-                              size: 18,
-                              color: KsnColors.primary,
-                            ),
-                        ],
+              Expanded(
+                child: PopupMenuButton<String>(
+                  onSelected: (v) => setState(() => _province = v),
+                  offset: const Offset(0, 40),
+                  color: KsnColors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(KsnRadius.md),
+                    side: const BorderSide(color: KsnColors.outlineVariant),
+                  ),
+                  itemBuilder: (_) => [
+                    for (final p in ['Negros Occidental', 'Negros Oriental'])
+                      PopupMenuItem(
+                        value: p,
+                        child: Row(
+                          children: [
+                            Expanded(child: Text(p, style: KsnText.bodyMd)),
+                            if (p == _province)
+                              const Icon(
+                                Icons.check,
+                                size: 18,
+                                color: KsnColors.primary,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                ],
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.location_on,
-                      size: 22,
-                      color: KsnColors.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(_province, style: KsnText.titleMd),
-                    const Icon(Icons.expand_more, size: 22),
                   ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.location_on,
+                        size: 22,
+                        color: KsnColors.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          _province,
+                          style: KsnText.titleMd,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const Icon(Icons.expand_more, size: 22),
+                    ],
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               KsnIconButton(
                 Icons.notifications_none,
                 filled: true,
@@ -153,10 +160,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
                 for (var i = 0; i < 4; i++) ...[
                   KsnChip(
@@ -179,23 +185,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onAction: () => context.push('/results'),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: featuredCardHeight,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: featured.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (c, i) =>
-                  _lotCard(c, ref, featured[i], width: 280, aspect: 16 / 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < featured.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  _lotCard(
+                    context,
+                    ref,
+                    featured[i],
+                    width: 280,
+                    aspect: 16 / 10,
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 24),
           Text('Browse by city', style: KsnText.headlineSm),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
                 for (final c in cityChips) ...[
                   KsnChip(

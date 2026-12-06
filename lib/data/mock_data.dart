@@ -123,7 +123,7 @@ const lots = <LotListing>[
   LotListing(
     id: 'dauin-900',
     title: '900 sqm Coastal Lot in Dauin',
-    barangay: 'Masaplod',
+    barangay: 'Masaplod Norte',
     municipality: 'Dauin',
     province: 'Negros Oriental',
     pricePhp: 7200000,

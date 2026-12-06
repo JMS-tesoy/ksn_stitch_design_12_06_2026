@@ -74,6 +74,11 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
         )
         .toList();
     final occ = all.where((l) => l.province == 'Negros Occidental').length;
+    final tabs = [
+      'All (${all.length})',
+      'Occidental ($occ)',
+      'Oriental (${all.length - occ})',
+    ];
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -81,26 +86,47 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
         children: [
           Row(
             children: [
-              Text('Saved lots', style: KsnText.headlineMd),
-              const SizedBox(width: 8),
-              KsnPill('${all.length}'),
-              const Spacer(),
-              GestureDetector(
-                onTap: () => context.go('/buyer/map'),
+              Expanded(
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.map_outlined,
-                      size: 18,
-                      color: KsnColors.primary,
+                    Flexible(
+                      child: Text('Saved lots', style: KsnText.headlineMd),
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Map view',
-                      style: KsnText.labelMd.colored(KsnColors.primary),
+                    const SizedBox(width: 8),
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 28),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 5,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: KsnColors.primaryContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${all.length}',
+                        textAlign: TextAlign.center,
+                        style: KsnText.labelSm.colored(
+                          KsnColors.onPrimaryContainer,
+                        ),
+                      ),
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: () => context.go('/buyer/map'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: KsnColors.onSurface,
+                  side: const BorderSide(color: KsnColors.outlineVariant),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(KsnRadius.md),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  minimumSize: const Size(0, 40),
+                ),
+                child: Text('Map view', style: KsnText.labelMd),
               ),
             ],
           ),
@@ -108,22 +134,34 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
           KsnCard(
             color: KsnColors.secondaryContainer.withValues(alpha: .5),
             borderColor: KsnColors.warmSand,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                const Icon(Icons.trending_down, color: KsnColors.secondary),
-                const SizedBox(width: 12),
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: const BoxDecoration(
+                    color: KsnColors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.trending_down,
+                    color: KsnColors.onPrimary,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         '1 price drop this week',
-                        style: KsnText.titleMd.copyWith(fontSize: 15),
+                        style: KsnText.bodyLg.weight(FontWeight.w500),
                       ),
                       Text(
                         'Valencia Highland Lot reduced by ₱150,000',
-                        style: KsnText.labelMd.variant,
+                        style: KsnText.bodyMd,
                       ),
                     ],
                   ),
@@ -132,14 +170,21 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          KsnTabBarLite(
-            tabs: [
-              'All (${all.length})',
-              'Occidental ($occ)',
-              'Oriental (${all.length - occ})',
-            ],
-            index: _tab,
-            onChanged: (i) => setState(() => _tab = i),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < tabs.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  KsnChip(
+                    tabs[i],
+                    compact: true,
+                    selected: i == _tab,
+                    onTap: () => setState(() => _tab = i),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           KsnCard(
@@ -148,7 +193,11 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
             onTap: () => context.push('/compare-lots'),
             child: Row(
               children: [
-                const Icon(Icons.compare_arrows, color: KsnColors.primary),
+                const Icon(
+                  Icons.compare_arrows,
+                  color: KsnColors.primary,
+                  size: 18,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -194,8 +243,12 @@ class _SavedCard extends ConsumerWidget {
       'bacolod-1200' => 'Corner Lot',
       _ => lot.tag ?? '',
     };
+    final barangay = lot.id == 'silay-500'
+        ? 'Brgy. ${lot.barangay}'
+        : lot.barangay;
     return Container(
       decoration: BoxDecoration(
+        color: KsnColors.surfaceLow,
         borderRadius: BorderRadius.circular(KsnRadius.lg),
         border: Border.all(color: KsnColors.outlineVariant),
       ),
@@ -203,38 +256,42 @@ class _SavedCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(lot.cover, fit: BoxFit.cover),
-                Positioned(
-                  left: 12,
-                  top: 12,
-                  child: lot.tag == 'Price Reduced'
-                      ? KsnPill.sand(badge)
-                      : KsnPill(badge),
+          Stack(
+            children: [
+              Image.asset(lot.cover, width: double.infinity),
+              Positioned(
+                left: 12,
+                top: 12,
+                child: lot.tag == 'Price Reduced'
+                    ? KsnPill.sand(badge)
+                    : KsnPill(
+                        badge,
+                        bg: KsnColors.primary,
+                        fg: KsnColors.onPrimary,
+                      ),
+              ),
+              Positioned(
+                right: 12,
+                top: 12,
+                child: KsnFavoriteButton(
+                  saved: true,
+                  savedColor: KsnColors.primary,
+                  onTap: () =>
+                      ref.read(savedLotsProvider.notifier).toggle(lot.id),
                 ),
-                Positioned(
-                  right: 12,
-                  top: 12,
-                  child: KsnFavoriteButton(
-                    saved: true,
-                    onTap: () =>
-                        ref.read(savedLotsProvider.notifier).toggle(lot.id),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Text(
                       php(lot.pricePhp),
@@ -250,8 +307,8 @@ class _SavedCard extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${lot.shortLabel} · ${lot.barangay}, ${lot.cityShort}',
-                  style: KsnText.bodyMd,
+                  '${lot.shortLabel} · $barangay, ${lot.cityShort}',
+                  style: KsnText.titleMd,
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -266,11 +323,15 @@ class _SavedCard extends ConsumerWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: KsnButton(
-                        label: 'View details',
-                        style: KsnButtonStyle.outlined,
-                        height: 44,
-                        onPressed: () => context.push('/property/${lot.id}'),
+                      child: Material(
+                        color: KsnColors.surface,
+                        borderRadius: BorderRadius.circular(KsnRadius.md),
+                        child: KsnButton(
+                          label: 'View details',
+                          style: KsnButtonStyle.outlined,
+                          height: 44,
+                          onPressed: () => context.push('/property/${lot.id}'),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),

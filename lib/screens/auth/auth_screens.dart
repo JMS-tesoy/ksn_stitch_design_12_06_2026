@@ -21,20 +21,46 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   Timer? _timer;
+  late final AnimationController _entrance;
+  late final Animation<double> _logoOpacity;
+  late final Animation<double> _logoScale;
+  late final Animation<double> _textOpacity;
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(seconds: 3), () {
+    _entrance = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _logoOpacity = _entrance.drive(
+      CurveTween(curve: const Interval(0, 2 / 3, curve: Curves.easeOut)),
+    );
+    _logoScale = Tween<double>(begin: .94, end: 1).animate(_logoOpacity);
+    _textOpacity = _entrance.drive(
+      CurveTween(curve: const Interval(2 / 9, 1, curve: Curves.easeOut)),
+    );
+    _entrance.forward();
+    _timer = Timer(const Duration(seconds: 5), () {
       if (mounted) context.go('/onboarding/browse');
     });
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _entrance.value = 1;
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _entrance.dispose();
     super.dispose();
   }
 
@@ -42,54 +68,156 @@ class _SplashScreenState extends State<SplashScreen> {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: KsnColors.primary,
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
-            child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              const SizedBox(height: 24),
-              Column(children: [
-                Container(
-                  width: 112,
-                  height: 112,
-                  decoration: BoxDecoration(
-                    color: KsnColors.primary,
-                    borderRadius: BorderRadius.circular(KsnRadius.xl),
-                    border: Border.all(color: Colors.white.withValues(alpha: .2)),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 15, offset: const Offset(0, 10))],
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Transform.scale(scale: 1.42, child: Image.asset(Assets.logo, fit: BoxFit.cover)),
-                ),
-                const SizedBox(height: 20),
-                Text('Kogihan Sa Negros', style: KsnText.displayMobile.onPrimary, textAlign: TextAlign.center),
-                const SizedBox(height: 8),
-                Text('Find your land in Negros.',
-                    style: KsnText.bodyLg.colored(Colors.white.withValues(alpha: .9)), textAlign: TextAlign.center),
-              ]),
-              Column(children: [
-                GestureDetector(
-                  onTap: () => context.go('/onboarding/browse'),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .15),
-                      borderRadius: BorderRadius.circular(KsnRadius.full),
-                      border: Border.all(color: Colors.white.withValues(alpha: .25)),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('Get started', style: KsnText.labelLg.onPrimary),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.arrow_forward, size: 20, color: Colors.white),
-                    ]),
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 64).clamp(
+                    0.0,
+                    double.infinity,
                   ),
                 ),
-                const SizedBox(height: 16),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.location_on_outlined, size: 20, color: KsnColors.secondaryContainer),
-                  const SizedBox(width: 4),
-                  Text('Negros Island, Philippines', style: KsnText.labelMd.colored(Colors.white.withValues(alpha: .8))),
-                ]),
-              ]),
-            ]),
+                child: IntrinsicHeight(
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FadeTransition(
+                                opacity: _logoOpacity,
+                                child: ScaleTransition(
+                                  scale: _logoScale,
+                                  child: Container(
+                                    width: 112,
+                                    height: 112,
+                                    decoration: BoxDecoration(
+                                      color: KsnColors.primary,
+                                      borderRadius: BorderRadius.circular(
+                                        KsnRadius.xl,
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: .2,
+                                        ),
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: .2,
+                                          ),
+                                          blurRadius: 15,
+                                          offset: const Offset(0, 10),
+                                        ),
+                                      ],
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(5),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          KsnRadius.xl - 5,
+                                        ),
+                                        child: Transform.scale(
+                                          scale: 1.42,
+                                          child: Image.asset(
+                                            Assets.logo,
+                                            fit: BoxFit.cover,
+                                            excludeFromSemantics: true,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                              FadeTransition(
+                                opacity: _textOpacity,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Kogihan Sa Negros',
+                                      style: KsnText.displayMobile.onPrimary,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Find your place in Negros.',
+                                      style: KsnText.bodyLg.colored(
+                                        Colors.white.withValues(alpha: .9),
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Column(children: [
+                        TextButton(
+                          onPressed: () => context.go('/onboarding/browse'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            backgroundColor: Colors.white.withValues(alpha: .15),
+                            minimumSize: const Size(48, 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(KsnRadius.full),
+                              side: BorderSide(
+                                color: Colors.white.withValues(alpha: .25),
+                              ),
+                            ),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Flexible(
+                              child: Text(
+                                'Get started',
+                                style: KsnText.labelLg.onPrimary,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Icon(Icons.arrow_forward, size: 20),
+                          ]),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 20,
+                              color: KsnColors.secondaryContainer,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Negros Island, Philippines',
+                                style: KsnText.labelMd.colored(
+                                  Colors.white.withValues(alpha: .8),
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ]),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       );

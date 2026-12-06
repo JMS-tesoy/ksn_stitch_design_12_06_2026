@@ -128,7 +128,12 @@ class BuyerShell extends ConsumerWidget {
                   items: [
                     const DockItem(Icons.home_outlined, 'Home'),
                     const DockItem(Icons.map_outlined, 'Map'),
-                    const DockItem(Icons.favorite_border, 'Saved'),
+                    DockItem(
+                      navigationShell.currentIndex == 2
+                          ? Icons.favorite
+                          : Icons.favorite_border,
+                      'Saved',
+                    ),
                     DockItem(
                       Icons.chat_bubble_outline,
                       'Messages',
