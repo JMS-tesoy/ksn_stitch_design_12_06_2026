@@ -1,0 +1,166 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Booking Confirmation — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <main class="min-h-[884px] w-full max-w-md mx-auto bg-background px-xl py-3xl flex flex-col justify-between gap-2xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <div aria-hidden="true" class="h-4"></div>
+
+    <section class="flex flex-col items-center text-center gap-xl">
+      <!-- Success Checkmark -->
+      <div class="w-20 h-20 rounded-full bg-primary-container/50 flex items-center justify-center">
+        <div class="w-14 h-14 rounded-full bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">check</span>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-xs">
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Site visit confirmed!</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty max-w-xs">
+          Clarisse Santos from Silay Realty Group will meet you at the property.
+        </p>
+      </div>
+
+      <!-- Summary Card -->
+      <article class="w-full text-left rounded-lg bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col">
+        <div class="p-lg flex items-center gap-md border-b border-outline-variant">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="500 sqm residential lot in Silay City" class="w-16 h-16 rounded-md object-cover shrink-0">
+          <div class="flex flex-col min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">₱2,800,000 · 500 sqm</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface truncate">Brgy. Guinhalaran, Silay City</span>
+          </div>
+        </div>
+
+        <div class="p-lg flex flex-col gap-md">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Date</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">Wed, Dec 9, 2026</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Time</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">10:30 AM</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Agent</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Clarisse Santos</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Actions -->
+    <footer class="flex flex-col gap-md">
+      <div class="grid grid-cols-2 gap-sm">
+        <a href="../messages/Messages.html" class="inline-flex items-center justify-center gap-xs px-md py-md rounded-md bg-secondary-container text-on-secondary-container font-label text-label-md border border-warm-sand hover:opacity-90">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">chat_bubble</span>
+          <span data-design-text-token="label-md">Message Agent</span>
+        </a>
+        <a href="../profile-visits/MySiteVisits.html" class="inline-flex items-center justify-center gap-xs px-md py-md rounded-md bg-surface-container-low text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">event_available</span>
+          <span data-design-text-token="label-md">My Site Visits</span>
+        </a>
+      </div>
+
+      <!-- COMPONENT: button-primary -->
+      <a href="../home/Home.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-sm px-2xl py-lg rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-90">
+        <span data-design-text-token="label-lg">Back to home</span>
+      </a>
+    </footer>
+  </main>
+
+
+</body></html>

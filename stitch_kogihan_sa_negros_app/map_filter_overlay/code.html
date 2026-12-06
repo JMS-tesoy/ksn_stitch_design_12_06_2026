@@ -1,0 +1,310 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Map Filter Overlay — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <main class="min-h-[884px] w-full max-w-md mx-auto relative overflow-hidden flex flex-col justify-between bg-surface-container" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Underlying Map Background -->
+    <img src="https://lh3.googleusercontent.com/aida/ALJJyrDIYroog85dPb1yXDjRNkpQCyhznDPXX76m5K19SqCinTBfUj2CyovoLAy-62HJX1drD_KDLqLtVDjFPz-z3Usi9lVmBAvCvuh8XfpstVDfrbo14kVodzPgPkh2THzB14U95Q_NXAGC5YWDL-Kx2u70rDl0nKGMxs73B7cO03E31Zd2465iEjK_ui5TUkaT4SIYKPzbJWi3qry4hJcj56OFPNmpSHpreuVLGsEiMldyDk9fi8Uij2re6fv4_WZZikw" alt="Terrain map of Silay and Bacolod in Negros Occidental" class="absolute inset-0 w-full h-full object-cover">
+
+    <!-- Underlying Map Header & Pins (Visible Above Overlay) -->
+    <div class="relative z-0 px-xl pt-lg flex flex-col gap-xl pointer-events-none" aria-hidden="true">
+      <div class="w-full flex items-center gap-sm">
+        <span class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface border border-outline-variant text-on-surface shrink-0">
+          <span class="material-symbols-outlined text-title-md">arrow_back</span>
+        </span>
+        <div class="flex-1 px-lg py-sm rounded-full bg-surface border border-outline-variant flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-xs min-w-0">
+            <span class="material-symbols-outlined text-title-md text-primary shrink-0">search</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface truncate">Silay &amp; Bacolod</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface tabular-nums shrink-0">86 lots</span>
+        </div>
+        <span class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-primary text-on-primary shrink-0">
+          <span class="material-symbols-outlined text-title-md">tune</span>
+        </span>
+      </div>
+
+      <!-- Peek of Map Pins Behind Scrim -->
+      <div class="relative h-24 w-full">
+        <span class="absolute top-2 left-1/4 px-md py-xs rounded-full bg-primary text-on-primary border-2 border-surface font-label text-label-md tabular-nums">₱2.8M</span>
+        <span class="absolute top-10 right-1/4 w-10 h-10 rounded-full bg-primary text-on-primary border-2 border-surface flex items-center justify-center font-label text-label-md tabular-nums">12</span>
+      </div>
+    </div>
+
+    <!-- Dimmed Scrim Over Map -->
+    <a href="../map-view/MapView.html" aria-label="Dismiss map filter overlay" class="absolute inset-0 z-10 bg-on-surface/45"></a>
+
+    <!-- Map Filter Overlay Sheet -->
+    <section role="dialog" aria-modal="true" aria-labelledby="map-filter-title" class="relative z-20 mt-auto w-full bg-surface rounded-t-xl border-t border-outline-variant flex flex-col overflow-hidden">
+      <!-- Drag Handle & Sheet Header -->
+      <header class="px-xl pt-md pb-lg border-b border-outline-variant flex flex-col gap-md">
+        <div class="w-10 h-1 rounded-full bg-outline-variant mx-auto" aria-hidden="true"></div>
+        <div class="flex items-center justify-between gap-md">
+          <div class="flex flex-col gap-xs">
+            <h1 id="map-filter-title" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Map display &amp; layers</h1>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Customize map view, overlays, and pins</p>
+          </div>
+          <!-- COMPONENT: button-icon -->
+          <a href="../map-view/MapView.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Close map options" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          </a>
+        </div>
+      </header>
+
+      <!-- Map Feature Controls -->
+      <div class="px-xl py-lg flex flex-col gap-xl">
+        <!-- Map Style -->
+        <div class="flex flex-col gap-sm">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Map style</span>
+          <div class="grid grid-cols-3 gap-sm">
+            <button type="button" aria-pressed="true" class="map-style-btn px-md py-md rounded-md bg-primary text-on-primary flex flex-col items-center gap-xs">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">terrain</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Terrain</span>
+            </button>
+            <button type="button" aria-pressed="false" class="map-style-btn px-md py-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface flex flex-col items-center gap-xs">
+              <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">satellite_alt</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Satellite</span>
+            </button>
+            <button type="button" aria-pressed="false" class="map-style-btn px-md py-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface flex flex-col items-center gap-xs">
+              <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">map</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Street</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Map Data Layers -->
+        <div class="flex flex-col gap-sm">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Map layers</span>
+          <div class="flex flex-wrap gap-sm">
+            <button type="button" aria-pressed="true" class="map-layer-chip inline-flex items-center gap-xs px-lg py-sm rounded-full bg-secondary-container text-on-secondary-container border border-warm-sand font-label text-label-md">
+              <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">polyline</span>
+              <span data-design-text-token="label-md">Lot boundaries</span>
+            </button>
+            <button type="button" aria-pressed="true" class="map-layer-chip inline-flex items-center gap-xs px-lg py-sm rounded-full bg-secondary-container text-on-secondary-container border border-warm-sand font-label text-label-md">
+              <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">directions_car</span>
+              <span data-design-text-token="label-md">Road network</span>
+            </button>
+            <button type="button" aria-pressed="false" class="map-layer-chip inline-flex items-center gap-xs px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md">
+              <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">flood</span>
+              <span data-design-text-token="label-md">Flood &amp; hazard</span>
+            </button>
+            <button type="button" aria-pressed="false" class="map-layer-chip inline-flex items-center gap-xs px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md">
+              <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">location_city</span>
+              <span data-design-text-token="label-md">Nearby landmarks</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Pin Display -->
+        <div class="flex flex-col gap-sm">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Pin display</span>
+          <div class="grid grid-cols-2 gap-sm">
+            <button type="button" aria-pressed="true" class="pin-mode-btn px-md py-sm rounded-md bg-primary text-on-primary font-label text-label-md inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">sell</span>
+              <span data-design-text-token="label-md">Price pins</span>
+            </button>
+            <button type="button" aria-pressed="false" class="pin-mode-btn px-md py-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">workspaces</span>
+              <span data-design-text-token="label-md">Cluster counts</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Map Search Radius -->
+        <div class="flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-sm">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Search area</span>
+            <span id="radius-readout" data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Visible map</span>
+          </div>
+          <div class="grid grid-cols-4 gap-sm">
+            <button type="button" aria-pressed="true" data-radius="Visible map" class="radius-btn px-sm py-sm rounded-md bg-primary text-on-primary font-label text-label-sm text-center">
+              <span data-design-text-token="label-sm">In view</span>
+            </button>
+            <button type="button" aria-pressed="false" data-radius="Within 5 km" class="radius-btn px-sm py-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-sm text-center tabular-nums">
+              <span data-design-text-token="label-sm">5 km</span>
+            </button>
+            <button type="button" aria-pressed="false" data-radius="Within 15 km" class="radius-btn px-sm py-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-sm text-center tabular-nums">
+              <span data-design-text-token="label-sm">15 km</span>
+            </button>
+            <button type="button" aria-pressed="false" data-radius="All Negros" class="radius-btn px-sm py-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-sm text-center">
+              <span data-design-text-token="label-sm">Negros</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sticky Footer Actions -->
+      <footer class="px-xl py-lg border-t border-outline-variant bg-surface flex items-center gap-md">
+        <!-- COMPONENT: button-tertiary -->
+        <button id="map-reset-btn" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="px-xl py-md rounded-md bg-transparent text-on-surface-variant font-label text-label-lg hover:bg-surface-container-low">
+          <span data-design-text-token="label-lg">Reset</span>
+        </button>
+
+        <!-- COMPONENT: button-primary -->
+        <a href="../map-view/MapView.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="flex-1 inline-flex items-center justify-center gap-sm px-2xl py-md rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-90">
+          <span data-design-text-token="label-lg">Apply map view</span>
+        </a>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var radiusReadout = document.getElementById('radius-readout');
+
+      document.querySelectorAll('.map-style-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.map-style-btn').forEach(function (b) {
+            b.setAttribute('aria-pressed', 'false');
+            b.className = 'map-style-btn px-md py-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface flex flex-col items-center gap-xs';
+          });
+          btn.setAttribute('aria-pressed', 'true');
+          btn.className = 'map-style-btn px-md py-md rounded-md bg-primary text-on-primary flex flex-col items-center gap-xs';
+        });
+      });
+
+      document.querySelectorAll('.map-layer-chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var active = chip.getAttribute('aria-pressed') === 'true';
+          chip.setAttribute('aria-pressed', active ? 'false' : 'true');
+          if (active) {
+            chip.classList.remove('bg-secondary-container', 'text-on-secondary-container', 'border-warm-sand');
+            chip.classList.add('bg-surface-container-low', 'border-outline-variant', 'text-on-surface');
+          } else {
+            chip.classList.remove('bg-surface-container-low', 'border-outline-variant', 'text-on-surface');
+            chip.classList.add('bg-secondary-container', 'text-on-secondary-container', 'border-warm-sand');
+          }
+        });
+      });
+
+      document.querySelectorAll('.pin-mode-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.pin-mode-btn').forEach(function (b) {
+            b.setAttribute('aria-pressed', 'false');
+            b.className = 'pin-mode-btn px-md py-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md inline-flex items-center justify-center gap-xs';
+          });
+          btn.setAttribute('aria-pressed', 'true');
+          btn.className = 'pin-mode-btn px-md py-sm rounded-md bg-primary text-on-primary font-label text-label-md inline-flex items-center justify-center gap-xs';
+        });
+      });
+
+      document.querySelectorAll('.radius-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.radius-btn').forEach(function (b) {
+            b.setAttribute('aria-pressed', 'false');
+            b.className = 'radius-btn px-sm py-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-sm text-center tabular-nums';
+          });
+          btn.setAttribute('aria-pressed', 'true');
+          btn.className = 'radius-btn px-sm py-sm rounded-md bg-primary text-on-primary font-label text-label-sm text-center tabular-nums';
+          radiusReadout.textContent = btn.getAttribute('data-radius');
+        });
+      });
+
+      document.getElementById('map-reset-btn').addEventListener('click', function () {
+        document.querySelectorAll('.map-layer-chip').forEach(function (chip) {
+          chip.setAttribute('aria-pressed', 'false');
+          chip.classList.remove('bg-secondary-container', 'text-on-secondary-container', 'border-warm-sand');
+          chip.classList.add('bg-surface-container-low', 'border-outline-variant', 'text-on-surface');
+        });
+        radiusReadout.textContent = 'Visible map';
+      });
+    })();
+  </script>
+
+
+</body></html>

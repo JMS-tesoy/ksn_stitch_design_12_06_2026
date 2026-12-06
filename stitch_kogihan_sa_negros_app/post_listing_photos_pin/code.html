@@ -1,0 +1,219 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Post Listing — Photos &amp; Pin — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-background flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-surface border-b border-outline-variant/60 px-xl py-md flex items-center justify-between gap-md">
+      <div class="flex items-center gap-md">
+        <!-- COMPONENT: button-icon -->
+        <a href="../post-listing/PostListing.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Go back" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        </a>
+        <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Photos &amp; pin</h1>
+      </div>
+      <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Step 2 of 2</span>
+    </header>
+
+    <main class="flex-1 px-xl py-xl flex flex-col gap-xl pb-4xl">
+      <!-- Progress Bar -->
+      <div class="grid grid-cols-2 gap-xs">
+        <div class="h-1.5 rounded-full bg-primary"></div>
+        <div class="h-1.5 rounded-full bg-primary"></div>
+      </div>
+
+      <!-- Lot Photos -->
+      <section class="flex flex-col gap-sm">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Lot photos (3 of 8)</h2>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Tap to set cover</span>
+        </div>
+        <div class="grid grid-cols-2 gap-sm">
+          <div class="relative aspect-[16/10] rounded-md overflow-hidden border border-primary">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="Lot front view" class="w-full h-full object-cover">
+            <span data-design-text-token="label-sm" class="absolute top-xs left-xs px-sm py-xs rounded-full bg-primary text-on-primary font-label text-label-sm">Cover</span>
+          </div>
+          <div class="relative aspect-[16/10] rounded-md overflow-hidden border border-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAiIIG01kOOurLsrz8KpzCNst_NJqzKnbJcAzW5hJavmOUhXeHI-Ru5VhzCFy9Kod9LUruE9K_jJx6NWdO5lTyPeaP1TFRec8CDIs-oeqloQOWQYSEm-vG0wJLSexiic_F-RjFxUTy6_I0WNtnUMflYUOXmKEpRd6F9JENLebQLAT7_HmuCcvuLUVTJY0pc-yDDyIb9VURrhDqlvnCmDrVbudZtH1Z5FWlafnXeHVErApjaaLlKDoB4t3pvjQ" alt="Aerial boundary" class="w-full h-full object-cover">
+          </div>
+          <div class="relative aspect-[16/10] rounded-md overflow-hidden border border-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB6AQCJoKY56Bu_7gsH1u0cdLAEGBadKKQeRFISuxUCG1R0FGF3cEhxECNdYHd-9dR23M1rYRbIg-dSWMFY-NKHrpWDTP5Z_u7-4NghsYfM5tBblkKTYpz_Bf3VSWflNN71Sg_BfpI6n3vd_RrvNpop5wq60iN_kiHKozzRVE29gIF0MeHzv8Hu-rAOjF8luquxL0sQupujFBtnrkdDgpFEXepw-jgtaZcHD16zlUzL7QLnwrVFNwmWnIZ7uXl4xg" alt="Road access" class="w-full h-full object-cover">
+          </div>
+          <button id="add-photo-btn" type="button" class="aspect-[16/10] rounded-md bg-surface-container-low border border-dashed border-outline-variant flex flex-col items-center justify-center gap-xs text-primary hover:bg-surface-container">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_a_photo</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Add photo</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Map Pin -->
+      <section class="flex flex-col gap-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Pin lot location</h2>
+        <div class="relative rounded-lg overflow-hidden border border-outline-variant">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDIYroog85dPb1yXDjRNkpQCyhznDPXX76m5K19SqCinTBfUj2CyovoLAy-62HJX1drD_KDLqLtVDjFPz-z3Usi9lVmBAvCvuh8XfpstVDfrbo14kVodzPgPkh2THzB14U95Q_NXAGC5YWDL-Kx2u70rDl0nKGMxs73B7cO03E31Zd2465iEjK_ui5TUkaT4SIYKPzbJWi3qry4hJcj56OFPNmpSHpreuVLGsEiMldyDk9fi8Uij2re6fv4_WZZikw" alt="Silay City terrain map" class="w-full h-44 object-cover">
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <span class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-md">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">location_on</span>
+            </span>
+          </div>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">Pinned: 10.7950° N, 122.9760° E · Brgy. Guinhalaran, Silay City</span>
+      </section>
+
+      <!-- Utilities & Access -->
+      <section class="flex flex-col gap-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Available utilities &amp; access</h2>
+        <div class="flex flex-wrap gap-sm">
+          <button type="button" aria-pressed="true" class="util-chip px-lg py-sm rounded-full bg-secondary-container text-on-secondary-container border border-warm-sand font-label text-label-md">Paved Road</button>
+          <button type="button" aria-pressed="true" class="util-chip px-lg py-sm rounded-full bg-secondary-container text-on-secondary-container border border-warm-sand font-label text-label-md">Electricity</button>
+          <button type="button" aria-pressed="true" class="util-chip px-lg py-sm rounded-full bg-secondary-container text-on-secondary-container border border-warm-sand font-label text-label-md">Water Line</button>
+          <button type="button" aria-pressed="false" class="util-chip px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md">Fiber Internet</button>
+        </div>
+      </section>
+
+      <!-- Document Verification -->
+      <section class="rounded-lg bg-surface-container-low border border-outline-variant p-lg flex items-center justify-between gap-md">
+        <div class="flex flex-col gap-xs">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">TCT / Tax Dec copy</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Required for Verified badge</span>
+        </div>
+        <button id="upload-tct-btn" type="button" class="px-md py-sm rounded-md bg-surface border border-outline-variant font-label text-label-md text-primary hover:bg-surface-container shrink-0">
+          <span data-design-text-token="label-md">Upload PDF</span>
+        </button>
+      </section>
+
+      <!-- Publish CTA -->
+      <!-- COMPONENT: button-primary -->
+      <a id="publish-btn" href="../listing-published/ListingPublished.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-sm px-2xl py-lg rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-90">
+        <span data-design-text-token="label-lg">Publish lot listing</span>
+      </a>
+
+      <!-- Published Confirmation -->
+      <div id="publish-box" class="hidden rounded-lg bg-primary-container text-on-primary-container p-lg flex flex-col gap-md">
+        <div class="flex items-center gap-sm">
+          <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+          <span data-design-text-token="title-md" class="font-title text-title-md">Listing submitted for review!</span>
+        </div>
+        <div class="grid grid-cols-2 gap-sm">
+          <a href="../agent-dashboard/AgentDashboard.html" class="px-md py-sm rounded-md bg-surface text-on-surface font-label text-label-md text-center">Dashboard</a>
+          <a href="../property-details-1/PropertyDetailsTop.html" class="px-md py-sm rounded-md bg-primary text-on-primary font-label text-label-md text-center">Preview lot</a>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var mActive = 'util-chip px-lg py-sm rounded-full bg-secondary-container text-on-secondary-container border border-warm-sand font-label text-label-md';
+      var mIdle = 'util-chip px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md';
+      document.querySelectorAll('.util-chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var active = chip.getAttribute('aria-pressed') === 'true';
+          chip.setAttribute('aria-pressed', active ? 'false' : 'true');
+          chip.className = active ? mIdle : mActive;
+        });
+      });
+
+      document.getElementById('publish-btn').addEventListener('click', function () {
+        document.getElementById('publish-box').classList.remove('hidden');
+      });
+    })();
+  </script>
+
+
+</body></html>

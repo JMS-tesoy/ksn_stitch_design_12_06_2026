@@ -1,0 +1,215 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Resend Email — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-on-surface/50 text-on-background font-body antialiased">
+  <main class="min-h-[884px] w-full max-w-md mx-auto px-xl py-2xl flex items-center justify-center" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Centered Pop-Out Overlay -->
+    <section role="dialog" aria-modal="true" aria-labelledby="resend-title" class="w-full bg-surface rounded-xl border border-outline-variant p-xl flex flex-col gap-xl">
+      <!-- Top Row: Icon + Close -->
+      <div class="flex items-start justify-between">
+        <div class="w-12 h-12 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mark_email_read</span>
+        </div>
+        <!-- COMPONENT: button-icon -->
+        <a href="../verify-email/VerifyEmail.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Close overlay" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+        </a>
+      </div>
+
+      <!-- Copy -->
+      <div class="flex flex-col gap-xs">
+        <h1 id="resend-title" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">Verification email sent</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+          We sent a fresh 6-digit code and confirmation link to <span id="target-email" class="font-label text-on-surface">maria@negrosland.ph</span>.
+        </p>
+      </div>
+
+      <!-- Live Countdown Pill -->
+      <div class="rounded-lg bg-surface-container-low border border-outline-variant p-lg flex items-center justify-between gap-md">
+        <div class="flex items-center gap-sm">
+          <span class="material-symbols-outlined text-title-md text-primary shrink-0" aria-hidden="true">timer</span>
+          <span id="countdown-status" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Next resend available in</span>
+        </div>
+        <span id="countdown-clock" data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">00:59</span>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex flex-col gap-sm">
+        <!-- COMPONENT: button-primary -->
+        <a href="../verify-email/VerifyEmail.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-sm px-2xl py-lg rounded-md bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+          <span data-design-text-token="label-lg">Enter 6-digit code</span>
+        </a>
+
+        <button id="resend-again-btn" type="button" disabled class="w-full inline-flex items-center justify-center gap-sm px-2xl py-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface-variant font-label text-label-lg cursor-not-allowed transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">refresh</span>
+          <span id="resend-again-label" data-design-text-token="label-lg">Resend again (59s)</span>
+        </button>
+      </div>
+
+      <!-- Footer Link -->
+      <div class="flex items-center justify-between pt-xs border-t border-outline-variant/60">
+        <a href="../auth/SignUpLogIn.html" class="font-label text-label-md text-on-surface-variant hover:text-on-surface">
+          <span data-design-text-token="label-md">Use a different email</span>
+        </a>
+        <a href="../login/LogIn.html" class="font-label text-label-md text-primary hover:underline">
+          <span data-design-text-token="label-md">Back to Log In</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var email = params.get('email');
+      if (email) {
+        document.getElementById('target-email').textContent = email;
+      }
+
+      var seconds = 59;
+      var clockEl = document.getElementById('countdown-clock');
+      var statusEl = document.getElementById('countdown-status');
+      var resendBtn = document.getElementById('resend-again-btn');
+      var resendLabel = document.getElementById('resend-again-label');
+      var timerId = null;
+
+      function formatTime(s) {
+        var sec = s < 10 ? '0' + s : '' + s;
+        return '00:' + sec;
+      }
+
+      function renderTick() {
+        clockEl.textContent = formatTime(seconds);
+        if (seconds > 0) {
+          statusEl.textContent = 'Next resend available in';
+          resendBtn.disabled = true;
+          resendBtn.className = 'w-full inline-flex items-center justify-center gap-sm px-2xl py-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface-variant font-label text-label-lg cursor-not-allowed transition-colors duration-state-change ease-state-change';
+          resendLabel.textContent = 'Resend again (' + seconds + 's)';
+        } else {
+          statusEl.textContent = 'Ready to resend';
+          resendBtn.disabled = false;
+          resendBtn.className = 'w-full inline-flex items-center justify-center gap-sm px-2xl py-md rounded-md bg-surface border border-outline-variant text-primary font-label text-label-lg hover:bg-surface-container-low cursor-pointer transition-colors duration-state-change ease-state-change';
+          resendLabel.textContent = 'Resend verification email';
+          clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      function startCountdown() {
+        if (timerId) clearInterval(timerId);
+        seconds = 59;
+        renderTick();
+        timerId = setInterval(function () {
+          if (seconds > 0) {
+            seconds -= 1;
+            renderTick();
+          }
+        }, 1000);
+      }
+
+      resendBtn.addEventListener('click', function () {
+        if (!resendBtn.disabled) {
+          startCountdown();
+        }
+      });
+
+      startCountdown();
+    })();
+  </script>
+
+</body></html>

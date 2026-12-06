@@ -1,0 +1,615 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-background flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-surface border-b border-outline-variant/60 px-xl pt-lg pb-md flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-md">
+        <!-- Location Chip with Province Switcher -->
+        <div class="relative">
+          <button id="province-btn" type="button" aria-expanded="false" aria-haspopup="listbox" class="inline-flex items-center gap-xs px-md py-sm rounded-full bg-secondary-container text-on-secondary-container font-label text-label-md transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">location_on</span>
+            <span id="province-label" data-design-text-token="label-md">Negros Occidental</span>
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">expand_more</span>
+          </button>
+
+          <div id="province-menu" role="listbox" aria-label="Select province" class="hidden absolute left-0 mt-xs w-52 rounded-lg bg-surface border border-outline-variant p-xs z-30 flex flex-col gap-xs">
+            <button type="button" role="option" aria-selected="true" data-province="Negros Occidental" class="province-option w-full text-left px-md py-sm rounded-sm bg-primary-container/30 text-on-surface font-label text-label-md flex items-center justify-between">
+              <span data-design-text-token="label-md">Negros Occidental</span>
+              <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">check</span>
+            </button>
+            <button type="button" role="option" aria-selected="false" data-province="Negros Oriental" class="province-option w-full text-left px-md py-sm rounded-sm bg-transparent text-on-surface-variant font-label text-label-md flex items-center justify-between hover:bg-surface-container-low">
+              <span data-design-text-token="label-md">Negros Oriental</span>
+              <span class="material-symbols-outlined text-title-md text-primary hidden" aria-hidden="true">check</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Notification Bell -->
+        <!-- COMPONENT: button-icon -->
+        <a href="../notifications/Notifications.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Notifications" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-low text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications</span>
+          <span class="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-primary"></span>
+        </a>
+      </div>
+
+      <!-- Search Bar with Filter Icon -->
+      <div class="flex items-center gap-sm">
+        <a href="../search/Search.html" aria-label="Search land listings" class="relative flex items-center flex-1 pl-3xl pr-lg py-md rounded-md bg-surface-container-low border border-outline-variant font-body text-body-md text-on-surface-variant hover:bg-surface hover:border-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined absolute left-md text-on-surface-variant text-title-md pointer-events-none" aria-hidden="true">search</span>
+          <span>Search city, barangay, or lot size</span>
+        </a>
+        <a href="../filter-sheet/FilterSheet.html" aria-label="Filter listings" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-outline-variant text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">tune</span>
+        </a>
+      </div>
+
+      <!-- Segmented Tabs -->
+      <div class="grid grid-cols-4 p-xs rounded-md bg-surface-container-low border border-outline-variant gap-xs" role="tablist" aria-label="Property categories">
+        <button type="button" role="tab" aria-selected="true" class="category-tab py-xs px-xs rounded-sm bg-primary text-on-primary font-label text-label-sm text-center transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-sm">Lots</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="category-tab py-xs px-xs rounded-sm bg-transparent text-on-surface-variant font-label text-label-sm text-center transition-colors duration-state-change ease-state-change hover:text-on-surface">
+          <span data-design-text-token="label-sm">House &amp; Lot</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="category-tab py-xs px-xs rounded-sm bg-transparent text-on-surface-variant font-label text-label-sm text-center transition-colors duration-state-change ease-state-change hover:text-on-surface">
+          <span data-design-text-token="label-sm">Farm</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="category-tab py-xs px-xs min-w-0 rounded-sm bg-transparent text-on-surface-variant font-label text-label-sm text-center transition-colors duration-state-change ease-state-change hover:text-on-surface">
+          <span data-design-text-token="label-sm" class="truncate block">Commercial</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main id="home-main" class="flex-1 flex flex-col gap-2xl px-xl py-xl pb-4xl">
+      <!-- Featured Lots (Horizontal Scroll) -->
+      <section class="flex flex-col gap-md">
+        <div class="flex items-baseline justify-between">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Featured lots</h2>
+          <a href="../results-list/ResultsList.html" class="font-label text-label-md text-primary hover:underline">
+            <span data-design-text-token="label-md">See all</span>
+          </a>
+        </div>
+
+        <div class="flex gap-lg overflow-x-auto pb-xs -mx-xl px-xl snap-x snap-mandatory">
+          <!-- Featured Card 1 -->
+          <!-- COMPONENT: card-elevated -->
+          <a href="../property-details-1/PropertyDetailsTop.html" data-lot-id="silay-500" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="lot-card cursor-pointer w-72 shrink-0 snap-start rounded-lg bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col transition-colors duration-state-change ease-state-change hover:border-primary">
+            <div class="relative aspect-[16/10] w-full overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="500 sqm residential lot in Silay City with green lawn and mountain backdrop" class="w-full h-full object-cover">
+              <span data-design-text-token="label-sm" class="absolute top-md left-md px-sm py-xs rounded-full bg-surface text-primary font-label text-label-sm border border-outline-variant">Clean Title</span>
+              <button type="button" aria-label="Save listing" aria-pressed="false" class="heart-btn absolute top-md right-md w-9 h-9 rounded-full bg-surface/95 text-on-surface flex items-center justify-center border border-outline-variant transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">favorite</span>
+              </button>
+            </div>
+            <div class="p-lg flex flex-col gap-xs">
+              <div class="flex items-baseline justify-between gap-sm">
+                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-primary tabular-nums">₱2,800,000</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">500 sqm</span>
+              </div>
+              <div class="flex items-center gap-xs text-on-surface-variant">
+                <span class="material-symbols-outlined text-label-lg text-primary" aria-hidden="true">location_on</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Silay City</span>
+              </div>
+            </div>
+          </a>
+
+          <!-- Featured Card 2 -->
+          <!-- COMPONENT: card-elevated -->
+          <a href="../property-details-1/PropertyDetailsTop.html" data-lot-id="bacolod-1200" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="lot-card cursor-pointer w-72 shrink-0 snap-start rounded-lg bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col transition-colors duration-state-change ease-state-change hover:border-primary">
+            <div class="relative aspect-[16/10] w-full overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBQn0YNf4kbOa5pu4QL6hhD55KrRfiKOqwxsAM2h0JFeSbk7BurJ1gEhnGgYw95L7jDPDuaDaovvwXE-VKlmj3lJcfcO4Cj3V681scdt4uxTIAvbo9-QT4kU5qHk7uuKPQkXepCfQRqXEqQDh73bDoQwapdI9sXXk7eUqCvnCFv1Yx_zjgKzlCHZRmsu3pOte7EgFOKPceeB9Grg1U70zAO5Waskoe6sr0ukqSNDacDk9nYQYouUMAZEoAQQoHr" alt="1,200 sqm residential corner lot in Bacolod City" class="w-full h-full object-cover">
+              <span data-design-text-token="label-sm" class="absolute top-md left-md px-sm py-xs rounded-full bg-surface text-primary font-label text-label-sm border border-outline-variant">Clean Title</span>
+              <button type="button" aria-label="Save listing" aria-pressed="true" class="heart-btn absolute top-md right-md w-9 h-9 rounded-full bg-surface/95 text-primary flex items-center justify-center border border-outline-variant transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span>
+              </button>
+            </div>
+            <div class="p-lg flex flex-col gap-xs">
+              <div class="flex items-baseline justify-between gap-sm">
+                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-primary tabular-nums">₱5,400,000</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">1,200 sqm</span>
+              </div>
+              <div class="flex items-center gap-xs text-on-surface-variant">
+                <span class="material-symbols-outlined text-label-lg text-primary" aria-hidden="true">location_on</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Bacolod City</span>
+              </div>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Browse by City -->
+      <section class="flex flex-col gap-md">
+        <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Browse by city</h2>
+        <div class="flex items-center gap-sm overflow-x-auto pb-xs -mx-xl px-xl">
+          <a href="../results-list/ResultsList.html" data-city="Bacolod" class="city-chip shrink-0 px-lg py-sm rounded-full bg-secondary-container text-on-secondary-container font-label text-label-md border border-warm-sand">
+            <span data-design-text-token="label-md">Bacolod</span>
+          </a>
+          <a href="../results-list/ResultsList.html" data-city="Silay" class="city-chip shrink-0 px-lg py-sm rounded-full bg-surface-container-low text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container">
+            <span data-design-text-token="label-md">Silay</span>
+          </a>
+          <a href="../results-list/ResultsList.html" data-city="Bago" class="city-chip shrink-0 px-lg py-sm rounded-full bg-surface-container-low text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container">
+            <span data-design-text-token="label-md">Bago</span>
+          </a>
+          <a href="../results-list/ResultsList.html" data-city="Dumaguete" class="city-chip shrink-0 px-lg py-sm rounded-full bg-surface-container-low text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container">
+            <span data-design-text-token="label-md">Dumaguete</span>
+          </a>
+          <a href="../results-list/ResultsList.html" data-city="Valencia" class="city-chip shrink-0 px-lg py-sm rounded-full bg-surface-container-low text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container">
+            <span data-design-text-token="label-md">Valencia</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Newly Listed -->
+      <section class="flex flex-col gap-md">
+        <div class="flex items-baseline justify-between">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Newly listed</h2>
+          <a href="../results-list/ResultsList.html" class="font-label text-label-md text-primary hover:underline">
+            <span data-design-text-token="label-md">View all</span>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 gap-md">
+          <!-- Newly Listed Item 1 -->
+          <a href="../property-details-1/PropertyDetailsTop.html" data-lot-id="bago-2400" class="lot-card cursor-pointer rounded-lg bg-surface-container-low border border-outline-variant p-md flex items-center gap-md hover:border-primary">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAiIIG01kOOurLsrz8KpzCNst_NJqzKnbJcAzW5hJavmOUhXeHI-Ru5VhzCFy9Kod9LUruE9K_jJx6NWdO5lTyPeaP1TFRec8CDIs-oeqloQOWQYSEm-vG0wJLSexiic_F-RjFxUTy6_I0WNtnUMflYUOXmKEpRd6F9JENLebQLAT7_HmuCcvuLUVTJY0pc-yDDyIb9VURrhDqlvnCmDrVbudZtH1Z5FWlafnXeHVErApjaaLlKDoB4t3pvjQ" alt="2,400 sqm agricultural parcel in Bago City" class="w-24 h-20 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">₱3,600,000</span>
+                <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Clean Title</span>
+              </div>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Bago City · Agricultural</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant tabular-nums">2,400 sqm</span>
+            </div>
+          </a>
+
+          <!-- Newly Listed Item 2 -->
+          <a href="../property-details-1/PropertyDetailsTop.html" data-lot-id="valencia-850" class="lot-card cursor-pointer rounded-lg bg-surface-container-low border border-outline-variant p-md flex items-center gap-md hover:border-primary">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB6AQCJoKY56Bu_7gsH1u0cdLAEGBadKKQeRFISuxUCG1R0FGF3cEhxECNdYHd-9dR23M1rYRbIg-dSWMFY-NKHrpWDTP5Z_u7-4NghsYfM5tBblkKTYpz_Bf3VSWflNN71Sg_BfpI6n3vd_RrvNpop5wq60iN_kiHKozzRVE29gIF0MeHzv8Hu-rAOjF8luquxL0sQupujFBtnrkdDgpFEXepw-jgtaZcHD16zlUzL7QLnwrVFNwmWnIZ7uXl4xg" alt="850 sqm highland lot in Valencia" class="w-24 h-20 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">₱1,950,000</span>
+                <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-surface text-on-surface font-label text-label-sm border border-outline-variant">Tax Dec</span>
+              </div>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Valencia · Highland Lot</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant tabular-nums">850 sqm</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Top Agent Teams -->
+      <section class="flex flex-col gap-md">
+        <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Top agent teams</h2>
+        <div class="grid grid-cols-3 gap-md">
+          <div class="rounded-lg bg-surface-container-low border border-outline-variant p-md flex flex-col items-center text-center gap-sm">
+            <div class="relative">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAkwyRxhPy-CYoPW_NwqfCPFH1yziRa6C0Yvq5-s7gjo3kfIv3_0CYC09J-evsisTEpmFylYOns__3a9myXSuwIaE38S0fuaMK1KxIgNNAMvbM4jnxl7c9YF4L_vi9XoR5wD_2JFla8MbX480Kwhwm92iYl-sOaMeVhWIplR723f_tLREjkEVpoOlFkOf4CIIO1wNTxbA6BnF-jJEEHQC8SP1zJRe-D5hGsvOceQdLZ8u_PTh8IQpmaig" alt="Marco Villanueva, Negros Land Co." class="w-14 h-14 rounded-full object-cover border border-outline-variant">
+              <span class="material-symbols-outlined absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-primary text-on-primary text-label-md flex items-center justify-center" style="font-variation-settings: &#39;FILL&#39; 1;" aria-label="Verified">verified</span>
+            </div>
+            <div class="flex flex-col">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Negros Land</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">42 lots</span>
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-surface-container-low border border-outline-variant p-md flex flex-col items-center text-center gap-sm">
+            <div class="relative">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDgrUNZT1_FMD2Yzb7LG0G-N4swIVMbd171F5aPdDSYt6tnR7cAccp0xIf2CCgbH0JjTj77GGrOkqRjHJ30sPzOpg24R5tytXT7hqMWWgsPop2NTfKkVGLEViOsymDgmne5__5Dr0HcCXBqOj62p3JFPuPA2Fh6kOfsIEe8GgfLJOYmvQJT6VpVMfNQVzPH_6A9bJdj3MkRvOOeBsyQEhK6-oxscY3-t67j4jVD1f-et-7QaurufWbxzg" alt="Clarisse Santos, Silay Realty Group" class="w-14 h-14 rounded-full object-cover border border-outline-variant">
+              <span class="material-symbols-outlined absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-primary text-on-primary text-label-md flex items-center justify-center" style="font-variation-settings: &#39;FILL&#39; 1;" aria-label="Verified">verified</span>
+            </div>
+            <div class="flex flex-col">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Silay Realty</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">31 lots</span>
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-surface-container-low border border-outline-variant p-md flex flex-col items-center text-center gap-sm">
+            <div class="relative">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCdfng-lUBSJn9SAeiRqGZIL1Vg3PcgJJxod5uvWvxgpEkY7HyRMJo3wYJhiJyK9odaUQ7QZWs3xkxiCsZ2CU4DKVZ9lnp9M0_dVHxfHDCSzrRzvMnYVXtbGV-C-kWm2Q_iqdI97t-N07abRs6gvNQnQwj6FRuAogmfN2gWO94NsgYumvzP8D1nAwQ6MjXlNE6izSxn9H_wPEWjSTL9x-neLlaMoqOiviWlC9Kx4UAp4FtYF21s1cCd" alt="Rafael Lim, Oriental Estates" class="w-14 h-14 rounded-full object-cover border border-outline-variant">
+              <span class="material-symbols-outlined absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-primary text-on-primary text-label-md flex items-center justify-center" style="font-variation-settings: &#39;FILL&#39; 1;" aria-label="Verified">verified</span>
+            </div>
+            <div class="flex flex-col">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Oriental Co.</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">28 lots</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Interactive Secondary Tab Views (Hidden by default) -->
+    <section id="view-map" class="hidden flex-1 relative min-h-[884px] pb-4xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrDIYroog85dPb1yXDjRNkpQCyhznDPXX76m5K19SqCinTBfUj2CyovoLAy-62HJX1drD_KDLqLtVDjFPz-z3Usi9lVmBAvCvuh8XfpstVDfrbo14kVodzPgPkh2THzB14U95Q_NXAGC5YWDL-Kx2u70rDl0nKGMxs73B7cO03E31Zd2465iEjK_ui5TUkaT4SIYKPzbJWi3qry4hJcj56OFPNmpSHpreuVLGsEiMldyDk9fi8Uij2re6fv4_WZZikw" alt="Negros map view" class="w-full h-96 object-cover rounded-lg mx-auto">
+      <div class="px-xl py-lg flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Map pins nearby</h2>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-primary tabular-nums">4 verified lots</span>
+        </div>
+        <div class="flex flex-wrap gap-sm">
+          <button type="button" data-lot-id="silay-500" class="lot-card px-md py-sm rounded-full bg-primary text-on-primary font-label text-label-md tabular-nums">₱2.8M · Silay</button>
+          <button type="button" data-lot-id="bacolod-1200" class="lot-card px-md py-sm rounded-full bg-surface-container-low border border-primary text-primary font-label text-label-md tabular-nums">₱5.4M · Bacolod</button>
+          <button type="button" data-lot-id="bago-2400" class="lot-card px-md py-sm rounded-full bg-surface-container-low border border-primary text-primary font-label text-label-md tabular-nums">₱3.6M · Bago</button>
+          <button type="button" data-lot-id="valencia-850" class="lot-card px-md py-sm rounded-full bg-surface-container-low border border-primary text-primary font-label text-label-md tabular-nums">₱1.95M · Valencia</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-saved" class="hidden flex-1 px-xl py-xl pb-4xl flex flex-col gap-lg">
+      <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Saved lots</h2>
+      <div id="saved-list" class="flex flex-col gap-md"></div>
+    </section>
+
+    <section id="view-messages" class="hidden flex-1 px-xl py-xl pb-4xl flex flex-col gap-lg">
+      <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Messages</h2>
+      <article class="rounded-lg bg-surface-container-low border border-outline-variant p-md flex items-center gap-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDgrUNZT1_FMD2Yzb7LG0G-N4swIVMbd171F5aPdDSYt6tnR7cAccp0xIf2CCgbH0JjTj77GGrOkqRjHJ30sPzOpg24R5tytXT7hqMWWgsPop2NTfKkVGLEViOsymDgmne5__5Dr0HcCXBqOj62p3JFPuPA2Fh6kOfsIEe8GgfLJOYmvQJT6VpVMfNQVzPH_6A9bJdj3MkRvOOeBsyQEhK6-oxscY3-t67j4jVD1f-et-7QaurufWbxzg" alt="Clarisse Santos" class="w-12 h-12 rounded-full object-cover shrink-0">
+        <div class="flex-1 min-w-0 flex flex-col gap-xs">
+          <div class="flex items-baseline justify-between">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Clarisse Santos · Silay Realty</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">10:14 AM</span>
+          </div>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant truncate">Yes, the TCT and tax clearance are ready to view.</span>
+        </div>
+      </article>
+      <article class="rounded-lg bg-surface-container-low border border-outline-variant p-md flex items-center gap-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAkwyRxhPy-CYoPW_NwqfCPFH1yziRa6C0Yvq5-s7gjo3kfIv3_0CYC09J-evsisTEpmFylYOns__3a9myXSuwIaE38S0fuaMK1KxIgNNAMvbM4jnxl7c9YF4L_vi9XoR5wD_2JFla8MbX480Kwhwm92iYl-sOaMeVhWIplR723f_tLREjkEVpoOlFkOf4CIIO1wNTxbA6BnF-jJEEHQC8SP1zJRe-D5hGsvOceQdLZ8u_PTh8IQpmaig" alt="Marco Villanueva" class="w-12 h-12 rounded-full object-cover shrink-0">
+        <div class="flex-1 min-w-0 flex flex-col gap-xs">
+          <div class="flex items-baseline justify-between">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Marco Villanueva · Negros Land</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Yesterday</span>
+          </div>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant truncate">Sent you the road-access pin for the Bacolod corner lot.</span>
+        </div>
+      </article>
+    </section>
+
+    <section id="view-profile" class="hidden flex-1 px-xl py-xl pb-4xl flex flex-col gap-xl">
+      <div class="rounded-lg bg-surface-container-low border border-outline-variant p-lg flex items-center gap-md">
+        <div class="w-14 h-14 rounded-full bg-primary text-on-primary flex items-center justify-center font-headline text-headline-sm shrink-0">JD</div>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Juan Dela Cruz</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Looking for land · Negros Occidental</span>
+        </div>
+      </div>
+      <div class="rounded-lg bg-surface-container-low border border-outline-variant p-lg flex flex-col gap-sm">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Upcoming Site Visit</span>
+        <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Wed, Dec 9 · 10:30 AM</span>
+        <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Brgy. Guinhalaran, Silay City with Clarisse Santos</span>
+      </div>
+    </section>
+
+    <!-- Interactive Lot Detail Modal -->
+    <div id="lot-detail-modal" class="hidden fixed inset-0 z-40 bg-on-surface/50 flex items-end justify-center">
+      <div class="w-full max-w-md bg-surface rounded-t-xl border-t border-outline-variant flex flex-col overflow-hidden">
+        <div class="relative aspect-[16/10] w-full bg-surface-container">
+          <img id="modal-lot-img" src="https://lh3.googleusercontent.com/aida/ALJJyrBQn0YNf4kbOa5pu4QL6hhD55KrRfiKOqwxsAM2h0JFeSbk7BurJ1gEhnGgYw95L7jDPDuaDaovvwXE-VKlmj3lJcfcO4Cj3V681scdt4uxTIAvbo9-QT4kU5qHk7uuKPQkXepCfQRqXEqQDh73bDoQwapdI9sXXk7eUqCvnCFv1Yx_zjgKzlCHZRmsu3pOte7EgFOKPceeB9Grg1U70zAO5Waskoe6sr0ukqSNDacDk9nYQYouUMAZEoAQQoHr" alt="Selected lot" class="w-full h-full object-cover">
+          <button id="close-lot-modal" type="button" aria-label="Close details" class="absolute top-md right-md w-9 h-9 rounded-full bg-surface text-on-surface border border-outline-variant flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          </button>
+          <span id="modal-lot-badge" data-design-text-token="label-sm" class="absolute bottom-md left-md px-md py-xs rounded-full bg-primary text-on-primary font-label text-label-sm">Clean Title</span>
+        </div>
+        <div class="p-xl flex flex-col gap-md">
+          <div class="flex items-baseline justify-between gap-sm">
+            <span id="modal-lot-price" data-design-text-token="headline-md" class="font-headline text-headline-md text-primary tabular-nums">₱5,400,000</span>
+            <span id="modal-lot-area" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface-variant tabular-nums">1,200 sqm</span>
+          </div>
+          <span id="modal-lot-title" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">1,200 sqm Corner Lot in Bacolod City</span>
+          <span id="modal-lot-desc" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Titled residential corner lot with paved road frontage, ready water &amp; power lines.</span>
+          <div class="grid grid-cols-2 gap-sm pt-sm">
+            <button id="modal-visit-btn" type="button" class="px-md py-md rounded-md bg-secondary-container text-on-secondary-container font-label text-label-md border border-warm-sand">
+              <span data-design-text-token="label-md">Schedule Site Visit</span>
+            </button>
+            <button id="modal-contact-btn" type="button" class="px-md py-md rounded-md bg-primary text-on-primary font-label text-label-md">
+              <span data-design-text-token="label-md">Contact Agent</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Filter Sheet Modal -->
+    <div id="filter-modal" class="hidden fixed inset-0 z-40 bg-on-surface/50 flex items-end justify-center">
+      <div class="w-full max-w-md bg-surface rounded-t-xl border-t border-outline-variant flex flex-col overflow-hidden">
+        <div class="px-xl py-md border-b border-outline-variant flex items-center justify-between">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Filters</h2>
+          <button id="close-filter-modal" type="button" aria-label="Close filters" class="w-9 h-9 rounded-full bg-surface-container-low text-on-surface flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div class="px-xl py-lg flex flex-col gap-lg">
+          <div class="flex flex-col gap-sm">
+            <div class="flex items-baseline justify-between">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Max price</span>
+              <span id="home-price-readout" data-design-text-token="label-lg" class="font-label text-label-lg text-primary tabular-nums">₱8.5M</span>
+            </div>
+            <input id="home-price-slider" type="range" min="1" max="15" value="8" class="w-full accent-primary cursor-pointer">
+          </div>
+          <div class="flex flex-col gap-sm">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Title type</span>
+            <div class="flex flex-wrap gap-sm">
+              <button type="button" aria-pressed="true" class="home-filter-chip px-md py-xs rounded-full bg-primary text-on-primary font-label text-label-md">TCT</button>
+              <button type="button" aria-pressed="false" class="home-filter-chip px-md py-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md">OCT</button>
+              <button type="button" aria-pressed="false" class="home-filter-chip px-md py-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md">Tax Declaration</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-md pt-sm">
+            <button id="reset-home-filter" type="button" class="px-xl py-md rounded-md bg-transparent text-on-surface-variant font-label text-label-lg">Reset</button>
+            <button id="apply-home-filter" type="button" class="flex-1 px-xl py-md rounded-md bg-primary text-on-primary font-label text-label-lg tabular-nums">Show 86 results</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype Feedback Toast -->
+    <div id="proto-toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-lg py-sm rounded-full bg-on-surface text-surface font-label text-label-md">
+      <span id="proto-toast-text" data-design-text-token="label-md">Action confirmed</span>
+    </div>
+
+    <!-- Floating Bottom Navigation Dock -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 px-md pb-md pointer-events-none">
+      <nav aria-label="Primary navigation" class="pointer-events-auto w-full rounded-xl bg-surface border border-outline-variant shadow-lg p-xs grid grid-cols-5 gap-xs items-center">
+        <a href="#home" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg bg-primary text-on-primary">
+          <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Home</span>
+        </a>
+        <a href="../map-view/MapView.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">map</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Map</span>
+        </a>
+        <a href="../saved-lots/SavedLots.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">favorite</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Saved</span>
+        </a>
+        <a href="../messages/Messages.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="relative inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">chat_bubble</span>
+            <span class="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-error" aria-hidden="true"></span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Messages</span>
+        </a>
+        <a href="../profile/Profile.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">person</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Profile</span>
+        </a>
+      </nav>
+    </div>
+  </div>
+
+  <script data-stitch-original-script="8ec93d5e3405e394===../../images/featured_silay_lot.jpg|||64d95a697dcf5439===../../images/featured_bacolod_lot.jpg|||fd280b7e2452932c===../../images/aerial_negros_lot.jpg|||028d46af2c66ce0d===../../images/newly_listed_valencia.jpg">
+    (function () {
+      var LOTS = {
+        'silay-500': {
+          img: 'https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA',
+          price: '₱2,800,000',
+          area: '500 sqm',
+          badge: 'Clean Title',
+          title: 'Brgy. Guinhalaran, Silay City',
+          desc: 'Flat residential lot 8 mins from Bacolod-Silay Airport with paved road frontage, water, and electricity.'
+        },
+        'bacolod-1200': {
+          img: 'https://lh3.googleusercontent.com/aida/ALJJyrBQn0YNf4kbOa5pu4QL6hhD55KrRfiKOqwxsAM2h0JFeSbk7BurJ1gEhnGgYw95L7jDPDuaDaovvwXE-VKlmj3lJcfcO4Cj3V681scdt4uxTIAvbo9-QT4kU5qHk7uuKPQkXepCfQRqXEqQDh73bDoQwapdI9sXXk7eUqCvnCFv1Yx_zjgKzlCHZRmsu3pOte7EgFOKPceeB9Grg1U70zAO5Waskoe6sr0ukqSNDacDk9nYQYouUMAZEoAQQoHr',
+          price: '₱5,400,000',
+          area: '1,200 sqm',
+          badge: 'Clean Title',
+          title: 'Brgy. Mandalagan, Bacolod City',
+          desc: 'Spacious 1,200 sqm residential corner lot in a quiet, flood-free neighborhood near schools and clinics.'
+        },
+        'bago-2400': {
+          img: 'https://lh3.googleusercontent.com/aida/ALJJyrAiIIG01kOOurLsrz8KpzCNst_NJqzKnbJcAzW5hJavmOUhXeHI-Ru5VhzCFy9Kod9LUruE9K_jJx6NWdO5lTyPeaP1TFRec8CDIs-oeqloQOWQYSEm-vG0wJLSexiic_F-RjFxUTy6_I0WNtnUMflYUOXmKEpRd6F9JENLebQLAT7_HmuCcvuLUVTJY0pc-yDDyIb9VURrhDqlvnCmDrVbudZtH1Z5FWlafnXeHVErApjaaLlKDoB4t3pvjQ',
+          price: '₱3,600,000',
+          area: '2,400 sqm',
+          badge: 'Clean Title',
+          title: 'Brgy. Ma-ao, Bago City',
+          desc: 'Fertile agricultural parcel with barangay road access and irrigation canal nearby.'
+        },
+        'valencia-850': {
+          img: 'https://lh3.googleusercontent.com/aida/ALJJyrB6AQCJoKY56Bu_7gsH1u0cdLAEGBadKKQeRFISuxUCG1R0FGF3cEhxECNdYHd-9dR23M1rYRbIg-dSWMFY-NKHrpWDTP5Z_u7-4NghsYfM5tBblkKTYpz_Bf3VSWflNN71Sg_BfpI6n3vd_RrvNpop5wq60iN_kiHKozzRVE29gIF0MeHzv8Hu-rAOjF8luquxL0sQupujFBtnrkdDgpFEXepw-jgtaZcHD16zlUzL7QLnwrVFNwmWnIZ7uXl4xg',
+          price: '₱1,950,000',
+          area: '850 sqm',
+          badge: 'Tax Dec',
+          title: 'Brgy. Palinpinon, Valencia',
+          desc: 'Cool highland lot with mountain views, mature fruit trees, and 15-minute access to Dumaguete.'
+        }
+      };
+
+      var provinceBtn = document.getElementById('province-btn');
+      var provinceMenu = document.getElementById('province-menu');
+      var provinceLabel = document.getElementById('province-label');
+      var provinceOptions = document.querySelectorAll('.province-option');
+      var categoryTabs = document.querySelectorAll('.category-tab');
+      var cityChips = document.querySelectorAll('.city-chip');
+      var heartBtns = document.querySelectorAll('.heart-btn');
+      var navTabs = document.querySelectorAll('.nav-tab');
+
+      var views = {
+        home: document.getElementById('home-main'),
+        map: document.getElementById('view-map'),
+        saved: document.getElementById('view-saved'),
+        messages: document.getElementById('view-messages'),
+        profile: document.getElementById('view-profile')
+      };
+
+      var modal = document.getElementById('lot-detail-modal');
+      var toast = document.getElementById('proto-toast');
+      var toastText = document.getElementById('proto-toast-text');
+      var toastTimer;
+
+      function showToast(msg) {
+        toastText.textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toast.classList.add('hidden');
+        }, 2200);
+      }
+
+      provinceBtn.addEventListener('click', function () {
+        var isHidden = provinceMenu.classList.contains('hidden');
+        provinceMenu.classList.toggle('hidden', !isHidden);
+        provinceBtn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+      });
+
+      provinceOptions.forEach(function (opt) {
+        opt.addEventListener('click', function () {
+          var selected = opt.getAttribute('data-province');
+          provinceLabel.textContent = selected;
+          provinceOptions.forEach(function (o) {
+            var match = o === opt;
+            o.setAttribute('aria-selected', match ? 'true' : 'false');
+            o.className = match
+              ? 'province-option w-full text-left px-md py-sm rounded-sm bg-primary-container/30 text-on-surface font-label text-label-md flex items-center justify-between'
+              : 'province-option w-full text-left px-md py-sm rounded-sm bg-transparent text-on-surface-variant font-label text-label-md flex items-center justify-between hover:bg-surface-container-low';
+            o.querySelectorAll('span')[1].classList.toggle('hidden', !match);
+          });
+          provinceMenu.classList.add('hidden');
+          provinceBtn.setAttribute('aria-expanded', 'false');
+          showToast('Switched to ' + selected);
+        });
+      });
+
+      categoryTabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          categoryTabs.forEach(function (t) {
+            t.setAttribute('aria-selected', 'false');
+            t.className = 'category-tab py-xs px-xs rounded-sm bg-transparent text-on-surface-variant font-label text-label-sm text-center transition-colors duration-state-change ease-state-change hover:text-on-surface';
+          });
+          tab.setAttribute('aria-selected', 'true');
+          tab.className = 'category-tab py-xs px-xs rounded-sm bg-primary text-on-primary font-label text-label-sm text-center transition-colors duration-state-change ease-state-change';
+          showToast('Showing ' + tab.textContent.trim());
+        });
+      });
+
+      cityChips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          cityChips.forEach(function (c) {
+            c.className = 'city-chip shrink-0 px-lg py-sm rounded-full bg-surface-container-low text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container';
+          });
+          chip.className = 'city-chip shrink-0 px-lg py-sm rounded-full bg-secondary-container text-on-secondary-container font-label text-label-md border border-warm-sand';
+          showToast('Filtered by ' + chip.getAttribute('data-city'));
+        });
+      });
+
+      heartBtns.forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          var pressed = btn.getAttribute('aria-pressed') === 'true';
+          var icon = btn.querySelector('span');
+          btn.setAttribute('aria-pressed', pressed ? 'false' : 'true');
+          if (pressed) {
+            btn.classList.remove('text-primary');
+            btn.classList.add('text-on-surface');
+            icon.style.fontVariationSettings = "'FILL' 0";
+            showToast('Removed from Saved');
+          } else {
+            btn.classList.remove('text-on-surface');
+            btn.classList.add('text-primary');
+            icon.style.fontVariationSettings = "'FILL' 1";
+            showToast('Saved to favorites');
+          }
+        });
+      });
+    })();
+  </script>
+
+
+
+</body></html>

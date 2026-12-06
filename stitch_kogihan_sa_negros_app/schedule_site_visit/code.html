@@ -1,0 +1,232 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Schedule Site Visit — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-background flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-surface border-b border-outline-variant/60 px-xl py-md flex items-center gap-md">
+      <!-- COMPONENT: button-icon -->
+      <a href="../property-details-1/PropertyDetailsTop.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Go back" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container shrink-0">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+      </a>
+      <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Schedule site visit</h1>
+    </header>
+
+    <main class="flex-1 px-xl py-xl flex flex-col gap-2xl justify-between">
+      <div class="flex flex-col gap-2xl">
+        <!-- Lot & Agent Pill -->
+        <div class="rounded-lg bg-surface-container-low border border-outline-variant p-md flex items-center justify-between gap-md">
+          <div class="flex flex-col min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">Brgy. Guinhalaran, Silay City</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">500 sqm · Silay Realty Group</span>
+          </div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-primary tabular-nums shrink-0">₱2,800,000</span>
+        </div>
+
+        <!-- Calendar -->
+        <section class="rounded-lg bg-surface-container-low border border-outline-variant p-lg flex flex-col gap-md">
+          <div class="flex items-center justify-between">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">December 2026</h2>
+            <div class="flex items-center gap-xs">
+              <button type="button" aria-label="Previous month" class="w-8 h-8 rounded-full bg-surface border border-outline-variant flex items-center justify-center text-on-surface">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">chevron_left</span>
+              </button>
+              <button type="button" aria-label="Next month" class="w-8 h-8 rounded-full bg-surface border border-outline-variant flex items-center justify-center text-on-surface">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">chevron_right</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-7 text-center font-label text-label-sm text-on-surface-variant">
+            <span data-design-text-token="label-sm">Sun</span>
+            <span data-design-text-token="label-sm">Mon</span>
+            <span data-design-text-token="label-sm">Tue</span>
+            <span data-design-text-token="label-sm">Wed</span>
+            <span data-design-text-token="label-sm">Thu</span>
+            <span data-design-text-token="label-sm">Fri</span>
+            <span data-design-text-token="label-sm">Sat</span>
+          </div>
+
+          <div class="grid grid-cols-7 gap-xs text-center font-label text-label-md tabular-nums">
+            <span class="py-sm text-outline"></span>
+            <span class="py-sm text-outline"></span>
+            <button type="button" disabled class="py-sm rounded-md text-on-surface-variant/80 cursor-not-allowed">1</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">2</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">3</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">4</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">5</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">6</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">7</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">8</button>
+            <button type="button" aria-pressed="true" class="cal-day py-sm rounded-md bg-primary text-on-primary">9</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">10</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">11</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">12</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">13</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">14</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">15</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">16</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">17</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">18</button>
+            <button type="button" class="cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container">19</button>
+          </div>
+        </section>
+
+        <!-- Time Slot Chips -->
+        <section class="flex flex-col gap-md">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Available time slots</h2>
+          <div class="flex flex-wrap gap-sm">
+            <button type="button" aria-pressed="false" class="time-slot px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">
+              <span data-design-text-token="label-md">9:00 AM</span>
+            </button>
+            <button type="button" aria-pressed="true" class="time-slot px-lg py-sm rounded-full bg-primary text-on-primary font-label text-label-md tabular-nums">
+              <span data-design-text-token="label-md">10:30 AM</span>
+            </button>
+            <button type="button" aria-pressed="false" class="time-slot px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">
+              <span data-design-text-token="label-md">1:30 PM</span>
+            </button>
+            <button type="button" aria-pressed="false" class="time-slot px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">
+              <span data-design-text-token="label-md">3:00 PM</span>
+            </button>
+            <button type="button" aria-pressed="false" class="time-slot px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">
+              <span data-design-text-token="label-md">4:30 PM</span>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Confirm Button -->
+      <footer class="pt-lg">
+        <!-- COMPONENT: button-primary -->
+        <a href="../booking-confirmation/BookingConfirmation.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-sm px-2xl py-lg rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-90">
+          <span data-design-text-token="label-lg">Confirm site visit</span>
+        </a>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var days = document.querySelectorAll('.cal-day');
+      days.forEach(function (d) {
+        d.addEventListener('click', function () {
+          days.forEach(function (x) {
+            x.setAttribute('aria-pressed', 'false');
+            x.className = 'cal-day py-sm rounded-md bg-surface text-on-surface hover:bg-surface-container';
+          });
+          d.setAttribute('aria-pressed', 'true');
+          d.className = 'cal-day py-sm rounded-md bg-primary text-on-primary';
+        });
+      });
+
+      var slots = document.querySelectorAll('.time-slot');
+      slots.forEach(function (s) {
+        s.addEventListener('click', function () {
+          slots.forEach(function (x) {
+            x.setAttribute('aria-pressed', 'false');
+            x.className = 'time-slot px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums';
+          });
+          s.setAttribute('aria-pressed', 'true');
+          s.className = 'time-slot px-lg py-sm rounded-full bg-primary text-on-primary font-label text-label-md tabular-nums';
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

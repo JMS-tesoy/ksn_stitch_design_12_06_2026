@@ -1,0 +1,242 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Map View — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <main class="min-h-[884px] w-full max-w-md mx-auto relative overflow-hidden flex flex-col justify-between bg-surface-container" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Full-screen Mapbox-style Map Background -->
+    <img src="https://lh3.googleusercontent.com/aida/ALJJyrDIYroog85dPb1yXDjRNkpQCyhznDPXX76m5K19SqCinTBfUj2CyovoLAy-62HJX1drD_KDLqLtVDjFPz-z3Usi9lVmBAvCvuh8XfpstVDfrbo14kVodzPgPkh2THzB14U95Q_NXAGC5YWDL-Kx2u70rDl0nKGMxs73B7cO03E31Zd2465iEjK_ui5TUkaT4SIYKPzbJWi3qry4hJcj56OFPNmpSHpreuVLGsEiMldyDk9fi8Uij2re6fv4_WZZikw" alt="Interactive terrain map of Silay and Bacolod in Negros Occidental" class="absolute inset-0 w-full h-full object-cover">
+
+    <!-- Top Floating Search & Search This Area -->
+    <header class="relative z-10 px-xl pt-lg flex flex-col items-center gap-md">
+      <div class="w-full flex items-center gap-sm">
+        <a href="../results-list/ResultsList.html" aria-label="Back to list" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface border border-outline-variant text-on-surface shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        </a>
+
+        <div class="flex-1 px-lg py-sm rounded-full bg-surface border border-outline-variant flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-xs min-w-0">
+            <span class="material-symbols-outlined text-title-md text-primary shrink-0" aria-hidden="true">search</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface truncate">Silay &amp; Bacolod</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums shrink-0">86 lots</span>
+        </div>
+
+        <a href="../map-filter-overlay/MapFilterOverlay.html" aria-label="Filter map" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-primary text-on-primary shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">tune</span>
+        </a>
+      </div>
+
+      <div class="flex items-center gap-sm">
+        <button type="button" class="inline-flex items-center gap-xs px-lg py-sm rounded-full bg-surface border border-outline-variant text-on-surface font-label text-label-md hover:bg-surface-container-low">
+          <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">refresh</span>
+          <span data-design-text-token="label-md">Search this area</span>
+        </button>
+        <a href="../results-list/ResultsList.html" class="inline-flex items-center gap-xs px-lg py-sm rounded-full bg-surface border border-outline-variant text-on-surface font-label text-label-md hover:bg-surface-container-low">
+          <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">view_list</span>
+          <span data-design-text-token="label-md">List view</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Map Pins Overlay -->
+    <div class="relative z-10 flex-1 w-full">
+      <!-- Selected Green Price Pin -->
+      <button type="button" data-price="₱2,800,000" data-area="500 sqm" data-loc="Brgy. Guinhalaran, Silay City" data-title="TCT · Clean Title" class="map-pin absolute top-1/4 left-1/3 px-md py-xs rounded-full bg-primary text-on-primary border-2 border-surface font-label text-label-md tabular-nums">
+        <span data-design-text-token="label-md">₱2.8M</span>
+      </button>
+
+      <!-- Green Price Pin 2 -->
+      <button type="button" data-price="₱5,400,000" data-area="1,200 sqm" data-loc="Brgy. Mandalagan, Bacolod City" data-title="TCT · Clean Title" class="map-pin absolute top-1/2 left-1/4 px-md py-xs rounded-full bg-surface text-primary border-2 border-primary font-label text-label-md tabular-nums">
+        <span data-design-text-token="label-md">₱5.4M</span>
+      </button>
+
+      <!-- Green Price Pin 3 -->
+      <button type="button" data-price="₱3,600,000" data-area="2,400 sqm" data-loc="Brgy. Ma-ao, Bago City" data-title="OCT · Agricultural" class="map-pin absolute top-2/3 right-1/4 px-md py-xs rounded-full bg-surface text-primary border-2 border-primary font-label text-label-md tabular-nums">
+        <span data-design-text-token="label-md">₱3.6M</span>
+      </button>
+
+      <!-- Clustered Pin -->
+      <button type="button" aria-label="Cluster of 12 lots" class="absolute top-1/3 right-1/4 w-11 h-11 rounded-full bg-primary text-on-primary border-2 border-surface flex items-center justify-center font-label text-label-lg tabular-nums">
+        <span data-design-text-token="label-lg">12</span>
+      </button>
+
+      <!-- My Location Button -->
+      <button type="button" aria-label="Center on my location" class="absolute bottom-lg right-xl w-11 h-11 rounded-full bg-surface border border-outline-variant text-primary flex items-center justify-center hover:bg-surface-container-low">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">my_location</span>
+      </button>
+    </div>
+
+    <!-- Bottom Preview Card of Selected Lot -->
+    <section class="relative z-10 px-xl pb-24">
+      <!-- COMPONENT: card-elevated -->
+      <article data-component-id="card-map-preview" data-component-type="card" data-component-variant="elevated" class="rounded-lg bg-surface border border-outline-variant p-md flex items-center gap-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="Selected lot in Silay City" class="w-24 h-24 rounded-md object-cover shrink-0">
+        <div class="flex-1 min-w-0 flex flex-col gap-xs">
+          <div class="flex items-center justify-between gap-xs">
+            <span id="preview-price" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-primary tabular-nums">₱2,800,000</span>
+            <span id="preview-area" data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-secondary-container text-on-secondary-container font-label text-label-sm tabular-nums">500 sqm</span>
+          </div>
+          <span id="preview-loc" data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Brgy. Guinhalaran, Silay City</span>
+          <div class="flex items-center justify-between gap-sm pt-xs">
+            <span id="preview-title" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">TCT · Clean Title</span>
+            <a href="../property-details-1/PropertyDetailsTop.html" class="font-label text-label-md text-primary hover:underline">
+              <span data-design-text-token="label-md">View lot</span>
+            </a>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Floating Bottom Navigation Dock -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 px-md pb-md pointer-events-none">
+      <nav aria-label="Primary navigation" class="pointer-events-auto w-full rounded-xl bg-surface border border-outline-variant shadow-lg p-xs grid grid-cols-5 gap-xs items-center">
+        <a href="../home/Home.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">home</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Home</span>
+        </a>
+        <a href="#map" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg bg-primary text-on-primary">
+          <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">map</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Map</span>
+        </a>
+        <a href="../saved-lots/SavedLots.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">favorite</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Saved</span>
+        </a>
+        <a href="../messages/Messages.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="relative inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">chat_bubble</span>
+            <span class="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-error" aria-hidden="true"></span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Messages</span>
+        </a>
+        <a href="../profile/Profile.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">person</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Profile</span>
+        </a>
+      </nav>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var pins = document.querySelectorAll('.map-pin');
+      var previewPrice = document.getElementById('preview-price');
+      var previewArea = document.getElementById('preview-area');
+      var previewLoc = document.getElementById('preview-loc');
+      var previewTitle = document.getElementById('preview-title');
+
+      pins.forEach(function (pin) {
+        pin.addEventListener('click', function () {
+          pins.forEach(function (p) {
+            p.classList.remove('bg-primary', 'text-on-primary', 'border-surface');
+            p.classList.add('bg-surface', 'text-primary', 'border-primary');
+          });
+          pin.classList.remove('bg-surface', 'text-primary', 'border-primary');
+          pin.classList.add('bg-primary', 'text-on-primary', 'border-surface');
+
+          previewPrice.textContent = pin.getAttribute('data-price');
+          previewArea.textContent = pin.getAttribute('data-area');
+          previewLoc.textContent = pin.getAttribute('data-loc');
+          previewTitle.textContent = pin.getAttribute('data-title');
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

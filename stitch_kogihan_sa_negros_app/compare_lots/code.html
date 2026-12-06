@@ -1,0 +1,244 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Compare Lots — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-background flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-surface border-b border-outline-variant/60 px-xl py-md flex items-center justify-between gap-md">
+      <div class="flex items-center gap-md">
+        <!-- COMPONENT: button-icon -->
+        <a href="../saved-lots/SavedLots.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Go back" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        </a>
+        <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Compare lots</h1>
+      </div>
+      <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums">2 selected</span>
+    </header>
+
+    <main class="flex-1 px-xl py-xl flex flex-col gap-lg pb-4xl">
+      <!-- Lot Pair Selector -->
+      <div class="flex gap-sm overflow-x-auto pb-xs">
+        <button type="button" data-pair="silay-bacolod" class="pair-chip px-lg py-sm rounded-full bg-primary text-on-primary font-label text-label-md shrink-0">Silay vs. Bacolod</button>
+        <button type="button" data-pair="silay-valencia" class="pair-chip px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md shrink-0">Silay vs. Valencia</button>
+      </div>
+
+      <!-- Lot Photo Headers -->
+      <section class="grid grid-cols-2 gap-md">
+        <a href="../property-details-1/PropertyDetailsTop.html" class="rounded-lg bg-surface-container-low border border-primary p-sm flex flex-col gap-xs">
+          <img id="lot-a-img" src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="Silay City lot" class="w-full h-24 rounded-md object-cover">
+          <span id="lot-a-title" data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Silay · 500 sqm</span>
+          <span id="lot-a-price" data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">₱2,800,000</span>
+        </a>
+
+        <a href="../property-details-1/PropertyDetailsTop.html" class="rounded-lg bg-surface-container-low border border-outline-variant p-sm flex flex-col gap-xs">
+          <img id="lot-b-img" src="https://lh3.googleusercontent.com/aida/ALJJyrBQn0YNf4kbOa5pu4QL6hhD55KrRfiKOqwxsAM2h0JFeSbk7BurJ1gEhnGgYw95L7jDPDuaDaovvwXE-VKlmj3lJcfcO4Cj3V681scdt4uxTIAvbo9-QT4kU5qHk7uuKPQkXepCfQRqXEqQDh73bDoQwapdI9sXXk7eUqCvnCFv1Yx_zjgKzlCHZRmsu3pOte7EgFOKPceeB9Grg1U70zAO5Waskoe6sr0ukqSNDacDk9nYQYouUMAZEoAQQoHr" alt="Bacolod City lot" class="w-full h-24 rounded-md object-cover">
+          <span id="lot-b-title" data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Bacolod · 1,200 sqm</span>
+          <span id="lot-b-price" data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">₱5,400,000</span>
+        </a>
+      </section>
+
+      <!-- Comparison Table -->
+      <section class="rounded-lg bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col divide-y divide-outline-variant/60">
+        <!-- Row 1: Price / sqm -->
+        <div class="p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wide">Price per sqm</span>
+          <div class="grid grid-cols-2 gap-md">
+            <span id="lot-a-sqm-price" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">₱5,600 / sqm</span>
+            <span id="lot-b-sqm-price" data-design-text-token="label-lg" class="font-label text-label-lg text-primary tabular-nums">₱4,500 / sqm ✓</span>
+          </div>
+        </div>
+
+        <!-- Row 2: Title Status -->
+        <div class="p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wide">Title status</span>
+          <div class="grid grid-cols-2 gap-md">
+            <span id="lot-a-title-status" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Clean Title (TCT)</span>
+            <span id="lot-b-title-status" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Clean Title (TCT)</span>
+          </div>
+        </div>
+
+        <!-- Row 3: Road Frontage -->
+        <div class="p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wide">Road frontage</span>
+          <div class="grid grid-cols-2 gap-md">
+            <span id="lot-a-road" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">18m cemented road</span>
+            <span id="lot-b-road" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">22m corner lot</span>
+          </div>
+        </div>
+
+        <!-- Row 4: Utilities -->
+        <div class="p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wide">Utilities</span>
+          <div class="grid grid-cols-2 gap-md">
+            <span id="lot-a-util" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Water, Power, Fiber</span>
+            <span id="lot-b-util" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Water, Power, Gated</span>
+          </div>
+        </div>
+
+        <!-- Row 5: Payment Terms -->
+        <div class="p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wide">Payment options</span>
+          <div class="grid grid-cols-2 gap-md">
+            <span id="lot-a-pay" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Cash / Bank / Pag-IBIG</span>
+            <span id="lot-b-pay" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Cash / Bank Loan</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-sm">
+        <a href="../schedule-visit/ScheduleVisit.html" class="px-md py-md rounded-md bg-primary text-on-primary font-label text-label-md text-center hover:opacity-90">
+          <span data-design-text-token="label-md">Visit Silay lot</span>
+        </a>
+        <a id="visit-b-btn" href="../schedule-visit/ScheduleVisit.html" class="px-md py-md rounded-md bg-secondary-container text-on-secondary-container border border-warm-sand font-label text-label-md text-center">
+          <span data-design-text-token="label-md">Visit Bacolod lot</span>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script data-stitch-original-script="64d95a697dcf5439===../../images/featured_bacolod_lot.jpg|||028d46af2c66ce0d===../../images/newly_listed_valencia.jpg">
+    (function () {
+      var data = {
+        'silay-bacolod': {
+          img: 'https://lh3.googleusercontent.com/aida/ALJJyrBQn0YNf4kbOa5pu4QL6hhD55KrRfiKOqwxsAM2h0JFeSbk7BurJ1gEhnGgYw95L7jDPDuaDaovvwXE-VKlmj3lJcfcO4Cj3V681scdt4uxTIAvbo9-QT4kU5qHk7uuKPQkXepCfQRqXEqQDh73bDoQwapdI9sXXk7eUqCvnCFv1Yx_zjgKzlCHZRmsu3pOte7EgFOKPceeB9Grg1U70zAO5Waskoe6sr0ukqSNDacDk9nYQYouUMAZEoAQQoHr',
+          title: 'Bacolod · 1,200 sqm',
+          price: '₱5,400,000',
+          sqmPrice: '₱4,500 / sqm · Lower',
+          titleStatus: 'Clean Title (TCT)',
+          road: '22m corner lot',
+          util: 'Water, Power, Gated',
+          pay: 'Cash / Bank Loan',
+          btn: 'Visit Bacolod lot'
+        },
+        'silay-valencia': {
+          img: 'https://lh3.googleusercontent.com/aida/ALJJyrB6AQCJoKY56Bu_7gsH1u0cdLAEGBadKKQeRFISuxUCG1R0FGF3cEhxECNdYHd-9dR23M1rYRbIg-dSWMFY-NKHrpWDTP5Z_u7-4NghsYfM5tBblkKTYpz_Bf3VSWflNN71Sg_BfpI6n3vd_RrvNpop5wq60iN_kiHKozzRVE29gIF0MeHzv8Hu-rAOjF8luquxL0sQupujFBtnrkdDgpFEXepw-jgtaZcHD16zlUzL7QLnwrVFNwmWnIZ7uXl4xg',
+          title: 'Valencia · 750 sqm',
+          price: '₱1,950,000',
+          sqmPrice: '₱2,600 / sqm · Lower',
+          titleStatus: 'Clean Title (TCT)',
+          road: '12m barangay road',
+          util: 'Spring water, Power',
+          pay: 'Spot Cash / Installment',
+          btn: 'Visit Valencia lot'
+        }
+      };
+
+      document.querySelectorAll('.pair-chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          document.querySelectorAll('.pair-chip').forEach(function (c) {
+            c.className = 'pair-chip px-lg py-sm rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md shrink-0';
+          });
+          chip.className = 'pair-chip px-lg py-sm rounded-full bg-primary text-on-primary font-label text-label-md shrink-0';
+          var d = data[chip.getAttribute('data-pair')];
+          document.getElementById('lot-b-img').src = d.img;
+          document.getElementById('lot-b-title').textContent = d.title;
+          document.getElementById('lot-b-price').textContent = d.price;
+          document.getElementById('lot-b-sqm-price').textContent = d.sqmPrice;
+          document.getElementById('lot-b-title-status').textContent = d.titleStatus;
+          document.getElementById('lot-b-road').textContent = d.road;
+          document.getElementById('lot-b-util').textContent = d.util;
+          document.getElementById('lot-b-pay').textContent = d.pay;
+          document.getElementById('visit-b-btn').querySelector('span').textContent = d.btn;
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

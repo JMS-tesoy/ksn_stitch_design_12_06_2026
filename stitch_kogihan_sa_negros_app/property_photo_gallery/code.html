@@ -1,0 +1,214 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Property Photo Gallery — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-background font-body antialiased min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Bar -->
+    <header class="px-xl py-lg border-b border-outline-variant/60 flex items-center justify-between gap-md">
+      <a href="../property-details-1/PropertyDetailsTop.html" aria-label="Back to property overview" class="w-10 h-10 rounded-full bg-surface-container-low border border-outline-variant text-on-surface flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+      </a>
+
+      <span id="photo-counter" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">1 / 5</span>
+
+      <button id="save-btn" type="button" aria-label="Save property" aria-pressed="false" class="w-10 h-10 rounded-full bg-surface-container-low border border-outline-variant text-on-surface flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span id="save-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">favorite</span>
+      </button>
+    </header>
+
+    <!-- Main Image Stage -->
+    <main class="flex-1 flex flex-col justify-center gap-lg px-xl py-lg">
+      <div class="relative w-full aspect-[4/3] rounded-lg overflow-hidden bg-surface-container-low border border-outline-variant">
+        <img id="stage-img" src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="Frontage along Brgy. Guinhalaran paved road" class="w-full h-full object-cover">
+        <button id="prev-btn" type="button" aria-label="Previous photo" class="absolute left-sm top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-surface/95 text-on-surface border border-outline-variant flex items-center justify-center hover:bg-surface">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">chevron_left</span>
+        </button>
+        <button id="next-btn" type="button" aria-label="Next photo" class="absolute right-sm top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-surface/95 text-on-surface border border-outline-variant flex items-center justify-center hover:bg-surface">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">chevron_right</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-xs text-center">
+        <span id="photo-tag" data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Lot Frontage</span>
+        <p id="photo-caption" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">Frontage along Brgy. Guinhalaran paved barangay road, Silay City.</p>
+      </div>
+
+      <!-- Thumbnail Strip -->
+      <div class="grid grid-cols-5 gap-xs">
+        <button type="button" data-index="0" class="thumb-btn aspect-square rounded-sm overflow-hidden border-2 border-primary">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="Lot frontage" class="w-full h-full object-cover">
+        </button>
+        <button type="button" data-index="1" class="thumb-btn aspect-square rounded-sm overflow-hidden border border-outline-variant opacity-75">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAiIIG01kOOurLsrz8KpzCNst_NJqzKnbJcAzW5hJavmOUhXeHI-Ru5VhzCFy9Kod9LUruE9K_jJx6NWdO5lTyPeaP1TFRec8CDIs-oeqloQOWQYSEm-vG0wJLSexiic_F-RjFxUTy6_I0WNtnUMflYUOXmKEpRd6F9JENLebQLAT7_HmuCcvuLUVTJY0pc-yDDyIb9VURrhDqlvnCmDrVbudZtH1Z5FWlafnXeHVErApjaaLlKDoB4t3pvjQ" alt="Aerial drone view" class="w-full h-full object-cover">
+        </button>
+        <button type="button" data-index="2" class="thumb-btn aspect-square rounded-sm overflow-hidden border border-outline-variant opacity-75">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBQn0YNf4kbOa5pu4QL6hhD55KrRfiKOqwxsAM2h0JFeSbk7BurJ1gEhnGgYw95L7jDPDuaDaovvwXE-VKlmj3lJcfcO4Cj3V681scdt4uxTIAvbo9-QT4kU5qHk7uuKPQkXepCfQRqXEqQDh73bDoQwapdI9sXXk7eUqCvnCFv1Yx_zjgKzlCHZRmsu3pOte7EgFOKPceeB9Grg1U70zAO5Waskoe6sr0ukqSNDacDk9nYQYouUMAZEoAQQoHr" alt="Access road" class="w-full h-full object-cover">
+        </button>
+        <button type="button" data-index="3" class="thumb-btn aspect-square rounded-sm overflow-hidden border border-outline-variant opacity-75">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrB6AQCJoKY56Bu_7gsH1u0cdLAEGBadKKQeRFISuxUCG1R0FGF3cEhxECNdYHd-9dR23M1rYRbIg-dSWMFY-NKHrpWDTP5Z_u7-4NghsYfM5tBblkKTYpz_Bf3VSWflNN71Sg_BfpI6n3vd_RrvNpop5wq60iN_kiHKozzRVE29gIF0MeHzv8Hu-rAOjF8luquxL0sQupujFBtnrkdDgpFEXepw-jgtaZcHD16zlUzL7QLnwrVFNwmWnIZ7uXl4xg" alt="Mountain backdrop" class="w-full h-full object-cover">
+        </button>
+        <button type="button" data-index="4" class="thumb-btn aspect-square rounded-sm overflow-hidden border border-outline-variant opacity-75">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDIYroog85dPb1yXDjRNkpQCyhznDPXX76m5K19SqCinTBfUj2CyovoLAy-62HJX1drD_KDLqLtVDjFPz-z3Usi9lVmBAvCvuh8XfpstVDfrbo14kVodzPgPkh2THzB14U95Q_NXAGC5YWDL-Kx2u70rDl0nKGMxs73B7cO03E31Zd2465iEjK_ui5TUkaT4SIYKPzbJWi3qry4hJcj56OFPNmpSHpreuVLGsEiMldyDk9fi8Uij2re6fv4_WZZikw" alt="Vicinity terrain map" class="w-full h-full object-cover">
+        </button>
+      </div>
+    </main>
+
+    <!-- Bottom Action Bar -->
+    <footer class="px-xl py-lg bg-surface border-t border-outline-variant flex items-center justify-between gap-md">
+      <div class="flex flex-col">
+        <span data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">₱2,800,000</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">500 sqm · Silay City</span>
+      </div>
+      <!-- COMPONENT: button-primary -->
+      <a href="../schedule-visit/ScheduleVisit.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-sm px-xl py-md rounded-md bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90">
+        <span data-design-text-token="label-lg">Schedule Visit</span>
+      </a>
+    </footer>
+  </div>
+
+  <script data-stitch-original-script="8ec93d5e3405e394===../../images/featured_silay_lot.jpg|||fd280b7e2452932c===../../images/aerial_negros_lot.jpg|||64d95a697dcf5439===../../images/featured_bacolod_lot.jpg|||028d46af2c66ce0d===../../images/newly_listed_valencia.jpg|||cb2632dabc3423db===../../images/mapbox_negros_terrain.jpg">
+    (function () {
+      var photos = [
+        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA', tag: 'Lot Frontage', caption: 'Frontage along Brgy. Guinhalaran paved barangay road, Silay City.' },
+        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrAiIIG01kOOurLsrz8KpzCNst_NJqzKnbJcAzW5hJavmOUhXeHI-Ru5VhzCFy9Kod9LUruE9K_jJx6NWdO5lTyPeaP1TFRec8CDIs-oeqloQOWQYSEm-vG0wJLSexiic_F-RjFxUTy6_I0WNtnUMflYUOXmKEpRd6F9JENLebQLAT7_HmuCcvuLUVTJY0pc-yDDyIb9VURrhDqlvnCmDrVbudZtH1Z5FWlafnXeHVErApjaaLlKDoB4t3pvjQ', tag: 'Aerial Drone', caption: '500 sqm rectangular cut with clear boundary stakes and flat terrain.' },
+        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrBQn0YNf4kbOa5pu4QL6hhD55KrRfiKOqwxsAM2h0JFeSbk7BurJ1gEhnGgYw95L7jDPDuaDaovvwXE-VKlmj3lJcfcO4Cj3V681scdt4uxTIAvbo9-QT4kU5qHk7uuKPQkXepCfQRqXEqQDh73bDoQwapdI9sXXk7eUqCvnCFv1Yx_zjgKzlCHZRmsu3pOte7EgFOKPceeB9Grg1U70zAO5Waskoe6sr0ukqSNDacDk9nYQYouUMAZEoAQQoHr', tag: 'Access Road', caption: '8-meter wide concrete access road, 6 minutes from Bacolod-Silay Airport.' },
+        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrB6AQCJoKY56Bu_7gsH1u0cdLAEGBadKKQeRFISuxUCG1R0FGF3cEhxECNdYHd-9dR23M1rYRbIg-dSWMFY-NKHrpWDTP5Z_u7-4NghsYfM5tBblkKTYpz_Bf3VSWflNN71Sg_BfpI6n3vd_RrvNpop5wq60iN_kiHKozzRVE29gIF0MeHzv8Hu-rAOjF8luquxL0sQupujFBtnrkdDgpFEXepw-jgtaZcHD16zlUzL7QLnwrVFNwmWnIZ7uXl4xg', tag: 'Surroundings', caption: 'Quiet residential neighborhood with view toward Mt. Silay.' },
+        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrDIYroog85dPb1yXDjRNkpQCyhznDPXX76m5K19SqCinTBfUj2CyovoLAy-62HJX1drD_KDLqLtVDjFPz-z3Usi9lVmBAvCvuh8XfpstVDfrbo14kVodzPgPkh2THzB14U95Q_NXAGC5YWDL-Kx2u70rDl0nKGMxs73B7cO03E31Zd2465iEjK_ui5TUkaT4SIYKPzbJWi3qry4hJcj56OFPNmpSHpreuVLGsEiMldyDk9fi8Uij2re6fv4_WZZikw', tag: 'Vicinity Map', caption: 'Elevated flood-free zone near schools and Silay town proper.' }
+      ];
+      var current = 0;
+      var stageImg = document.getElementById('stage-img');
+      var counter = document.getElementById('photo-counter');
+      var tagEl = document.getElementById('photo-tag');
+      var captionEl = document.getElementById('photo-caption');
+      var thumbs = document.querySelectorAll('.thumb-btn');
+
+      function showPhoto(idx) {
+        current = (idx + photos.length) % photos.length;
+        var item = photos[current];
+        stageImg.src = item.src;
+        stageImg.alt = item.caption;
+        counter.textContent = (current + 1) + ' / ' + photos.length;
+        tagEl.textContent = item.tag;
+        captionEl.textContent = item.caption;
+        thumbs.forEach(function (t, i) {
+          t.className = i === current
+            ? 'thumb-btn aspect-square rounded-sm overflow-hidden border-2 border-primary'
+            : 'thumb-btn aspect-square rounded-sm overflow-hidden border border-outline-variant opacity-75';
+        });
+      }
+
+      document.getElementById('prev-btn').addEventListener('click', function () { showPhoto(current - 1); });
+      document.getElementById('next-btn').addEventListener('click', function () { showPhoto(current + 1); });
+      thumbs.forEach(function (t) {
+        t.addEventListener('click', function () {
+          showPhoto(parseInt(t.getAttribute('data-index') || '0', 10));
+        });
+      });
+
+      var saveBtn = document.getElementById('save-btn');
+      var saveIcon = document.getElementById('save-icon');
+      saveBtn.addEventListener('click', function () {
+        var pressed = saveBtn.getAttribute('aria-pressed') === 'true';
+        saveBtn.setAttribute('aria-pressed', pressed ? 'false' : 'true');
+        saveIcon.style.fontVariationSettings = pressed ? "'FILL' 0" : "'FILL' 1";
+      });
+    })();
+  </script>
+
+
+</body></html>

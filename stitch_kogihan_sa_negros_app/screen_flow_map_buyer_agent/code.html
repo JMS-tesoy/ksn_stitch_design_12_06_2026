@@ -1,0 +1,401 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Screen Flow Map — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-surface text-on-surface font-body antialiased p-2xl">
+  <div class="w-full flex flex-col gap-xl">
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-md border-b border-outline-variant pb-lg">
+      <div class="flex flex-col gap-xs">
+        <h1 class="font-headline text-headline-md text-on-surface">Kogihan Sa Negros — Complete Screen Flow Table</h1>
+        <p class="font-body text-body-md text-on-surface-variant">Every screen in the Buyer, Agent, and Shared flows and where each action leads.</p>
+      </div>
+      <div class="flex flex-wrap gap-xs">
+        <button type="button" data-role="all" class="role-filter px-md py-xs rounded-full bg-primary text-on-primary font-label text-label-md">All (48)</button>
+        <button type="button" data-role="auth" class="role-filter px-md py-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md">Onboarding &amp; Auth (12)</button>
+        <button type="button" data-role="buyer" class="role-filter px-md py-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md">Buyer Flow (27)</button>
+        <button type="button" data-role="agent" class="role-filter px-md py-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md">Agent Flow (9)</button>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="rounded-lg border border-outline-variant overflow-hidden">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-surface-container-low border-b border-outline-variant">
+            <th class="px-lg py-md font-label text-label-md text-on-surface-variant w-1/4">Screen</th>
+            <th class="px-lg py-md font-label text-label-md text-on-surface-variant w-28">Flow</th>
+            <th class="px-lg py-md font-label text-label-md text-on-surface-variant">Where It Leads To (Buttons &amp; Links)</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-outline-variant bg-surface font-body text-body-md">
+          <!-- Onboarding & Auth -->
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Splash</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Auto-advances / Get Started → <strong class="text-on-surface">Onboarding — Browse Land</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Onboarding — Browse Land</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Next → <strong class="text-on-surface">Onboarding — Map View</strong> · Skip → <strong class="text-on-surface">Sign Up / Log In</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Onboarding — Map View</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Continue / Skip → <strong class="text-on-surface">Sign Up / Log In</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Sign Up / Log In</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Log in Tab → <strong class="text-on-surface">Log In</strong> · Create Account → <strong class="text-on-surface">Verify Email</strong> · Google → <strong class="text-on-surface">Google Account Picker</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Log In</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Sign up Tab → <strong class="text-on-surface">Sign Up / Log In</strong> · Log in → <strong class="text-on-surface">Home or Agent Dashboard</strong> · Google → <strong class="text-on-surface">Google Account Picker</strong> · Forgot Password → <strong class="text-on-surface">Reset Password</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Google Account Picker</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Pop-out overlay · Select Account (Buyer) → <strong class="text-on-surface">Home</strong> · Select Account (Agent) → <strong class="text-on-surface">Agent Dashboard</strong> · Close → <strong class="text-on-surface">Sign Up / Log In</strong> or <strong class="text-on-surface">Log In</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Verify Email</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back / Change Email → <strong class="text-on-surface">Sign Up / Log In</strong> · Resend Email → <strong class="text-on-surface">Resend Email</strong> · Verify / Link Tap → <strong class="text-on-surface">Account Verified</strong> · Verify Later (Buyer) → <strong class="text-on-surface">Home</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Account Verified</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Continue (Buyer) → <strong class="text-on-surface">Home</strong> · Continue (Agent) → <strong class="text-on-surface">Agent Dashboard</strong> · Back to Log In → <strong class="text-on-surface">Log In</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Resend Email</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Pop-out overlay with 59s countdown · Close / Enter 6-digit Code → <strong class="text-on-surface">Verify Email</strong> · Use a different email → <strong class="text-on-surface">Sign Up / Log In</strong> · Back to Log In → <strong class="text-on-surface">Log In</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Reset Password</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Log In</strong> · Send 6-digit OTP → <strong class="text-on-surface">Reset Password — Verify &amp; Update</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Reset Password — Verify &amp; Update</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back / Change → <strong class="text-on-surface">Reset Password</strong> · 59s Countdown &amp; Resend · Update Password → <strong class="text-on-surface">Password Updated</strong></td>
+          </tr>
+          <tr data-role="auth">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Password Updated</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Auth</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Pop-out overlay · Continue to Log In → <strong class="text-on-surface">Log In</strong></td>
+          </tr>
+
+          <!-- Buyer Discovery -->
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Home</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Search bar → <strong class="text-on-surface">Search</strong> · Filter Icon → <strong class="text-on-surface">Filter Sheet</strong> · Bell → <strong class="text-on-surface">Notifications</strong> · Chips / View All → <strong class="text-on-surface">Results List</strong> · Lot Cards → <strong class="text-on-surface">Property Details — Overview</strong> · Bottom Nav → <strong class="text-on-surface">Map View, Saved Lots, Messages, Profile</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Notifications</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Home</strong> · Price Drop → <strong class="text-on-surface">Property Details — Overview</strong> · Visit Confirmed → <strong class="text-on-surface">My Site Visits</strong> · Agent Reply → <strong class="text-on-surface">Messages</strong> · New Match → <strong class="text-on-surface">Results List</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Search</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Home</strong> · Filter Icon → <strong class="text-on-surface">Filter Sheet</strong> · Recent / Popular Cities / Submit → <strong class="text-on-surface">Results List</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Results List</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Home</strong> · Filter → <strong class="text-on-surface">Filter Sheet</strong> · Map Toggle → <strong class="text-on-surface">Map View</strong> · Lot Cards → <strong class="text-on-surface">Property Details — Overview</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Map View</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">List View → <strong class="text-on-surface">Results List</strong> · Filter → <strong class="text-on-surface">Map Filter Overlay</strong> · Preview Card → <strong class="text-on-surface">Property Details — Overview</strong> · Bottom Nav → <strong class="text-on-surface">Home, Saved Lots, Messages, Profile</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Map Filter Overlay</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Pop-out overlay · Map style, layers, pin display &amp; search area · Close / Apply map view → <strong class="text-on-surface">Map View</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Filter Sheet</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Close → <strong class="text-on-surface">Map View</strong> · Show Lots → <strong class="text-on-surface">Results List</strong></td>
+          </tr>
+
+          <!-- Property Details & Transaction -->
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Property Details — Overview</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Results List</strong> · Photo Pill → <strong class="text-on-surface">Property Photo Gallery</strong> · Tabs → <strong class="text-on-surface">Land &amp; Payment / Agent &amp; Similar</strong> · Schedule Visit → <strong class="text-on-surface">Schedule Site Visit</strong> · Contact Agent → <strong class="text-on-surface">Send Inquiry</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Property Photo Gallery</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Property Details — Overview</strong> · Thumbnail Switcher (inline) · Schedule Visit → <strong class="text-on-surface">Schedule Site Visit</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Property Details — Land &amp; Payment</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Property Details — Overview</strong> · Tabs → <strong class="text-on-surface">Overview / Agent &amp; Similar</strong> · Open in Maps → <strong class="text-on-surface">Map View</strong> · Loan Calculator → <strong class="text-on-surface">Loan Calculator</strong> · Reserve Lot Now → <strong class="text-on-surface">Reserve Lot Checkout</strong> · Footer CTAs → <strong class="text-on-surface">Schedule Site Visit / Send Inquiry</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Property Details — Agent &amp; Similar</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Property Details — Land &amp; Payment</strong> · Tabs → <strong class="text-on-surface">Overview / Land &amp; Payment</strong> · Similar Lot Cards → <strong class="text-on-surface">Property Details — Overview</strong> · View All Similar → <strong class="text-on-surface">Results List</strong> · Chat Agent → <strong class="text-on-surface">Messages</strong> · Schedule / Contact → <strong class="text-on-surface">Schedule Site Visit / Send Inquiry</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Loan Calculator</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Property Details — Land &amp; Payment</strong> · Book Visit → <strong class="text-on-surface">Schedule Site Visit</strong> · Send Inquiry → <strong class="text-on-surface">Send Inquiry</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Send Inquiry</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Property Details — Overview</strong> · Submit Inquiry → <strong class="text-on-surface">Messages</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Schedule Site Visit</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Property Details — Overview</strong> · Confirm Visit → <strong class="text-on-surface">Booking Confirmation</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Booking Confirmation</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Message Agent → <strong class="text-on-surface">Messages</strong> · View My Site Visits → <strong class="text-on-surface">My Site Visits</strong> · Back to Home → <strong class="text-on-surface">Home</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Reserve Lot Checkout</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Property Details — Land &amp; Payment</strong> · Pay ₱20,000 → <strong class="text-on-surface">Reservation Confirmed</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Reservation Confirmed</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Track My Reservation → <strong class="text-on-surface">My Reservations</strong> · Message Clarisse → <strong class="text-on-surface">Messages</strong></td>
+          </tr>
+
+          <!-- Buyer Account & Tracking -->
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Saved Lots</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Compare Lots → <strong class="text-on-surface">Compare Lots</strong> · View Lot → <strong class="text-on-surface">Property Details — Overview</strong> · Book Visit → <strong class="text-on-surface">Schedule Site Visit</strong> · Bottom Nav → <strong class="text-on-surface">Home, Map View, Messages, Profile</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Compare Lots</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Saved Lots</strong> · Lot Headers → <strong class="text-on-surface">Property Details — Overview</strong> · Schedule Visit → <strong class="text-on-surface">Schedule Site Visit</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Messages</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Shared</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Pinned Lot View → <strong class="text-on-surface">Property Details — Overview</strong> · Bottom Nav → <strong class="text-on-surface">Home, Map View, Saved Lots, Profile</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Profile</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Edit / Preferences → <strong class="text-on-surface">Edit Profile</strong> · Site Visits → <strong class="text-on-surface">My Site Visits</strong> · Inquiries → <strong class="text-on-surface">My Inquiries &amp; Offers</strong> · My Reservations → <strong class="text-on-surface">My Reservations</strong> · Buying Guide → <strong class="text-on-surface">Negros Land Buying Guide</strong> · Settings → <strong class="text-on-surface">Settings &amp; Alerts</strong> · Log Out → <strong class="text-on-surface">Sign Up / Log In</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Edit Profile</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Profile</strong> (saves inline)</td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">My Site Visits</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Profile</strong> · Reschedule → <strong class="text-on-surface">Schedule Site Visit</strong> · Chat → <strong class="text-on-surface">Messages</strong> · Send Offer → <strong class="text-on-surface">Send Inquiry</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">My Inquiries &amp; Offers</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Profile</strong> · Chat → <strong class="text-on-surface">Messages</strong> · Visit → <strong class="text-on-surface">Schedule Site Visit</strong> · Reserve → <strong class="text-on-surface">Reserve Lot Checkout</strong> · Update Offer → <strong class="text-on-surface">Send Inquiry</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">My Reservations</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Profile</strong> · Lot Card → <strong class="text-on-surface">Property Details — Overview</strong> · Message Agent → <strong class="text-on-surface">Messages</strong> · Upload ID / Request Refund (inline)</td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Negros Land Buying Guide</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Profile</strong> · Ask an Accredited Agent → <strong class="text-on-surface">Messages</strong></td>
+          </tr>
+          <tr data-role="buyer">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Settings &amp; Alerts</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Buyer</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Profile</strong> · Edit Preferences → <strong class="text-on-surface">Edit Profile</strong></td>
+          </tr>
+
+          <!-- Agent Flow -->
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Agent Dashboard</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Avatar → <strong class="text-on-surface">Agent Profile &amp; Verification</strong> · + Post Lot → <strong class="text-on-surface">Post Listing — Details</strong> · Manage All → <strong class="text-on-surface">Manage Agent Listings</strong> · Leads → <strong class="text-on-surface">Agent Inquiries &amp; Leads</strong> · Pro Plan → <strong class="text-on-surface">Agent Billing &amp; Plan</strong> · Boost → <strong class="text-on-surface">Boost Listing</strong> · Chat → <strong class="text-on-surface">Messages</strong></td>
+          </tr>
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Manage Agent Listings</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Agent Dashboard</strong> · Edit → <strong class="text-on-surface">Post Listing — Details</strong> · Pause / Mark Sold (inline) · Boost → <strong class="text-on-surface">Boost Listing</strong> · Message Buyer → <strong class="text-on-surface">Messages</strong></td>
+          </tr>
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Post Listing — Details</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Agent Dashboard</strong> · Next: Photos &amp; Pin → <strong class="text-on-surface">Post Listing — Photos &amp; Pin</strong></td>
+          </tr>
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Post Listing — Photos &amp; Pin</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Post Listing — Details</strong> · Publish → <strong class="text-on-surface">Listing Published</strong></td>
+          </tr>
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Listing Published</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Pop-out overlay · Boost Listing → <strong class="text-on-surface">Boost Listing</strong> · Preview Lot → <strong class="text-on-surface">Property Details — Overview</strong> · Back → <strong class="text-on-surface">Agent Dashboard</strong></td>
+          </tr>
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Agent Inquiries &amp; Leads</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Agent Dashboard</strong> · Reply / Message → <strong class="text-on-surface">Messages</strong> · View Lot → <strong class="text-on-surface">Property Details — Overview</strong> · Bottom Nav → <strong class="text-on-surface">Dashboard, Post Lot, Messages</strong></td>
+          </tr>
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Boost Listing</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Agent Dashboard</strong> (inline GCash / Maya boost activation)</td>
+          </tr>
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Agent Billing &amp; Plan</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Agent Dashboard</strong> · Boost a Listing → <strong class="text-on-surface">Boost Listing</strong></td>
+          </tr>
+          <tr data-role="agent">
+            <td class="px-lg py-md font-title text-title-md text-on-surface">Agent Profile &amp; Verification</td>
+            <td class="px-lg py-md"><span class="px-sm py-xs rounded-full bg-warm-sand text-on-secondary-container font-label text-label-sm">Agent</span></td>
+            <td class="px-lg py-md text-on-surface-variant">Back → <strong class="text-on-surface">Agent Dashboard</strong> · Switch to Buyer Account → <strong class="text-on-surface">Sign Up / Log In</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var rows = document.querySelectorAll('tbody tr');
+      document.querySelectorAll('.role-filter').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.role-filter').forEach(function (b) {
+            b.className = 'role-filter px-md py-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md';
+          });
+          btn.className = 'role-filter px-md py-xs rounded-full bg-primary text-on-primary font-label text-label-md';
+          var role = btn.getAttribute('data-role');
+          rows.forEach(function (row) {
+            if (role === 'all' || row.getAttribute('data-role') === role) {
+              row.classList.remove('hidden');
+            } else {
+              row.classList.add('hidden');
+            }
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

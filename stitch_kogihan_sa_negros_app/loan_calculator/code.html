@@ -1,0 +1,257 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loan Calculator — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-background flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-surface border-b border-outline-variant/60 px-xl py-md flex items-center gap-md">
+      <!-- COMPONENT: button-icon -->
+      <a href="../property-details-2/PropertyDetailsInfo.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Go back" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container shrink-0">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+      </a>
+      <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Loan calculator</h1>
+    </header>
+
+    <main class="flex-1 px-xl py-xl flex flex-col gap-xl pb-4xl">
+      <!-- Selected Lot Summary -->
+      <section class="rounded-lg bg-surface-container-low border border-outline-variant p-md flex items-center gap-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="Silay City lot" class="w-20 h-16 rounded-md object-cover shrink-0">
+        <div class="flex flex-col min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">500 sqm Residential Lot</span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">₱2,800,000</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant truncate">Brgy. Guinhalaran, Silay City</span>
+        </div>
+      </section>
+
+      <!-- Financing Type -->
+      <section class="flex flex-col gap-sm">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Financing option</span>
+        <div class="grid grid-cols-2 gap-sm">
+          <button type="button" data-rate="0.0625" data-label="Pag-IBIG (6.25% p.a.)" class="lender-btn py-md px-md rounded-md bg-primary text-on-primary font-label text-label-md text-center">
+            Pag-IBIG · 6.25%
+          </button>
+          <button type="button" data-rate="0.075" data-label="Bank Loan (7.50% p.a.)" class="lender-btn py-md px-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md text-center">
+            Bank Loan · 7.50%
+          </button>
+        </div>
+      </section>
+
+      <!-- Downpayment Selector -->
+      <section class="flex flex-col gap-sm">
+        <div class="flex items-center justify-between">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Downpayment</span>
+          <span id="dp-amount-label" data-design-text-token="label-md" class="font-label text-label-md text-primary tabular-nums">₱560,000 (20%)</span>
+        </div>
+        <div class="grid grid-cols-3 gap-sm">
+          <button type="button" data-dp="0.20" class="dp-btn py-sm px-md rounded-md bg-primary text-on-primary font-label text-label-md tabular-nums">20%</button>
+          <button type="button" data-dp="0.30" class="dp-btn py-sm px-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">30%</button>
+          <button type="button" data-dp="0.40" class="dp-btn py-sm px-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">40%</button>
+        </div>
+      </section>
+
+      <!-- Loan Term Selector -->
+      <section class="flex flex-col gap-sm">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Loan term</span>
+        <div class="grid grid-cols-4 gap-xs">
+          <button type="button" data-years="5" class="term-btn py-sm px-xs rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">5 yrs</button>
+          <button type="button" data-years="10" class="term-btn py-sm px-xs rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">10 yrs</button>
+          <button type="button" data-years="15" class="term-btn py-sm px-xs rounded-md bg-primary text-on-primary font-label text-label-md tabular-nums">15 yrs</button>
+          <button type="button" data-years="20" class="term-btn py-sm px-xs rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums">20 yrs</button>
+        </div>
+      </section>
+
+      <!-- Monthly Result Card -->
+      <section class="rounded-lg bg-secondary-container/40 border border-warm-sand p-lg flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Estimated monthly amortization</span>
+          <span id="monthly-result" data-design-text-token="headline-md" class="font-headline text-headline-md text-primary tabular-nums">₱19,262 / mo</span>
+        </div>
+
+        <div class="border-t border-warm-sand pt-md flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-sm">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Loanable amount</span>
+            <span id="loan-amount" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">₱2,240,000</span>
+          </div>
+          <div class="flex items-center justify-between gap-sm">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Interest rate</span>
+            <span id="rate-label" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Pag-IBIG (6.25% p.a.)</span>
+          </div>
+          <div class="flex items-center justify-between gap-sm">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Est. required income</span>
+            <span id="income-label" data-design-text-token="label-lg" class="font-label text-label-lg text-primary tabular-nums">₱57,786 / mo</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-col gap-sm">
+        <a href="../schedule-visit/ScheduleVisit.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-sm px-2xl py-lg rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-90">
+          <span data-design-text-token="label-lg">Schedule site visit</span>
+        </a>
+        <a href="../send-inquiry/SendInquiry.html" class="w-full inline-flex items-center justify-center gap-sm px-2xl py-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-lg hover:bg-surface-container">
+          <span data-design-text-token="label-lg">Ask agent about financing</span>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var price = 2800000;
+      var rate = 0.0625;
+      var rateText = 'Pag-IBIG (6.25% p.a.)';
+      var dpPct = 0.20;
+      var years = 15;
+
+      function formatPeso(num) {
+        return '₱' + Math.round(num).toLocaleString('en-US');
+      }
+
+      function recalc() {
+        var dp = price * dpPct;
+        var principal = price - dp;
+        var r = rate / 12;
+        var n = years * 12;
+        var monthly = principal * (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
+        document.getElementById('dp-amount-label').textContent = formatPeso(dp) + ' (' + Math.round(dpPct * 100) + '%)';
+        document.getElementById('monthly-result').textContent = formatPeso(monthly) + ' / mo';
+        document.getElementById('loan-amount').textContent = formatPeso(principal);
+        document.getElementById('rate-label').textContent = rateText;
+        document.getElementById('income-label').textContent = formatPeso(monthly * 3) + ' / mo';
+      }
+
+      document.querySelectorAll('.lender-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.lender-btn').forEach(function (b) {
+            b.className = 'lender-btn py-md px-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md text-center';
+          });
+          btn.className = 'lender-btn py-md px-md rounded-md bg-primary text-on-primary font-label text-label-md text-center';
+          rate = parseFloat(btn.getAttribute('data-rate'));
+          rateText = btn.getAttribute('data-label');
+          recalc();
+        });
+      });
+
+      document.querySelectorAll('.dp-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.dp-btn').forEach(function (b) {
+            b.className = 'dp-btn py-sm px-md rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums';
+          });
+          btn.className = 'dp-btn py-sm px-md rounded-md bg-primary text-on-primary font-label text-label-md tabular-nums';
+          dpPct = parseFloat(btn.getAttribute('data-dp'));
+          recalc();
+        });
+      });
+
+      document.querySelectorAll('.term-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.term-btn').forEach(function (b) {
+            b.className = 'term-btn py-sm px-xs rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md tabular-nums';
+          });
+          btn.className = 'term-btn py-sm px-xs rounded-md bg-primary text-on-primary font-label text-label-md tabular-nums';
+          years = parseInt(btn.getAttribute('data-years'), 10);
+          recalc();
+        });
+      });
+
+      recalc();
+    })();
+  </script>
+
+
+</body></html>

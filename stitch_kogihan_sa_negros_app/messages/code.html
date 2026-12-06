@@ -1,0 +1,274 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Messages — Kogihan Sa Negros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B4D3E',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#BAEED9',
+        'on-primary-container': '#002117',
+        'secondary': '#6A5D40',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#F1DEB8',
+        'on-secondary-container': '#3A2F16',
+        'warm-sand': '#D9C7A3',
+        'on-warm-sand': '#231A04',
+        'tertiary': '#4C221C',
+        'on-tertiary': '#FFFFFF',
+        'background': '#FFFFFF',
+        'on-background': '#191C1B',
+        'surface': '#FFFFFF',
+        'on-surface': '#191C1B',
+        'surface-container-low': '#F6F7F4',
+        'surface-container': '#EDEEEB',
+        'surface-container-high': '#E2E3E0',
+        'on-surface-variant': '#404945',
+        'outline': '#707974',
+        'outline-variant': '#C0C9C3',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'DEFAULT': '16px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-background flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Mode Switcher: Chat List | Active Chat -->
+    <header class="sticky top-0 z-20 bg-surface border-b border-outline-variant/60 px-xl pt-lg pb-md flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-md">
+        <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Messages</h1>
+        <div class="inline-flex p-xs rounded-md bg-surface-container-low border border-outline-variant gap-xs" role="tablist">
+          <button id="show-list-btn" type="button" role="tab" aria-selected="false" class="px-md py-xs rounded-sm bg-transparent text-on-surface-variant font-label text-label-sm">
+            <span data-design-text-token="label-sm">Chats (3)</span>
+          </button>
+          <button id="show-chat-btn" type="button" role="tab" aria-selected="true" class="px-md py-xs rounded-sm bg-primary text-on-primary font-label text-label-sm">
+            <span data-design-text-token="label-sm">Clarisse S.</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Pinned Property Card (Visible in Chat View) -->
+      <article id="pinned-lot-card" class="rounded-lg bg-surface-container-low border border-outline-variant p-sm flex items-center justify-between gap-md">
+        <div class="flex items-center gap-sm min-w-0">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCwde1L59BR9N0osQDSrjfqGzuya-MfaMI76UkTlos5XUtymkw6rR4Y2BSGQf3kSAYSECgAYcQsaZRLhE2SZ6vMGCy_FTvWaRIO0xNEJzbCGC0NjUwzQqjfThqR0QWJxe1TW3orw-BvSERphM1iClZGRE6hhoagKGDNDu3fQejY6e1WLlf-qLNCZF45AbSDQvfM7Tcv95YqVH8B8nAe8tM6xFPV9aeW3kayJTi7z9lRHUJQcFj_xv1T0zVWnfA" alt="Pinned 500 sqm lot in Silay City" class="w-12 h-12 rounded-sm object-cover shrink-0">
+          <div class="flex flex-col min-w-0">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-primary tabular-nums">₱2,800,000 · 500 sqm</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant truncate">Brgy. Guinhalaran, Silay City</span>
+          </div>
+        </div>
+        <a href="../property-details-1/PropertyDetailsTop.html" class="px-md py-xs rounded-md bg-surface border border-outline-variant font-label text-label-sm text-on-surface shrink-0 hover:bg-surface-container">
+          <span data-design-text-token="label-sm">View</span>
+        </a>
+      </article>
+    </header>
+
+    <!-- Chat List View (Hidden by default, toggleable) -->
+    <section id="chat-list-view" class="hidden flex-1 px-xl py-lg flex flex-col gap-sm">
+      <button type="button" class="chat-thread w-full text-left rounded-lg bg-surface-container-low border border-outline-variant p-md flex items-center gap-md hover:bg-surface-container">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDgrUNZT1_FMD2Yzb7LG0G-N4swIVMbd171F5aPdDSYt6tnR7cAccp0xIf2CCgbH0JjTj77GGrOkqRjHJ30sPzOpg24R5tytXT7hqMWWgsPop2NTfKkVGLEViOsymDgmne5__5Dr0HcCXBqOj62p3JFPuPA2Fh6kOfsIEe8GgfLJOYmvQJT6VpVMfNQVzPH_6A9bJdj3MkRvOOeBsyQEhK6-oxscY3-t67j4jVD1f-et-7QaurufWbxzg" alt="Clarisse Santos" class="w-12 h-12 rounded-full object-cover shrink-0">
+        <div class="flex-1 min-w-0 flex flex-col gap-xs">
+          <div class="flex items-baseline justify-between gap-sm">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface truncate">Clarisse Santos · Silay Realty</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">10:14 AM</span>
+          </div>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant truncate">Yes, the TCT and tax clearance are ready to view.</span>
+        </div>
+      </button>
+
+      <button type="button" class="chat-thread w-full text-left rounded-lg bg-surface border border-outline-variant p-md flex items-center gap-md hover:bg-surface-container-low">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAkwyRxhPy-CYoPW_NwqfCPFH1yziRa6C0Yvq5-s7gjo3kfIv3_0CYC09J-evsisTEpmFylYOns__3a9myXSuwIaE38S0fuaMK1KxIgNNAMvbM4jnxl7c9YF4L_vi9XoR5wD_2JFla8MbX480Kwhwm92iYl-sOaMeVhWIplR723f_tLREjkEVpoOlFkOf4CIIO1wNTxbA6BnF-jJEEHQC8SP1zJRe-D5hGsvOceQdLZ8u_PTh8IQpmaig" alt="Marco Villanueva" class="w-12 h-12 rounded-full object-cover shrink-0">
+        <div class="flex-1 min-w-0 flex flex-col gap-xs">
+          <div class="flex items-baseline justify-between gap-sm">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface truncate">Marco Villanueva · Negros Land</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">Yesterday</span>
+          </div>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant truncate">Sent you the road-access pin for the Bago farm lot.</span>
+        </div>
+      </button>
+
+      <button type="button" class="chat-thread w-full text-left rounded-lg bg-surface border border-outline-variant p-md flex items-center gap-md hover:bg-surface-container-low">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrCdfng-lUBSJn9SAeiRqGZIL1Vg3PcgJJxod5uvWvxgpEkY7HyRMJo3wYJhiJyK9odaUQ7QZWs3xkxiCsZ2CU4DKVZ9lnp9M0_dVHxfHDCSzrRzvMnYVXtbGV-C-kWm2Q_iqdI97t-N07abRs6gvNQnQwj6FRuAogmfN2gWO94NsgYumvzP8D1nAwQ6MjXlNE6izSxn9H_wPEWjSTL9x-neLlaMoqOiviWlC9Kx4UAp4FtYF21s1cCd" alt="Rafael Lim" class="w-12 h-12 rounded-full object-cover shrink-0">
+        <div class="flex-1 min-w-0 flex flex-col gap-xs">
+          <div class="flex items-baseline justify-between gap-sm">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface truncate">Rafael Lim · Oriental Co.</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">Dec 1</span>
+          </div>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant truncate">Let me know if you&#39;d like a Saturday morning viewing.</span>
+        </div>
+      </button>
+    </section>
+
+    <!-- Active Chat View -->
+    <main id="active-chat-view" class="flex-1 px-xl py-lg pb-24 flex flex-col justify-between gap-lg">
+      <div id="chat-messages" class="flex flex-col gap-md">
+        <div class="text-center">
+          <span data-design-text-token="label-sm" class="px-md py-xs rounded-full bg-surface-container-low font-label text-label-sm text-on-surface-variant">Today</span>
+        </div>
+
+        <!-- Outgoing Bubble -->
+        <div class="self-end max-w-[80%] rounded-lg bg-primary text-on-primary px-lg py-md flex flex-col gap-xs">
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-primary">Hi Clarisse, is the 500 sqm lot in Brgy. Guinhalaran still available? We&#39;d like to visit on Dec 9.</p>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary/80 self-end tabular-nums">10:12 AM</span>
+        </div>
+
+        <!-- Incoming Bubble -->
+        <div class="self-start max-w-[80%] flex items-end gap-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDgrUNZT1_FMD2Yzb7LG0G-N4swIVMbd171F5aPdDSYt6tnR7cAccp0xIf2CCgbH0JjTj77GGrOkqRjHJ30sPzOpg24R5tytXT7hqMWWgsPop2NTfKkVGLEViOsymDgmne5__5Dr0HcCXBqOj62p3JFPuPA2Fh6kOfsIEe8GgfLJOYmvQJT6VpVMfNQVzPH_6A9bJdj3MkRvOOeBsyQEhK6-oxscY3-t67j4jVD1f-et-7QaurufWbxzg" alt="Clarisse Santos" class="w-8 h-8 rounded-full object-cover shrink-0">
+          <div class="rounded-lg bg-surface-container-low border border-outline-variant px-lg py-md flex flex-col gap-xs">
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Yes! It&#39;s still available. The clean TCT and latest tax declaration are ready—I&#39;ll bring copies to our 10:30 AM site visit.</p>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant self-end tabular-nums">10:14 AM</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Message Composer -->
+      <form id="message-form" class="flex items-center gap-sm pt-md border-t border-outline-variant">
+        <input id="message-input" type="text" placeholder="Message Clarisse..." aria-label="Message Clarisse" class="flex-1 px-lg py-md rounded-full bg-surface-container-low border border-outline-variant font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+        <button type="submit" aria-label="Send message" class="w-11 h-11 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0 hover:opacity-90">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+        </button>
+      </form>
+    </main>
+
+    <!-- Bottom Tab Bar -->
+    <!-- Floating Bottom Navigation Dock -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 px-md pb-md pointer-events-none">
+      <nav aria-label="Primary navigation" class="pointer-events-auto w-full rounded-xl bg-surface border border-outline-variant shadow-lg p-xs grid grid-cols-5 gap-xs items-center">
+        <a href="../home/Home.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">home</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Home</span>
+        </a>
+        <a href="../map-view/MapView.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">map</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Map</span>
+        </a>
+        <a href="../saved-lots/SavedLots.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">favorite</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Saved</span>
+        </a>
+        <a href="#messages" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg bg-primary text-on-primary">
+          <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">chat_bubble</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Messages</span>
+        </a>
+        <a href="../profile/Profile.html" class="flex flex-col items-center justify-center gap-xs py-sm rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">person</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Profile</span>
+        </a>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var listBtn = document.getElementById('show-list-btn');
+      var chatBtn = document.getElementById('show-chat-btn');
+      var listView = document.getElementById('chat-list-view');
+      var chatView = document.getElementById('active-chat-view');
+      var pinnedCard = document.getElementById('pinned-lot-card');
+      var form = document.getElementById('message-form');
+      var input = document.getElementById('message-input');
+      var messagesEl = document.getElementById('chat-messages');
+
+      function showList() {
+        listView.classList.remove('hidden');
+        chatView.classList.add('hidden');
+        pinnedCard.classList.add('hidden');
+        listBtn.className = 'px-md py-xs rounded-sm bg-primary text-on-primary font-label text-label-sm';
+        chatBtn.className = 'px-md py-xs rounded-sm bg-transparent text-on-surface-variant font-label text-label-sm';
+      }
+
+      function showChat() {
+        listView.classList.add('hidden');
+        chatView.classList.remove('hidden');
+        pinnedCard.classList.remove('hidden');
+        chatBtn.className = 'px-md py-xs rounded-sm bg-primary text-on-primary font-label text-label-sm';
+        listBtn.className = 'px-md py-xs rounded-sm bg-transparent text-on-surface-variant font-label text-label-sm';
+      }
+
+      listBtn.addEventListener('click', showList);
+      chatBtn.addEventListener('click', showChat);
+      document.querySelectorAll('.chat-thread').forEach(function (t) {
+        t.addEventListener('click', showChat);
+      });
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = (input.value || '').trim();
+        if (!text) return;
+        var bubble = document.createElement('div');
+        bubble.className = 'self-end max-w-[80%] rounded-lg bg-primary text-on-primary px-lg py-md flex flex-col gap-xs';
+        bubble.innerHTML = '<p class="font-body text-body-md text-on-primary"></p><span class="font-label text-label-sm text-on-primary/80 self-end tabular-nums">Just now</span>';
+        bubble.querySelector('p').textContent = text;
+        messagesEl.appendChild(bubble);
+        input.value = '';
+      });
+    })();
+  </script>
+
+
+</body></html>
