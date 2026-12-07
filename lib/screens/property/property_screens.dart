@@ -110,13 +110,16 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(children: [
-                  KsnIconButton(Icons.arrow_back, filled: true, onTap: () => context.pop()),
-                  const Spacer(),
-                  KsnIconButton(Icons.share_outlined, filled: true, onTap: () => showKsnToast(context, 'Link copied')),
-                  const SizedBox(width: 8),
-                  KsnIconButton(saved ? Icons.favorite : Icons.favorite_border, filled: true, color: saved ? KsnColors.error : null, onTap: () => ref.read(savedLotsProvider.notifier).toggle(lot.id)),
-                ]),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Row(children: [
+                    KsnIconButton(Icons.arrow_back, filled: true, onTap: () => context.pop()),
+                    const Spacer(),
+                    KsnIconButton(Icons.share_outlined, filled: true, onTap: () => showKsnToast(context, 'Link copied')),
+                    const SizedBox(width: 8),
+                    KsnIconButton(saved ? Icons.favorite : Icons.favorite_border, filled: true, color: saved ? KsnColors.primary : null, onTap: () => ref.read(savedLotsProvider.notifier).toggle(lot.id)),
+                  ]),
+                ),
               ),
             ),
             Positioned(
@@ -171,7 +174,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
               ]),
             ),
             KsnIconButton(Icons.share_outlined, onTap: () => showKsnToast(context, 'Link copied')),
-            KsnIconButton(saved ? Icons.favorite : Icons.favorite_border, color: saved ? KsnColors.error : null, onTap: () => ref.read(savedLotsProvider.notifier).toggle(lot.id)),
+            KsnIconButton(saved ? Icons.favorite : Icons.favorite_border, color: saved ? KsnColors.primary : null, onTap: () => ref.read(savedLotsProvider.notifier).toggle(lot.id)),
           ]),
         ),
       );
@@ -606,7 +609,13 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
     final agent = agentById(lot.agentId);
     return KsnPage(
       title: 'Send inquiry',
-      onBack: () => context.pop(),
+      onBack: () {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/property/${lot.id}');
+        }
+      },
       bottom: KsnButton(label: 'Send inquiry', onPressed: () {
         showKsnToast(context, 'Inquiry sent to ${agent.name.split(' ').first}');
         context.go('/buyer/messages');
@@ -807,7 +816,7 @@ class BookingConfirmationScreen extends StatelessWidget {
             ),
             KsnButton(label: 'Message Agent', icon: Icons.chat_bubble_outline, onPressed: () => context.go('/buyer/messages')),
             const SizedBox(height: 8),
-            KsnButton(label: 'My Site Visits', icon: Icons.event_available_outlined, style: KsnButtonStyle.outlined, onPressed: () => context.go('/profile/visits')),
+            KsnButton(label: 'My Site Visits', icon: Icons.event_available_outlined, style: KsnButtonStyle.outlined, onPressed: () => context.push('/profile/visits')),
             TextButton(onPressed: () => context.go('/buyer/home'), child: Text('Back to home', style: KsnText.labelLg.variant)),
           ]),
         ),

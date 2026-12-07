@@ -522,7 +522,7 @@ class KsnHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     ),
   );
@@ -706,12 +706,10 @@ class KsnFavoriteButton extends StatelessWidget {
     required this.saved,
     required this.onTap,
     this.size = 36,
-    this.savedColor = KsnColors.error,
   });
   final bool saved;
   final VoidCallback onTap;
   final double size;
-  final Color savedColor;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -726,7 +724,7 @@ class KsnFavoriteButton extends StatelessWidget {
       child: Icon(
         saved ? Icons.favorite : Icons.favorite_border,
         size: 20,
-        color: saved ? savedColor : KsnColors.onSurface,
+        color: saved ? KsnColors.primary : KsnColors.onSurface,
       ),
     ),
   );

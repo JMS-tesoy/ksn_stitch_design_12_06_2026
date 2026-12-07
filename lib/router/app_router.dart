@@ -14,6 +14,14 @@ final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 GoRoute _r(String path, Widget Function(BuildContext, GoRouterState) b) =>
     GoRoute(path: path, builder: b);
 
+GoRoute _auth(String path, bool login) => GoRoute(
+  path: path,
+  pageBuilder: (context, state) => NoTransitionPage<void>(
+    key: state.pageKey,
+    child: AuthScreen(login: login),
+  ),
+);
+
 GoRoute _overlay(String path, Widget child) => GoRoute(
   path: path,
   pageBuilder: (c, s) => KsnOverlayPage(key: s.pageKey, child: child),
@@ -28,8 +36,8 @@ final GoRouter appRouter = GoRouter(
     _r('/splash', (c, s) => const SplashScreen()),
     _r('/onboarding/browse', (c, s) => const OnboardingScreen(mapStep: false)),
     _r('/onboarding/map', (c, s) => const OnboardingScreen(mapStep: true)),
-    _r('/auth', (c, s) => const AuthScreen(login: false)),
-    _r('/auth/login', (c, s) => const AuthScreen(login: true)),
+    _auth('/auth', false),
+    _auth('/auth/login', true),
     _overlay('/auth/google-picker', const GooglePickerScreen()),
     _r('/auth/verify-email', (c, s) => const VerifyEmailScreen()),
     _overlay('/auth/resend-email', const ResendEmailScreen()),

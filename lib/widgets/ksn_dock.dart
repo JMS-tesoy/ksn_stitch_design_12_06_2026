@@ -6,10 +6,10 @@ import '../state/providers.dart';
 import '../theme/app_theme.dart';
 
 class DockItem {
-  const DockItem(this.icon, this.label, {this.badge = false});
+  const DockItem(this.icon, this.label, {this.badgeCount = 0});
   final IconData icon;
   final String label;
-  final bool badge;
+  final int badgeCount;
 }
 
 /// Floating bottom navigation dock (5 tabs Buyer / 4 tabs Agent).
@@ -77,16 +77,26 @@ class KsnFloatingDock extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Icon(item.icon, size: 20, color: color),
-                if (item.badge && !active)
+                if (item.badgeCount > 0 && !active)
                   Positioned(
-                    right: -2,
-                    top: -2,
+                    right: -8,
+                    top: -8,
                     child: Container(
-                      width: 8,
-                      height: 8,
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      alignment: Alignment.center,
                       decoration: const BoxDecoration(
                         color: KsnColors.error,
                         shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        item.badgeCount > 99 ? '99+' : '${item.badgeCount}',
+                        style: KsnText.labelSm
+                            .colored(Colors.white)
+                            .copyWith(fontSize: 9, height: 1),
                       ),
                     ),
                   ),
@@ -111,7 +121,7 @@ class BuyerShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unread = ref.watch(unreadMessagesProvider) > 0;
+    final unread = ref.watch(unreadMessagesProvider);
     return Scaffold(
       extendBody: true,
       body: Stack(
@@ -137,7 +147,7 @@ class BuyerShell extends ConsumerWidget {
                     DockItem(
                       Icons.chat_bubble_outline,
                       'Messages',
-                      badge: unread,
+                      badgeCount: unread,
                     ),
                     const DockItem(Icons.person_outline, 'Profile'),
                   ],
@@ -165,7 +175,7 @@ class AgentShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unread = ref.watch(unreadMessagesProvider) > 0;
+    final unread = ref.watch(unreadMessagesProvider);
     final current = navigationShell.currentIndex;
     final selected = switch (current) {
       1 => 2,
@@ -192,7 +202,7 @@ class AgentShell extends ConsumerWidget {
                     DockItem(
                       Icons.chat_bubble_outline,
                       'Messages',
-                      badge: unread,
+                      badgeCount: unread,
                     ),
                   ],
                   selected: selected,

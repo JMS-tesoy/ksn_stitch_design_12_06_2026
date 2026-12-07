@@ -383,34 +383,55 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             const SizedBox(height: 24),
             Text(login ? 'Log in as' : 'I am joining as', style: KsnText.labelMd.variant),
             const SizedBox(height: 8),
-            Row(children: [
-              Expanded(
-                child: _RoleCard(
-                  icon: Icons.search,
-                  label: "I'm looking for land/ Property For Sale",
-                  selected: role == UserRole.buyer,
-                  onTap: () => ref.read(roleProvider.notifier).set(UserRole.buyer),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _RoleCard(
-                  icon: Icons.real_estate_agent_outlined,
-                  label: "I'm an agent / owner",
-                  selected: role == UserRole.agent,
-                  onTap: () => ref.read(roleProvider.notifier).set(UserRole.agent),
-                ),
-              ),
-            ]),
+            _RoleCard(
+              icon: Icons.search,
+              label: "I'm looking for land/ Property For Sale",
+              selected: role == UserRole.buyer,
+              onTap: () => ref.read(roleProvider.notifier).set(UserRole.buyer),
+            ),
+            const SizedBox(height: 6),
+            _RoleCard(
+              icon: Icons.real_estate_agent_outlined,
+              label: "I'm an agent / owner",
+              selected: role == UserRole.agent,
+              onTap: () => ref.read(roleProvider.notifier).set(UserRole.agent),
+            ),
             const SizedBox(height: 20),
-            const KsnTextField(label: 'Email', hint: 'maria@negrosland.ph', icon: Icons.mail_outline, keyboardType: TextInputType.emailAddress),
+            const KsnTextField(
+              label: 'Email',
+              hint: 'maria@negrosland.ph',
+              keyboardType: TextInputType.emailAddress,
+            ),
             const SizedBox(height: 16),
             if (!login) ...[
-              const KsnTextField(label: 'Phone', hint: '+63 917 000 0000', icon: Icons.phone_outlined, keyboardType: TextInputType.phone),
+              const KsnTextField(
+                label: 'Phone',
+                hint: '+63 917 555 0148',
+                keyboardType: TextInputType.phone,
+              ),
               const SizedBox(height: 16),
             ],
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Password', style: KsnText.labelMd.variant),
+                if (login)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => context.push('/auth/forgot-password'),
+                    child: Text(
+                      'Forgot password?',
+                      style: KsnText.labelMd.colored(KsnColors.primary),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
             KsnTextField(
-              label: 'Password',
               hint: '••••••••',
               icon: Icons.lock_outline,
               obscure: _obscure,
@@ -418,13 +439,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                     size: 20, color: KsnColors.onSurfaceVariant),
                 onPressed: () => setState(() => _obscure = !_obscure),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => context.push('/auth/forgot-password'),
-                child: Text('Forgot password?', style: KsnText.labelMd.colored(KsnColors.primary)),
               ),
             ),
             const SizedBox(height: 4),
@@ -442,6 +456,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             KsnButton(
               label: 'Continue with Google',
               style: KsnButtonStyle.outlined,
+              icon: Icons.g_mobiledata,
               onPressed: () => context.push('/auth/google-picker'),
             ),
           ]),
@@ -482,17 +497,49 @@ class _RoleCard extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: KsnMotion.state,
-          height: 104,
-          padding: const EdgeInsets.all(12),
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            color: selected ? KsnColors.primaryContainer.withValues(alpha: .35) : KsnColors.surface,
-            borderRadius: BorderRadius.circular(KsnRadius.lg),
-            border: Border.all(color: selected ? KsnColors.primary : KsnColors.outlineVariant, width: selected ? 2 : 1),
+            color: selected
+                ? KsnColors.primaryContainer.withValues(alpha: .35)
+                : KsnColors.surface,
+            borderRadius: BorderRadius.circular(KsnRadius.md),
+            border: Border.all(
+              color: selected ? KsnColors.primary : KsnColors.outlineVariant,
+              width: selected ? 1.5 : 1,
+            ),
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Icon(icon, size: 24, color: selected ? KsnColors.primary : KsnColors.onSurfaceVariant),
-            Text(label, style: KsnText.labelMd.colored(selected ? KsnColors.primary : KsnColors.onSurface)),
-          ]),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? KsnColors.primary
+                      : KsnColors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(KsnRadius.sm),
+                ),
+                child: Icon(
+                  icon,
+                  size: 16,
+                  color: selected
+                      ? KsnColors.onPrimary
+                      : KsnColors.onSecondaryContainer,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: KsnText.labelMd.colored(
+                    selected ? KsnColors.primary : KsnColors.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       );
 }

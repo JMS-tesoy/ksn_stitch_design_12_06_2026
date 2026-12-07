@@ -46,7 +46,7 @@ class LotSummary extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     ),
   );
@@ -275,7 +275,6 @@ class _SavedCard extends ConsumerWidget {
                 top: 12,
                 child: KsnFavoriteButton(
                   saved: true,
-                  savedColor: KsnColors.primary,
                   onTap: () =>
                       ref.read(savedLotsProvider.notifier).toggle(lot.id),
                 ),
@@ -603,6 +602,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  trailing: Text(
+                    threads[i].time,
+                    style: KsnText.labelSm.variant,
+                  ),
                   selected: i == _selected,
                   onTap: () {
                     setState(() {
@@ -632,70 +635,84 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final question =
         'Hi ${agent.name.split(' ').first}, is the ${sqm(lot.areaSqm)} lot in Brgy. ${lot.barangay} still available? We\'d like to visit on Dec 9 at 10:30 AM.';
     final answer = t.id == threads.first.id
-        ? 'Yes! It\'s still available. The clean TCT and latest tax declaration are ready—I\'ll bring copies to our 10:30 AM site visit.'
-        : t.lastMessage;
-    final buyerMessage = question;
-    final agentMessage = isAgent
         ? 'Hi Juan! Yes, it\'s available. Your Dec 9 site visit at 10:30 AM is confirmed—I\'ll bring the clean TCT and latest tax declaration copies.'
-        : answer;
+        : t.lastMessage;
     return SafeArea(
       child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-            child: Row(
-              children: [
-                InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () =>
-                      context.go(isAgent ? '/agent/dashboard' : '/buyer/home'),
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: KsnColors.outlineVariant),
-                    ),
-                    child: const Icon(Icons.arrow_back, size: 18),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Messages',
-                    style: KsnText.headlineSm,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (isAgent) ...[
-                  const SizedBox(width: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: KsnColors.secondaryContainer,
-                      borderRadius: BorderRadius.circular(KsnRadius.full),
-                    ),
-                    child: Text(
-                      'Agent',
-                      style: KsnText.labelSm.colored(
-                        KsnColors.onSecondaryContainer,
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => context.go(
+                          isAgent ? '/agent/dashboard' : '/buyer/home',
+                        ),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: KsnColors.surfaceLow,
+                            border: Border.all(color: KsnColors.outlineVariant),
+                          ),
+                          child: const Icon(Icons.arrow_back, size: 18),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Messages',
+                          style: KsnText.headlineSm,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (isAgent) ...[
+                        const SizedBox(width: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: KsnColors.secondaryContainer,
+                            borderRadius: BorderRadius.circular(KsnRadius.full),
+                          ),
+                          child: Text(
+                            'Agent',
+                            style: KsnText.labelSm.colored(
+                              KsnColors.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      _chatChip(
+                        'Chats (${threads.length})',
+                        selected: false,
+                        onTap: _showChats,
+                      ),
+                      _chatChip(contactName, selected: true, onTap: _showChats),
+                    ],
                   ),
                 ],
-                const SizedBox(width: 6),
-                _chatChip(
-                  'Chats (${threads.length})',
-                  selected: false,
-                  onTap: _showChats,
-                ),
-                const SizedBox(width: 4),
-                _chatChip(contactName, selected: true, onTap: _showChats),
-              ],
+              ),
             ),
           ),
           const KsnDivider(),
@@ -707,7 +724,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               onTap: () => context.push('/property/${lot.id}'),
               child: LotSummary(
                 lot: lot,
-                size: 42,
+                size: 56,
                 trailing: Text(
                   'View',
                   style: KsnText.labelSm.colored(KsnColors.primary),
@@ -737,19 +754,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                _bubble(
-                  buyerMessage,
-                  isAgent,
-                  '10:12 AM',
-                  isAgent ? null : agent,
-                ),
-                _bubble(
-                  agentMessage,
-                  !isAgent,
-                  '10:15 AM',
-                  isAgent ? null : agent,
-                ),
-                for (final m in _extra) _bubble(m, true, 'Now', null),
+                _bubble(question, !isAgent, '10:12 AM', null),
+                _bubble(answer, isAgent, '10:15 AM', agent),
+                for (final m in _extra)
+                  _bubble(m, true, 'Now', isAgent ? agent : null),
               ],
             ),
           ),
@@ -807,20 +815,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: _send,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: const BoxDecoration(
-                          color: KsnColors.primary,
-                          shape: BoxShape.circle,
+                    SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: IconButton(
+                        onPressed: _send,
+                        tooltip: 'Send message',
+                        padding: EdgeInsets.zero,
+                        iconSize: 17,
+                        style: IconButton.styleFrom(
+                          backgroundColor: KsnColors.primary,
+                          foregroundColor: Colors.white,
                         ),
-                        child: const Icon(
-                          Icons.send,
-                          size: 17,
-                          color: Colors.white,
-                        ),
+                        icon: const Icon(Icons.send),
                       ),
                     ),
                   ],
@@ -841,7 +848,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
     onTap: onTap,
     borderRadius: BorderRadius.circular(KsnRadius.full),
     child: Container(
-      constraints: const BoxConstraints(maxWidth: 80),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: selected ? KsnColors.primary : KsnColors.surfaceLow,
@@ -876,9 +882,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         ],
         Flexible(
           child: Column(
-            crossAxisAlignment: mine
-                ? CrossAxisAlignment.end
-                : CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -894,18 +898,40 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     bottomRight: Radius.circular(mine ? 4 : KsnRadius.lg),
                   ),
                 ),
-                child: Text(
-                  text,
-                  style: KsnText.bodyMd.colored(
-                    mine ? Colors.white : KsnColors.onSurface,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      text,
+                      style: KsnText.bodyMd.colored(
+                        mine ? Colors.white : KsnColors.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        time,
+                        style: KsnText.labelSm.colored(
+                          mine
+                              ? Colors.white.withValues(alpha: .8)
+                              : KsnColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(time, style: KsnText.labelSm.colored(KsnColors.outline)),
             ],
           ),
         ),
+        if (mine) ...[
+          const SizedBox(width: 8),
+          if (sender != null)
+            KsnAvatar(asset: sender.avatarAsset, size: 28)
+          else
+            const KsnAvatar(initials: 'JD', size: 28),
+        ],
       ],
     ),
   );
@@ -1570,9 +1596,15 @@ class _MySiteVisitsScreenState extends State<MySiteVisitsScreen> {
     final shown = _tab == 0 ? upcoming : past;
     return KsnPage(
       title: 'My site visits',
-      onBack: () => context.pop(),
+      onBack: () {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/buyer/profile');
+        }
+      },
       trailing: TextButton(
-        onPressed: () => context.go('/buyer/home'),
+        onPressed: () => context.go('/buyer/saved'),
         child: Text(
           '+ New visit',
           style: KsnText.labelMd.colored(KsnColors.primary),
@@ -1649,21 +1681,33 @@ class _MySiteVisitsScreenState extends State<MySiteVisitsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              done
-                  ? KsnPill.sand('Completed')
-                  : confirmed
-                  ? const KsnPill('Confirmed', icon: Icons.check_circle)
-                  : KsnPill.sand('Pending'),
-              const SizedBox(width: 8),
-              Text('#${v.id}', style: KsnText.labelSm.variant),
-              const Spacer(),
-              Text(
-                _when(v.scheduledAt, day: !done),
-                style: KsnText.labelMd.tabular,
-              ),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    done
+                        ? KsnPill.sand('Completed')
+                        : confirmed
+                        ? const KsnPill('Confirmed', icon: Icons.check_circle)
+                        : KsnPill.sand('Pending'),
+                    Text('#${v.id}', style: KsnText.labelSm.variant),
+                  ],
+                ),
+                Text(
+                  _when(v.scheduledAt, day: !done),
+                  style: KsnText.labelMd.tabular,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           LotSummary(

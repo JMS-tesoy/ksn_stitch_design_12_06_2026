@@ -304,44 +304,376 @@ class _PostListingDetailsScreenState extends State<PostListingDetailsScreen> {
     final a = double.tryParse(_area.text) ?? 0;
     final p = double.tryParse(_price.text.replaceAll(',', '')) ?? 0;
     final per = a > 0 ? (p / a).round() : 0;
-    Widget group(String t, Widget c) => Padding(
-          padding: const EdgeInsets.only(bottom: 20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: KsnText.titleMd), const SizedBox(height: 8), c]),
-        );
-    Widget chips(List<String> items, bool Function(int) sel, void Function(int) tap) =>
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final (i, t) in items.indexed) KsnChip(t, selected: sel(i), onTap: () => setState(() => tap(i)))]);
-    return KsnPage(
-      title: 'Post a lot',
-      subtitle: 'Step 1 of 2',
-      onBack: () => context.pop(),
-      bottom: KsnButton(label: 'Continue to photos & pin', trailingIcon: Icons.arrow_forward, onPressed: () => context.push('/agent/post-listing/media')),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        group('Land classification', chips(['Residential Lot', 'Agricultural', 'Commercial', 'Beachfront'], (i) => _class == i, (i) => _class = i)),
-        group('Province', chips(['Negros Occidental', 'Negros Oriental'], (i) => _prov == i, (i) => _prov = i)),
-        const KsnTextField(label: 'City / Town', initialValue: 'Silay City'),
-        const SizedBox(height: 16),
-        const KsnTextField(label: 'Barangay', initialValue: 'Guinhalaran'),
-        const SizedBox(height: 16),
-        const KsnTextField(label: 'Listing headline', initialValue: 'Clean-title residential lot near the highway'),
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: KsnTextField(label: 'Lot area (sqm)', controller: _area, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}))),
-          const SizedBox(width: 12),
-          Expanded(child: KsnTextField(label: 'Total price (₱)', controller: _price, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}))),
-        ]),
-        const SizedBox(height: 12),
-        KsnCard(
-          color: KsnColors.surfaceLow,
-          padding: const EdgeInsets.all(12),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text('Computed price per sqm', style: KsnText.bodyMd.variant),
-            Text('${php(per)} / sqm', style: KsnText.titleMd.tabular.colored(KsnColors.primary)),
-          ]),
+    Widget group(String title, Widget child) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: KsnText.bodyMd),
+        const SizedBox(height: 8),
+        child,
+      ],
+    );
+    Widget chips(
+      List<String> items,
+      bool Function(int) selected,
+      void Function(int) onTap, {
+      bool sand = false,
+    }) => Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (i, label) in items.indexed)
+          _PostListingOption(
+            label: label,
+            selected: selected(i),
+            sand: sand,
+            onTap: () => setState(() => onTap(i)),
+          ),
+      ],
+    );
+    final theme = Theme.of(context);
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(KsnRadius.md),
+      borderSide: const BorderSide(color: KsnColors.outlineVariant),
+    );
+    return Scaffold(
+      backgroundColor: KsnColors.surface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const _PostListingHeader(title: 'Post a lot', step: 1),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Theme(
+                      data: theme.copyWith(
+                        inputDecorationTheme: theme.inputDecorationTheme
+                            .copyWith(
+                              fillColor: KsnColors.surfaceLow,
+                              border: fieldBorder,
+                              enabledBorder: fieldBorder,
+                            ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _PostListingProgress(step: 1),
+                          const SizedBox(height: 20),
+                          group(
+                            'Land classification',
+                            chips(
+                              [
+                                'Residential Lot',
+                                'Agricultural',
+                                'Commercial',
+                                'Beachfront',
+                              ],
+                              (i) => _class == i,
+                              (i) => _class = i,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          group(
+                            'Province',
+                            _PostListingPair(
+                              first: _PostListingOption(
+                                label: 'Negros Occidental',
+                                selected: _prov == 0,
+                                rectangular: true,
+                                onTap: () => setState(() => _prov = 0),
+                              ),
+                              second: _PostListingOption(
+                                label: 'Negros Oriental',
+                                selected: _prov == 1,
+                                rectangular: true,
+                                onTap: () => setState(() => _prov = 1),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          const _PostListingPair(
+                            first: KsnTextField(
+                              label: 'City / Town',
+                              initialValue: 'Silay City',
+                            ),
+                            second: KsnTextField(
+                              label: 'Barangay',
+                              initialValue: 'Brgy. Guinhalaran',
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          const KsnTextField(
+                            label: 'Listing headline',
+                            initialValue:
+                                '500 sqm Flat Residential Lot near Silay Airport',
+                          ),
+                          const SizedBox(height: 16),
+                          _PostListingPair(
+                            first: KsnTextField(
+                              label: 'Lot area (sqm)',
+                              controller: _area,
+                              keyboardType: TextInputType.number,
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            second: KsnTextField(
+                              label: 'Total price (₱)',
+                              controller: _price,
+                              keyboardType: TextInputType.number,
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          KsnCard(
+                            color: KsnColors.secondaryContainer.withValues(
+                              alpha: .35,
+                            ),
+                            borderColor: KsnColors.warmSand,
+                            radius: KsnRadius.md,
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Computed price per sqm',
+                                    style: KsnText.bodyMd.variant,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    '${php(per)} / sqm',
+                                    style: KsnText.titleMd.tabular.colored(
+                                      KsnColors.primary,
+                                    ),
+                                    textAlign: TextAlign.end,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          group(
+                            'Title & legal status',
+                            chips(
+                              [
+                                'Clean Title (TCT)',
+                                'OCT',
+                                'Tax Dec Only',
+                                'DAR Cleared',
+                              ],
+                              (i) => _title == i,
+                              (i) => _title = i,
+                              sand: true,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          group(
+                            'Accepted payment terms',
+                            chips(
+                              [
+                                'Spot Cash',
+                                'Bank Financing',
+                                'Pag-IBIG',
+                                'In-house Installment',
+                              ],
+                              _terms.contains,
+                              (i) => _terms.contains(i)
+                                  ? _terms.remove(i)
+                                  : _terms.add(i),
+                              sand: true,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          KsnButton(
+                            label: 'Continue to photos & pin',
+                            onPressed: () =>
+                                context.push('/agent/post-listing/media'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 20),
-        group('Title & legal status', chips(['Clean Title (TCT)', 'OCT', 'Tax Dec Only', 'DAR Cleared'], (i) => _title == i, (i) => _title = i)),
-        group('Accepted payment terms', chips(['Spot Cash', 'Bank Financing', 'Pag-IBIG', 'In-house Installment'], _terms.contains, (i) => _terms.contains(i) ? _terms.remove(i) : _terms.add(i))),
-      ]),
+      ),
+    );
+  }
+}
+
+class _PostListingHeader extends StatelessWidget {
+  const _PostListingHeader({required this.title, required this.step});
+
+  final String title;
+  final int step;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: KsnColors.outlineVariant)),
+    ),
+    child: Row(
+      children: [
+        Semantics(
+          label: 'Back',
+          button: true,
+          child: Material(
+            color: KsnColors.surfaceLow,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => context.pop(),
+              child: const SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(Icons.arrow_back, size: 20),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            title,
+            style: KsnText.headlineSm,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Flexible(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: step == 1
+                  ? KsnColors.secondaryContainer
+                  : KsnColors.primaryContainer,
+              borderRadius: BorderRadius.circular(KsnRadius.full),
+            ),
+            child: Text(
+              'Step $step of 2',
+              style: KsnText.labelMd,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PostListingProgress extends StatelessWidget {
+  const _PostListingProgress({required this.step});
+
+  final int step;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      for (var i = 1; i <= 2; i++) ...[
+        if (i > 1) const SizedBox(width: 4),
+        Expanded(
+          child: Container(
+            height: 6,
+            decoration: BoxDecoration(
+              color: i <= step ? KsnColors.primary : KsnColors.outlineVariant,
+              borderRadius: BorderRadius.circular(KsnRadius.full),
+            ),
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+class _PostListingPair extends StatelessWidget {
+  const _PostListingPair({required this.first, required this.second});
+
+  final Widget first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final stacked = constraints.maxWidth < 280 ||
+          MediaQuery.textScalerOf(context).scale(1) > 1.3;
+      final width = stacked
+          ? constraints.maxWidth
+          : (constraints.maxWidth - 12) / 2;
+      return Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          SizedBox(width: width, child: first),
+          SizedBox(width: width, child: second),
+        ],
+      );
+    },
+  );
+}
+
+class _PostListingOption extends StatelessWidget {
+  const _PostListingOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.sand = false,
+    this.rectangular = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool sand;
+  final bool rectangular;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = selected
+        ? (sand ? KsnColors.secondaryContainer : KsnColors.primary)
+        : KsnColors.surfaceLow;
+    final foreground = selected && !sand
+        ? KsnColors.onPrimary
+        : KsnColors.onSurface;
+    final border = selected
+        ? (sand ? KsnColors.warmSand : KsnColors.primary)
+        : KsnColors.outlineVariant;
+    final radius = BorderRadius.circular(
+      rectangular ? KsnRadius.md : KsnRadius.full,
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: background,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: rectangular ? 13 : 9,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(color: border),
+            ),
+            child: Text(
+              label,
+              textAlign: rectangular ? TextAlign.center : TextAlign.start,
+              style: KsnText.bodyMd.colored(foreground).copyWith(
+                fontWeight: selected && !sand ? FontWeight.w600 : null,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -355,88 +687,317 @@ class PostListingMediaScreen extends StatefulWidget {
 class _PostListingMediaScreenState extends State<PostListingMediaScreen> {
   final _utils = <int>{0, 1, 2};
   bool _uploaded = false;
+  int _cover = 0;
 
   @override
   Widget build(BuildContext context) {
-    return KsnPage(
-      title: 'Photos & pin',
-      subtitle: 'Step 2 of 2',
-      onBack: () => context.pop(),
-      bottom: KsnButton(label: 'Publish lot listing', icon: Icons.check_circle_outline, onPressed: () => context.go('/agent/listing-published')),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text('Lot photos (3 of 8)', style: KsnText.titleMd)),
-          Text('Tap to set cover', style: KsnText.labelSm.variant),
-        ]),
-        const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: 3,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
+    final photos = [Assets.silay, Assets.aerial, Assets.valencia];
+    final uploadButton = OutlinedButton(
+      onPressed: () => setState(() => _uploaded = true),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: KsnColors.surface,
+        foregroundColor: KsnColors.primary,
+        side: const BorderSide(color: KsnColors.outlineVariant),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(KsnRadius.md),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
+      child: Text(_uploaded ? 'Replace' : 'Upload PDF'),
+    );
+    final uploadDescription = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('TCT / Tax Dec copy', style: KsnText.titleMd),
+        const SizedBox(height: 4),
+        Text(
+          _uploaded ? 'tct_copy.pdf attached' : 'Required for Verified badge',
+          style: KsnText.labelMd.variant,
+        ),
+      ],
+    );
+    return Scaffold(
+      backgroundColor: KsnColors.surface,
+      body: SafeArea(
+        child: Column(
           children: [
-            for (final (i, a) in [Assets.silay, Assets.aerial, Assets.valencia].indexed)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(KsnRadius.md),
-                child: Stack(fit: StackFit.expand, children: [
-                  Image.asset(a, fit: BoxFit.cover),
-                  if (i == 0) Positioned(left: 6, top: 6, child: KsnPill.sand('Cover')),
-                ]),
-              ),
-            GestureDetector(
-              onTap: () => showKsnToast(context, 'Photo picker opens here'),
-              child: Container(
-                decoration: BoxDecoration(color: KsnColors.surfaceLow, borderRadius: BorderRadius.circular(KsnRadius.md), border: Border.all(color: KsnColors.outline)),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Icon(Icons.add_a_photo_outlined, color: KsnColors.primary),
-                  const SizedBox(height: 4),
-                  Text('Add photo', style: KsnText.labelSm.variant),
-                ]),
+            const _PostListingHeader(title: 'Photos & pin', step: 2),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _PostListingProgress(step: 2),
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Lot photos (3 of 8)',
+                                style: KsnText.titleMd,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Tap to set cover',
+                                style: KsnText.labelMd.variant,
+                                textAlign: TextAlign.end,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        GridView.count(
+                          crossAxisCount: 2,
+                          childAspectRatio: 1.6,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          children: [
+                            for (final (i, asset) in photos.indexed)
+                              _PostListingPhoto(
+                                asset: asset,
+                                index: i,
+                                selected: _cover == i,
+                                onTap: () => setState(() => _cover = i),
+                              ),
+                            Material(
+                              color: KsnColors.surfaceLow,
+                              borderRadius: BorderRadius.circular(KsnRadius.md),
+                              child: CustomPaint(
+                                foregroundPainter: _DashedPhotoBorder(),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(
+                                    KsnRadius.md,
+                                  ),
+                                  onTap: () => showKsnToast(
+                                    context,
+                                    'Photo picker opens here',
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(
+                                        Icons.add_a_photo_outlined,
+                                        size: 20,
+                                        color: KsnColors.primary,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Add photo',
+                                        style: KsnText.bodyMd.colored(
+                                          KsnColors.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+                        Text('Pin lot location', style: KsnText.titleMd),
+                        const SizedBox(height: 8),
+                        Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(KsnRadius.lg),
+                            border: Border.all(color: KsnColors.outlineVariant),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: const AspectRatio(
+                            aspectRatio: 2,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                KsnMapCanvas(showPins: false),
+                                Center(
+                                  child: CircleAvatar(
+                                    radius: 20,
+                                    backgroundColor: KsnColors.primary,
+                                    child: Icon(
+                                      Icons.location_on,
+                                      size: 18,
+                                      color: KsnColors.onPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Pinned: 10.7950° N, 122.9760° E · '
+                          'Brgy. Guinhalaran, Silay City',
+                          style: KsnText.labelMd.variant,
+                        ),
+                        const SizedBox(height: 24),
+                        Text(
+                          'Available utilities & access',
+                          style: KsnText.titleMd,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final (i, label) in [
+                              'Paved Road',
+                              'Electricity',
+                              'Water Line',
+                              'Fiber Internet',
+                            ].indexed)
+                              _PostListingOption(
+                                label: label,
+                                selected: _utils.contains(i),
+                                sand: true,
+                                onTap: () => setState(
+                                  () => _utils.contains(i)
+                                      ? _utils.remove(i)
+                                      : _utils.add(i),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+                        KsnCard(
+                          color: KsnColors.surfaceLow,
+                          padding: const EdgeInsets.all(16),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              if (constraints.maxWidth < 260 ||
+                                  MediaQuery.textScalerOf(context).scale(1) >
+                                      1.3) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    uploadDescription,
+                                    const SizedBox(height: 8),
+                                    uploadButton,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: uploadDescription),
+                                  const SizedBox(width: 12),
+                                  uploadButton,
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        KsnButton(
+                          label: 'Publish lot listing',
+                          onPressed: () =>
+                              context.go('/agent/listing-published'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 24),
-        Text('Pin lot location', style: KsnText.titleMd),
-        const SizedBox(height: 8),
-        Container(
-          height: 160,
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(KsnRadius.lg), border: Border.all(color: KsnColors.outlineVariant)),
-          clipBehavior: Clip.antiAlias,
-          child: const KsnMapCanvas(singlePinId: 'silay-500'),
-        ),
-        const SizedBox(height: 8),
-        Row(children: [
-          const Icon(Icons.location_on, size: 18, color: KsnColors.primary),
-          const SizedBox(width: 4),
-          Expanded(child: Text('Pinned: 10.7950° N, 122.9760° E · Brgy. Guinhalaran, Silay City', style: KsnText.labelMd.variant)),
-        ]),
-        const SizedBox(height: 24),
-        Text('Available utilities & access', style: KsnText.titleMd),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (i, t) in ['Paved Road', 'Electricity', 'Water Line', 'Fiber Internet'].indexed)
-            KsnChip(t, selected: _utils.contains(i), onTap: () => setState(() => _utils.contains(i) ? _utils.remove(i) : _utils.add(i))),
-        ]),
-        const SizedBox(height: 24),
-        KsnCard(
-          color: KsnColors.surfaceLow,
-          child: Row(children: [
-            const Icon(Icons.description_outlined, color: KsnColors.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('TCT / Tax Dec copy', style: KsnText.titleMd.copyWith(fontSize: 15)),
-                Text(_uploaded ? 'tct_copy.pdf attached' : 'Required for Verified badge', style: KsnText.labelSm.variant),
-              ]),
-            ),
-            SizedBox(width: 110, child: KsnButton(label: _uploaded ? 'Replace' : 'Upload PDF', style: KsnButtonStyle.outlined, height: 40, onPressed: () => setState(() => _uploaded = true))),
-          ]),
-        ),
-      ]),
+      ),
     );
   }
+}
+
+class _PostListingPhoto extends StatelessWidget {
+  const _PostListingPhoto({
+    required this.asset,
+    required this.index,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String asset;
+  final int index;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Set photo ${index + 1} as cover',
+    button: true,
+    selected: selected,
+    child: Material(
+      borderRadius: BorderRadius.circular(KsnRadius.md),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(asset, fit: BoxFit.cover, excludeFromSemantics: true),
+            if (selected)
+              Positioned(
+                top: 6,
+                left: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: KsnColors.primary,
+                    borderRadius: BorderRadius.circular(KsnRadius.full),
+                  ),
+                  child: Text('Cover', style: KsnText.labelMd.onPrimary),
+                ),
+              ),
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(KsnRadius.md),
+                  border: Border.all(
+                    color: selected
+                        ? KsnColors.primary
+                        : KsnColors.outlineVariant,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _DashedPhotoBorder extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final border = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          const Radius.circular(KsnRadius.md),
+        ),
+      );
+    final paint = Paint()
+      ..color = KsnColors.outlineVariant
+      ..style = PaintingStyle.stroke;
+    for (final metric in border.computeMetrics()) {
+      for (double start = 0; start < metric.length; start += 6) {
+        canvas.drawPath(metric.extractPath(start, start + 3), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedPhotoBorder oldDelegate) => false;
 }
 
 class ListingPublishedScreen extends StatelessWidget {
@@ -501,7 +1062,13 @@ class _BoostListingScreenState extends State<BoostListingScreen> {
     final plan = _plans[_plan];
     return KsnPage(
       title: 'Boost listing',
-      onBack: () => context.pop(),
+      onBack: () {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/agent/dashboard');
+        }
+      },
       bottom: _done
           ? KsnButton(label: 'Back to Dashboard', onPressed: () => context.go('/agent/dashboard'))
           : KsnButton(label: 'Promote lot for ${php(plan.$3)}', icon: Icons.rocket_launch_outlined, onPressed: () => setState(() => _done = true)),
@@ -673,18 +1240,13 @@ class _AgentProfileScreenState extends ConsumerState<AgentProfileScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 8, children: [for (final (i, t) in ['PRC Verified', 'Direct Owner', 'Unverified'].indexed) KsnChip(t, selected: _state == i, onTap: () => setState(() => _state = i))]),
         const SizedBox(height: 20),
-        Center(
-          child: Column(children: [
-            KsnAvatar(asset: Assets.clarisse, size: 88),
-            const SizedBox(height: 12),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('Clarisse Santos', style: KsnText.headlineMd),
-              if (verified) ...[const SizedBox(width: 6), const Icon(Icons.verified, color: KsnColors.primary)],
-            ]),
-            Text(['Licensed Real Estate Broker · Silay Realty', 'Direct Owner · Independent Seller', 'Seller · Verification pending'][_state], style: KsnText.bodyMd.variant),
-            const SizedBox(height: 4),
-            Text('4.9 ★ (28 buyer reviews)', style: KsnText.labelMd.colored(KsnColors.secondary)),
-          ]),
+        AgentProfileSummary(
+          verified: verified,
+          description: [
+            'Licensed Real Estate Broker · Silay Realty',
+            'Direct Owner · Independent Seller',
+            'Seller · Verification pending',
+          ][_state],
         ),
         const SizedBox(height: 24),
         Text('Accreditation & trust', style: KsnText.headlineSm),
@@ -732,4 +1294,61 @@ class _AgentProfileScreenState extends ConsumerState<AgentProfileScreen> {
       ]),
     );
   }
+}
+
+@visibleForTesting
+class AgentProfileSummary extends StatelessWidget {
+  const AgentProfileSummary({
+    super.key,
+    required this.verified,
+    required this.description,
+  });
+
+  final bool verified;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) => KsnCard(
+    color: KsnColors.surfaceLow,
+    child: Row(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: KsnColors.outlineVariant),
+          ),
+          child: const KsnAvatar(asset: Assets.clarisse, size: 56),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text('Clarisse Santos', style: KsnText.titleMd),
+                  ),
+                  if (verified) ...[
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.verified,
+                      size: 16,
+                      color: KsnColors.primary,
+                    ),
+                  ],
+                ],
+              ),
+              Text(description, style: KsnText.bodyMd.variant),
+              Text(
+                '4.9 ★ (28 buyer reviews)',
+                style: KsnText.labelMd.colored(KsnColors.primary),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }

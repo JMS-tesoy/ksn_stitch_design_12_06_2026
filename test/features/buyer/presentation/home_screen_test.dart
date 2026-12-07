@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_discovery.dart';
+import 'package:ksn_stitch_design_12_06_2026/theme/app_theme.dart';
 import 'package:ksn_stitch_design_12_06_2026/widgets/ksn_widgets.dart';
 
 void main() {
@@ -61,14 +62,34 @@ void main() {
     await tester.drag(carousel, const Offset(240, 0));
     await tester.pumpAndSettle();
     expect(tester.widget<KsnLotCard>(cards.first).saved, isTrue);
-    await tester.tap(
-      find.descendant(
-        of: cards.first,
-        matching: find.byType(KsnFavoriteButton),
-      ),
+    final favorite = find.descendant(
+      of: cards.first,
+      matching: find.byType(KsnFavoriteButton),
     );
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: favorite,
+              matching: find.byIcon(Icons.favorite),
+            ),
+          )
+          .color,
+      KsnColors.primary,
+    );
+    await tester.tap(favorite);
     await tester.pump();
     expect(tester.widget<KsnLotCard>(cards.first).saved, isFalse);
+    expect(
+      find.descendant(
+        of: favorite,
+        matching: find.byIcon(Icons.favorite_border),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(favorite);
+    await tester.pump();
+    expect(tester.widget<KsnLotCard>(cards.first).saved, isTrue);
     expect(tester.takeException(), isNull);
   });
 }
