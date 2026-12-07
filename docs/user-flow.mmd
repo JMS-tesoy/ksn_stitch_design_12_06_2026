@@ -1,0 +1,49 @@
+flowchart TD
+  Start["Open app"] --> Intro["Splash and onboarding"]
+  Intro --> Auth["Sign up or log in; choose a role"]
+  Auth -->|Sign up| Verify["Email verification"]
+  Verify -->|Verify| Verified["Account verified"]
+  Verified --> Role{"Selected role"}
+  Verify -->|Verify later| Role
+  Auth -->|Log in or Google| Role
+  Role -->|Buyer| Home["Buyer home"]
+  Role -->|Agent or owner| Dashboard["Agent dashboard"]
+
+  Home --> Search["Search and filters"]
+  Search --> Results["Browse results"]
+  Home --> Map["Explore map"]
+  Results --> Details["Property details"]
+  Map --> Details
+  Home --> Saved["Saved lots"]
+  Saved --> Details
+  Saved --> Schedule["Schedule site visit"]
+  Details --> Gallery["View photo gallery"]
+  Details --> Inquiry["Send inquiry"]
+  Inquiry --> BuyerMessages["Buyer messages"]
+  Details --> Schedule
+  Schedule --> Booking["Site visit confirmation"]
+  Booking --> Visits["My site visits"]
+  Booking --> BuyerMessages
+  Visits -->|New visit| Saved
+  Visits -->|Reschedule| Schedule
+  Visits -->|Message agent| BuyerMessages
+  Details --> Reserve["Reserve lot"]
+  Reserve --> Reserved["Reservation confirmation"]
+  Reserved --> Reservations["My reservations"]
+  Home --> Profile["Buyer profile"]
+  Profile --> Visits
+  Profile --> Reservations
+  Profile --> Inquiries["My inquiries and offers"]
+  Home --> BuyerMessages
+
+  Dashboard --> Post["Post lot details"]
+  Post --> Media["Photos and map pin"]
+  Media --> Submitted["Listing submitted for review"]
+  Submitted --> Boost["Boost listing"]
+  Submitted --> Dashboard
+  Submitted --> Details
+  Dashboard --> Listings["Manage listings"]
+  Dashboard --> Leads["Manage leads"]
+  Dashboard --> AgentMessages["Agent messages"]
+  Leads --> AgentMessages
+  Dashboard --> AgentProfile["Agent profile and billing"]

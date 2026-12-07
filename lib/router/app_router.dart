@@ -139,6 +139,7 @@ final GoRouter appRouter = GoRouter(
     ),
     _r('/agent/post-listing', (c, s) => const PostListingDetailsScreen()),
     _r('/agent/post-listing/media', (c, s) => const PostListingMediaScreen()),
+    _r('/agent/listings/:id/edit', (c, s) => EditListingScreen(lotId: _lot(s))),
     _overlay(
       '/agent/listing-published',
       const KsnOverlay(child: ListingPublishedScreen()),
