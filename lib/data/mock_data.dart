@@ -172,9 +172,31 @@ final siteVisits = <SiteVisit>[
 ];
 
 const threads = <MessageThread>[
-  MessageThread(id: 't1', lotId: 'silay-500', agentId: 'a-clarisse', time: '10:14 AM', unreadCount: 1, lastMessage: 'Yes, the TCT and tax clearance are ready to view.'),
-  MessageThread(id: 't2', lotId: 'bago-2400', agentId: 'a-marco', time: 'Yesterday', lastMessage: 'Sent you the road-access pin for the Bago farm lot.'),
-  MessageThread(id: 't3', lotId: 'valencia-750', agentId: 'a-rafael', time: 'Dec 1', lastMessage: "Let me know if you'd like a Saturday morning viewing."),
+  MessageThread(
+    id: 't1',
+    lotId: 'silay-500',
+    agentId: 'a-clarisse',
+    time: '10:14 AM',
+    unreadCount: 1,
+    lastMessage: "Hi Juan! Yes, it's available. Your visit on Dec 9 at "
+        "10:30 AM is confirmed. I'll bring copies of the TCT and latest "
+        'tax declaration.',
+  ),
+  MessageThread(
+    id: 't2',
+    lotId: 'bago-2400',
+    agentId: 'a-marco',
+    time: 'Yesterday',
+    lastMessage: "I've sent you the road access pin for the Bago farm lot.",
+  ),
+  MessageThread(
+    id: 't3',
+    lotId: 'valencia-750',
+    agentId: 'a-rafael',
+    time: 'Dec 1',
+    lastMessage:
+        "Let me know if you'd like to schedule a viewing on Saturday morning.",
+  ),
 ];
 
 const cityChips = ['Bacolod', 'Silay', 'Bago', 'Dumaguete', 'Valencia'];

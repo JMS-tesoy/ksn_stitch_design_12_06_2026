@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/mock_data.dart';
+import 'package:ksn_stitch_design_12_06_2026/router/app_router.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_account.dart';
 import 'package:ksn_stitch_design_12_06_2026/theme/app_theme.dart';
+import 'package:ksn_stitch_design_12_06_2026/widgets/ksn_dock.dart';
 import 'package:ksn_stitch_design_12_06_2026/widgets/ksn_widgets.dart';
 
 void main() {
@@ -16,11 +19,13 @@ void main() {
 
       for (final isAgent in [true, false]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: buildKsnTheme(),
-            home: MediaQuery(
-              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
-              child: Scaffold(body: MessagesScreen(isAgent: isAgent)),
+          ProviderScope(
+            child: MaterialApp(
+              theme: buildKsnTheme(),
+              home: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                child: Scaffold(body: MessagesScreen(isAgent: isAgent)),
+              ),
             ),
           ),
         );
@@ -38,19 +43,49 @@ void main() {
     });
   }
 
+  testWidgets('inbox previews match replies and visit details stay relevant', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildKsnTheme(),
+          home: const Scaffold(body: MessagesScreen()),
+        ),
+      ),
+    );
+
+    expect(find.text(threads.first.lastMessage), findsOneWidget);
+    await tester.tap(find.text('Chats (3)'));
+    await tester.pumpAndSettle();
+    expect(find.text(threads.first.lastMessage), findsOneWidget);
+
+    for (final name in ['Marco Villanueva', 'Rafael Lim']) {
+      await tester.tap(find.widgetWithText(ListTile, name));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Could you share more details'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Dec 9'), findsNothing);
+      await tester.tap(find.text('Chats (3)'));
+      await tester.pumpAndSettle();
+    }
+  });
+
   for (final isAgent in [true, false]) {
-    testWidgets('chat sheet shows timestamps, isAgent=$isAgent', (
-      tester,
-    ) async {
+    testWidgets('inbox shows timestamps, isAgent=$isAgent', (tester) async {
       tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildKsnTheme(),
-          home: MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
-            child: Scaffold(body: MessagesScreen(isAgent: isAgent)),
+        ProviderScope(
+          child: MaterialApp(
+            theme: buildKsnTheme(),
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
+              child: Scaffold(body: MessagesScreen(isAgent: isAgent)),
+            ),
           ),
         ),
       );
@@ -89,11 +124,13 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildKsnTheme(),
-          home: MediaQuery(
-            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
-            child: const Scaffold(body: MessagesScreen(isAgent: true)),
+        ProviderScope(
+          child: MaterialApp(
+            theme: buildKsnTheme(),
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: const Scaffold(body: MessagesScreen(isAgent: true)),
+            ),
           ),
         ),
       );
@@ -134,9 +171,11 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildKsnTheme(),
-          home: Scaffold(body: MessagesScreen(isAgent: isAgent)),
+        ProviderScope(
+          child: MaterialApp(
+            theme: buildKsnTheme(),
+            home: Scaffold(body: MessagesScreen(isAgent: isAgent)),
+          ),
         ),
       );
 
@@ -230,6 +269,55 @@ void main() {
       if (!isAgent) {
         expect(tester.widget<KsnAvatar>(avatar(reply)).asset, Assets.marco);
       }
+    });
+  }
+
+  for (final isAgent in [false, true]) {
+    testWidgets('inbox and thread switch dock visibility, agent=$isAgent', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      appRouter.go(isAgent ? '/agent/messages' : '/buyer/messages');
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp.router(
+            theme: buildKsnTheme(),
+            routerConfig: appRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(KsnFloatingDock), findsNothing);
+      await tester.enterText(find.byType(TextField), 'Draft message');
+      await tester.tap(find.text('Chats (3)'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(KsnFloatingDock), findsOneWidget);
+      expect(find.byType(ListTile), findsNWidgets(3));
+
+      await tester.tap(find.text(isAgent ? 'Juan D.' : 'Clarisse S.'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(KsnFloatingDock), findsNothing);
+      expect(find.text('Draft message'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.byType(KsnFloatingDock), findsOneWidget);
+      await tester.tap(
+        find.widgetWithText(
+          ListTile,
+          isAgent ? 'Juan D. · Bago' : 'Marco Villanueva',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(threads[1].lastMessage), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(KsnFloatingDock), findsNothing);
     });
   }
 }

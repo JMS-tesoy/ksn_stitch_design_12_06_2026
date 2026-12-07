@@ -1941,134 +1941,329 @@ class AgentProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<AgentProfileScreen> createState() => _AgentProfileScreenState();
 }
 
+enum _SellerBadge { verified, owner, unverified }
+
+enum _SellerPath { broker, salesperson, owner }
+
 class _AgentProfileScreenState extends ConsumerState<AgentProfileScreen> {
-  int _state = 0;
+  final _name = TextEditingController(text: 'Clarisse Santos');
+  final _agency = TextEditingController(text: 'Silay Realty');
+  final _coverage = TextEditingController(
+    text: 'Silay City, Talisay, Bacolod City',
+  );
+  final _phone = TextEditingController(text: '+63 918 442 7810');
+  final _bio = TextEditingController(
+    text:
+        'Helping buyers find titled agricultural and residential lots '
+        'across Negros Occidental since 2018.',
+  );
+  final _license = TextEditingController();
+  final _accreditation = TextEditingController();
+  final _supervisor = TextEditingController();
+  final _dhsud = TextEditingController();
+  final _expiry = TextEditingController();
+  _SellerBadge _badge = _SellerBadge.verified;
+  _SellerPath _path = _SellerPath.broker;
+  bool _showUpdate = false;
   bool _sms = true;
 
+  bool get _isOwner =>
+      _badge == _SellerBadge.owner ||
+      (_badge == _SellerBadge.unverified && _path == _SellerPath.owner);
+
   @override
-  Widget build(BuildContext context) {
-    final verified = _state == 0;
-    Widget kv(String k, String v) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+  void dispose() {
+    for (final controller in [
+      _name,
+      _agency,
+      _coverage,
+      _phone,
+      _bio,
+      _license,
+      _accreditation,
+      _supervisor,
+      _dhsud,
+      _expiry,
+    ]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _previewOnly(String action) =>
+      showKsnToast(context, '$action is not available in this preview');
+
+  Widget _statusRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(label, style: KsnText.bodyMd.variant)),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: KsnText.labelLg.tabular,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _callout(String title, String message) => KsnCard(
+    color: KsnColors.surfaceLow,
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.info_outline, size: 16, color: KsnColors.onSurface),
+            const SizedBox(width: 6),
+            Expanded(child: Text(title, style: KsnText.titleMd)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(message, style: KsnText.bodyMd.variant),
+      ],
+    ),
+  );
+
+  Widget _document(String label) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: KsnCard(
+      color: KsnColors.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(k, style: KsnText.bodyMd.variant),
-          Text(v, style: KsnText.labelLg.tabular),
+          Expanded(child: Text(label, style: KsnText.labelMd)),
+          TextButton(
+            onPressed: () => _previewOnly('Document upload'),
+            child: const Text('Upload'),
+          ),
         ],
       ),
-    );
-    return KsnPage(
-      title: 'Agent profile',
-      subtitle: 'Preview seller badge state',
-      onBack: () => context.pop(),
-      bottom: KsnButton(
-        label: 'Save agent profile',
-        onPressed: () => showKsnToast(context, 'Agent profile saved'),
-      ),
+    ),
+  );
+
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    String? hint,
+    int maxLines = 1,
+    TextInputType? keyboardType,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: KsnTextField(
+      label: label,
+      controller: controller,
+      hint: hint,
+      maxLines: maxLines,
+      keyboardType: keyboardType,
+    ),
+  );
+
+  Widget _proofInputs() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (_isOwner) ...[
+        _document('Gov’t ID'),
+        _document('Transfer Certificate of Title (TCT)'),
+        _document('Latest Tax Declaration / RPT'),
+      ] else ...[
+        if (_badge == _SellerBadge.unverified &&
+            _path == _SellerPath.salesperson) ...[
+          _field('PRC Accreditation No.', _accreditation),
+          _field('Supervising Broker PRC No.', _supervisor),
+        ] else
+          _field('PRC License No.', _license),
+        _field('DHSUD Registration No.', _dhsud),
+        _field('Valid until', _expiry, hint: 'e.g. Dec 2027'),
+        _document(
+          _badge == _SellerBadge.unverified && _path == _SellerPath.salesperson
+              ? 'PRC Accreditation ID / Resolution'
+              : 'PRC ID / Certificate',
+        ),
+        _document('DHSUD Registration'),
+      ],
+    ],
+  );
+
+  Widget _trustCard() {
+    final title = switch (_badge) {
+      _SellerBadge.verified => 'PRC Verified',
+      _SellerBadge.owner => 'Direct Owner',
+      _SellerBadge.unverified => 'Unverified',
+    };
+    return KsnCard(
+      color: KsnColors.secondaryContainer.withValues(alpha: .35),
+      borderColor: KsnColors.warmSand,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
             spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              for (final (i, t) in [
-                'PRC Verified',
-                'Direct Owner',
-                'Unverified',
-              ].indexed)
+              Text('Accreditation & trust', style: KsnText.titleMd),
+              KsnPill(title),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_badge == _SellerBadge.verified) ...[
+            _statusRow('PRC License No.', '0024819'),
+            _statusRow('DHSUD Reg. No.', 'R6-B-0412'),
+            _statusRow('Valid until', 'Dec 2027'),
+          ] else if (_badge == _SellerBadge.owner) ...[
+            _statusRow('Gov’t ID Check', 'PhilSys Verified'),
+            _statusRow('Title Ownership', 'Matches TCT'),
+            const SizedBox(height: 10),
+            _callout(
+              'Direct Owner',
+              'Owner identity checked. Upload a TCT per listing to earn '
+                  'the Verified badge.',
+            ),
+          ] else ...[
+            _callout(
+              'Verification required',
+              'Submit your credentials or owner proof to request verification '
+                  'and build buyer trust.',
+            ),
+            const SizedBox(height: 16),
+            Text('Choose seller path', style: KsnText.labelMd),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (path, label) in [
+                  (_SellerPath.broker, 'Broker'),
+                  (_SellerPath.salesperson, 'Salesperson'),
+                  (_SellerPath.owner, 'Direct Owner'),
+                ])
+                  KsnChip(
+                    label,
+                    selected: _path == path,
+                    onTap: () => setState(() => _path = path),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _proofInputs(),
+            const SizedBox(height: 12),
+            KsnButton(
+              label: 'Submit for verification',
+              onPressed: () => _previewOnly('Verification submission'),
+            ),
+          ],
+          if (_badge != _SellerBadge.unverified) ...[
+            const SizedBox(height: 12),
+            const KsnDivider(),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => setState(() => _showUpdate = !_showUpdate),
+                child: Text(
+                  _badge == _SellerBadge.owner
+                      ? 'Update owner proof'
+                      : 'Renew or update',
+                ),
+              ),
+            ),
+            if (_showUpdate) _proofInputs(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final description = _badge == _SellerBadge.unverified
+        ? switch (_path) {
+            _SellerPath.broker => 'Broker · Verification needed',
+            _SellerPath.salesperson => 'Salesperson · Verification needed',
+            _SellerPath.owner => 'Direct Property Owner · Verification needed',
+          }
+        : _isOwner
+        ? 'Direct Property Owner · Silay City'
+        : 'Licensed Real Estate Broker · Silay Realty';
+    return KsnPage(
+      title: 'Agent profile',
+      onBack: () => context.pop(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Preview seller badge state', style: KsnText.labelMd.variant),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 8,
+            children: [
+              for (final (badge, label) in [
+                (_SellerBadge.verified, 'PRC Verified'),
+                (_SellerBadge.owner, 'Direct Owner'),
+                (_SellerBadge.unverified, 'Unverified'),
+              ])
                 KsnChip(
-                  t,
-                  selected: _state == i,
-                  onTap: () => setState(() => _state = i),
+                  label,
+                  selected: _badge == badge,
+                  onTap: () => setState(() {
+                    _badge = badge;
+                    _showUpdate = false;
+                  }),
                 ),
             ],
           ),
           const SizedBox(height: 20),
           AgentProfileSummary(
-            verified: verified,
-            description: [
-              'Licensed Real Estate Broker · Silay Realty',
-              'Direct Owner · Independent Seller',
-              'Seller · Verification pending',
-            ][_state],
+            verified: _badge == _SellerBadge.verified,
+            description: description,
+            nameController: _name,
           ),
+          const SizedBox(height: 20),
+          _trustCard(),
           const SizedBox(height: 24),
-          Text('Accreditation & trust', style: KsnText.headlineSm),
-          const SizedBox(height: 8),
-          KsnCard(
-            color: KsnColors.surfaceLow,
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      verified ? Icons.verified : Icons.info_outline,
-                      color: verified
-                          ? KsnColors.primary
-                          : KsnColors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        ['PRC Verified', 'Direct Owner', 'Unverified'][_state],
-                        style: KsnText.titleMd,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (verified) ...[
-                  kv('PRC License No.', '0024819'),
-                  kv('DHSUD Reg. No.', 'R6-B-0412'),
-                  kv('Valid until', 'Dec 2027'),
-                ] else
-                  Text(
-                    _state == 1
-                        ? 'Owner identity checked. Upload a TCT per listing to earn the Verified badge.'
-                        : 'Upload your PRC license or valid ID to get a verified badge.',
-                    style: KsnText.bodyMd.variant,
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text('Brokerage details', style: KsnText.headlineSm),
-          const SizedBox(height: 8),
-          const KsnTextField(
-            label: 'Agency / Brokerage name',
-            initialValue: 'Silay Realty Group',
+          Text(
+            _isOwner ? 'Seller & contact details' : 'Brokerage details',
+            style: KsnText.titleMd,
           ),
           const SizedBox(height: 16),
-          const KsnTextField(
-            label: 'Coverage areas',
-            initialValue: 'Silay, Talisay, Bacolod, Bago',
+          _field('Full name (as shown on ID)', _name),
+          if (!_isOwner) _field('Agency / Brokerage name', _agency),
+          _field(
+            _isOwner ? 'Property location(s)' : 'Coverage areas',
+            _coverage,
           ),
-          const SizedBox(height: 16),
-          const KsnTextField(
-            label: 'Office phone / Viber',
-            initialValue: '+63 34 495 1204',
+          _field(
+            _isOwner ? 'Phone / Viber' : 'Office phone / Viber',
+            _phone,
             keyboardType: TextInputType.phone,
           ),
-          const SizedBox(height: 8),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _sms,
-            onChanged: (v) => setState(() => _sms = v),
-            title: Text(
-              'Instant lead SMS alerts',
-              style: KsnText.titleMd.copyWith(fontSize: 15),
-            ),
-            subtitle: Text(
-              'Notify on new buyer inquiries & bookings',
-              style: KsnText.labelSm.variant,
+          _field('Short bio', _bio, maxLines: 3),
+          KsnCard(
+            color: KsnColors.surfaceLow,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _sms,
+              onChanged: (value) => setState(() => _sms = value),
+              title: Text('Instant lead SMS alerts', style: KsnText.titleMd),
+              subtitle: Text(
+                'Notify on new buyer inquiries & bookings',
+                style: KsnText.labelSm.variant,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
+          KsnButton(
+            label: _isOwner ? 'Save owner profile' : 'Save agent profile',
+            onPressed: () => _previewOnly('Profile saving'),
+          ),
+          const SizedBox(height: 16),
           KsnButton(
             label: 'Switch to buyer account',
             style: KsnButtonStyle.outlined,
-            icon: Icons.swap_horiz,
             onPressed: () {
               ref.read(roleProvider.notifier).set(UserRole.buyer);
               context.go('/buyer/home');
@@ -2086,23 +2281,19 @@ class AgentProfileSummary extends StatelessWidget {
     super.key,
     required this.verified,
     required this.description,
+    this.nameController,
   });
 
   final bool verified;
   final String description;
+  final TextEditingController? nameController;
 
   @override
   Widget build(BuildContext context) => KsnCard(
     color: KsnColors.surfaceLow,
     child: Row(
       children: [
-        Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: KsnColors.outlineVariant),
-          ),
-          child: const KsnAvatar(asset: Assets.clarisse, size: 56),
-        ),
+        const KsnAvatar(asset: Assets.clarisse, size: 56),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -2112,7 +2303,21 @@ class AgentProfileSummary extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
-                    child: Text('Clarisse Santos', style: KsnText.titleMd),
+                    child: nameController == null
+                        ? Text('Clarisse Santos', style: KsnText.titleMd)
+                        : TextField(
+                            controller: nameController,
+                            style: KsnText.titleMd,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              contentPadding: EdgeInsets.zero,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                              hintText: 'Full name',
+                            ),
+                          ),
                   ),
                   if (verified) ...[
                     const SizedBox(width: 4),

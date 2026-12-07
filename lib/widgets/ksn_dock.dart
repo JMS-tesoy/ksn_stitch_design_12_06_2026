@@ -122,12 +122,13 @@ class BuyerShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(unreadMessagesProvider);
+    final threadVisible = ref.watch(messageThreadVisibleProvider(false));
     return Scaffold(
       extendBody: true,
       body: Stack(
         children: [
           Positioned.fill(child: navigationShell),
-          if (navigationShell.currentIndex != 3)
+          if (navigationShell.currentIndex != 3 || !threadVisible)
             Positioned(
               left: 0,
               right: 0,
@@ -176,6 +177,7 @@ class AgentShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(unreadMessagesProvider);
+    final threadVisible = ref.watch(messageThreadVisibleProvider(true));
     final current = navigationShell.currentIndex;
     final selected = switch (current) {
       1 => 2,
@@ -187,7 +189,7 @@ class AgentShell extends ConsumerWidget {
       body: Stack(
         children: [
           Positioned.fill(child: navigationShell),
-          if (current != 3)
+          if (current != 3 || !threadVisible)
             Positioned(
               left: 0,
               right: 0,

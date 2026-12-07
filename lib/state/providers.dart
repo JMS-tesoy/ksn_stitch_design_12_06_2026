@@ -76,6 +76,10 @@ final unreadMessagesProvider = Provider<int>(
   (ref) => threads.fold(0, (sum, t) => sum + t.unreadCount),
 );
 
+final messageThreadVisibleProvider = StateProvider.family<bool, bool>(
+  (ref, isAgent) => true,
+);
+
 /// Applies the shared listing filter to the mock inventory.
 List<LotListing> applyListingFilter(ListingFilter f) {
   bool landMatch(LotListing l) =>

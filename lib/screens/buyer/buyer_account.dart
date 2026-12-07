@@ -527,15 +527,15 @@ class _CompareLotsScreenState extends State<CompareLotsScreen> {
 
 // ───────────────────────── Messages ─────────────────────────
 
-class MessagesScreen extends StatefulWidget {
+class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({super.key, this.isAgent = false});
   final bool isAgent;
 
   @override
-  State<MessagesScreen> createState() => _MessagesScreenState();
+  ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
 }
 
-class _MessagesScreenState extends State<MessagesScreen> {
+class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   final _c = TextEditingController();
   final _scroll = ScrollController();
   int _selected = 0;
@@ -567,76 +567,29 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   void _showChats() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: KsnColors.surface,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Chats (${threads.length})', style: KsnText.headlineSm),
-              const SizedBox(height: 8),
-              for (var i = 0; i < threads.length; i++) ...[
-                if (i > 0) const KsnDivider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: KsnAvatar(
-                    asset: isAgent
-                        ? null
-                        : agentById(threads[i].agentId).avatarAsset,
-                    initials: 'JD',
-                    size: 40,
-                  ),
-                  title: Text(
-                    isAgent
-                        ? 'Juan D. · ${lotById(threads[i].lotId).cityShort}'
-                        : agentById(threads[i].agentId).name,
-                    style: KsnText.labelLg,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    threads[i].lastMessage,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: Text(
-                    threads[i].time,
-                    style: KsnText.labelSm.variant,
-                  ),
-                  selected: i == _selected,
-                  onTap: () {
-                    setState(() {
-                      _selected = i;
-                      _extra.clear();
-                      _c.clear();
-                    });
-                    Navigator.pop(sheetContext);
-                  },
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+    ref.read(messageThreadVisibleProvider(isAgent).notifier).state = false;
+  }
+
+  void _showThread() {
+    ref.read(messageThreadVisibleProvider(isAgent).notifier).state = true;
   }
 
   @override
   Widget build(BuildContext context) {
     final t = threads[_selected];
+    final showThread = ref.watch(messageThreadVisibleProvider(isAgent));
     final agent = agentById(t.agentId);
     final lot = lotById(t.lotId);
     final contactName = isAgent
         ? 'Juan D.'
         : '${agent.name.split(' ').first} ${agent.name.split(' ').last[0]}.';
-    final question =
-        'Hi ${agent.name.split(' ').first}, is the ${sqm(lot.areaSqm)} lot in Brgy. ${lot.barangay} still available? We\'d like to visit on Dec 9 at 10:30 AM.';
-    final answer = t.id == threads.first.id
-        ? 'Hi Juan! Yes, it\'s available. Your Dec 9 site visit at 10:30 AM is confirmed—I\'ll bring the clean TCT and latest tax declaration copies.'
-        : t.lastMessage;
+    final greeting =
+        'Hi ${agent.name.split(' ').first}, I\'m interested in the '
+        '${sqm(lot.areaSqm)} lot in Brgy. ${lot.barangay}.';
+    final question = t.id == threads.first.id
+        ? '$greeting Is it still available? Could we visit on Dec 9 at '
+              '10:30 AM?'
+        : '$greeting Could you share more details about the lot?';
     return SafeArea(
       child: Column(
         children: [
@@ -655,9 +608,15 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     children: [
                       InkWell(
                         customBorder: const CircleBorder(),
-                        onTap: () => context.go(
-                          isAgent ? '/agent/dashboard' : '/buyer/home',
-                        ),
+                        onTap: () {
+                          if (showThread) {
+                            _showChats();
+                          } else {
+                            context.go(
+                              isAgent ? '/agent/dashboard' : '/buyer/home',
+                            );
+                          }
+                        },
                         child: Container(
                           width: 40,
                           height: 40,
@@ -705,10 +664,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     children: [
                       _chatChip(
                         'Chats (${threads.length})',
-                        selected: false,
+                        selected: !showThread,
                         onTap: _showChats,
                       ),
-                      _chatChip(contactName, selected: true, onTap: _showChats),
+                      _chatChip(
+                        contactName,
+                        selected: showThread,
+                        onTap: _showThread,
+                      ),
                     ],
                   ),
                 ],
@@ -716,125 +679,172 @@ class _MessagesScreenState extends State<MessagesScreen> {
             ),
           ),
           const KsnDivider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: KsnCard(
-              color: KsnColors.surfaceLow,
-              padding: const EdgeInsets.all(7),
-              onTap: () => context.push('/property/${lot.id}'),
-              child: LotSummary(
-                lot: lot,
-                size: 56,
-                trailing: Text(
-                  'View',
-                  style: KsnText.labelSm.colored(KsnColors.primary),
+          if (!showThread)
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, kDockInset + 24),
+                itemCount: threads.length,
+                separatorBuilder: (_, _) => const KsnDivider(),
+                itemBuilder: (context, i) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: KsnAvatar(
+                    asset: isAgent
+                        ? null
+                        : agentById(threads[i].agentId).avatarAsset,
+                    initials: 'JD',
+                    size: 40,
+                  ),
+                  title: Text(
+                    isAgent
+                        ? 'Juan D. · ${lotById(threads[i].lotId).cityShort}'
+                        : agentById(threads[i].agentId).name,
+                    style: KsnText.labelLg,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    threads[i].lastMessage,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Text(
+                    threads[i].time,
+                    style: KsnText.labelSm.variant,
+                  ),
+                  onTap: () {
+                    if (i != _selected) {
+                      setState(() {
+                        _selected = i;
+                        _extra.clear();
+                        _c.clear();
+                      });
+                    }
+                    _showThread();
+                  },
+                ),
+              ),
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: KsnCard(
+                color: KsnColors.surfaceLow,
+                padding: const EdgeInsets.all(7),
+                onTap: () => context.push('/property/${lot.id}'),
+                child: LotSummary(
+                  lot: lot,
+                  size: 56,
+                  trailing: Text(
+                    'View',
+                    style: KsnText.labelSm.colored(KsnColors.primary),
+                  ),
                 ),
               ),
             ),
-          ),
-          const KsnDivider(),
-          Expanded(
-            child: ListView(
-              controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-              children: [
-                Center(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: KsnColors.surfaceLow,
-                      borderRadius: BorderRadius.circular(KsnRadius.full),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
+            const KsnDivider(),
+            Expanded(
+              child: ListView(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                children: [
+                  Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: KsnColors.surfaceLow,
+                        borderRadius: BorderRadius.circular(KsnRadius.full),
                       ),
-                      child: Text('Today', style: KsnText.labelSm.variant),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        child: Text('Today', style: KsnText.labelSm.variant),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                _bubble(question, !isAgent, '10:12 AM', null),
-                _bubble(answer, isAgent, '10:15 AM', agent),
-                for (final m in _extra)
-                  _bubble(m, true, 'Now', isAgent ? agent : null),
-              ],
+                  const SizedBox(height: 10),
+                  _bubble(question, !isAgent, '10:12 AM', null),
+                  _bubble(t.lastMessage, isAgent, '10:15 AM', agent),
+                  for (final m in _extra)
+                    _bubble(m, true, 'Now', isAgent ? agent : null),
+                ],
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-              children: [
-                const KsnDivider(),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 40,
-                        child: TextField(
-                          controller: _c,
-                          onSubmitted: (_) => _send(),
-                          style: KsnText.bodyMd,
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            hintText: isAgent
-                                ? 'Reply to Juan…'
-                                : 'Message ${contactName.split(' ').first}…',
-                            fillColor: KsnColors.surfaceLow,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                KsnRadius.full,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                children: [
+                  const KsnDivider(),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 40,
+                          child: TextField(
+                            controller: _c,
+                            onSubmitted: (_) => _send(),
+                            style: KsnText.bodyMd,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
                               ),
-                              borderSide: const BorderSide(
-                                color: KsnColors.outlineVariant,
+                              hintText: isAgent
+                                  ? 'Reply to Juan…'
+                                  : 'Message ${contactName.split(' ').first}…',
+                              fillColor: KsnColors.surfaceLow,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  KsnRadius.full,
+                                ),
+                                borderSide: const BorderSide(
+                                  color: KsnColors.outlineVariant,
+                                ),
                               ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                KsnRadius.full,
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  KsnRadius.full,
+                                ),
+                                borderSide: const BorderSide(
+                                  color: KsnColors.outlineVariant,
+                                ),
                               ),
-                              borderSide: const BorderSide(
-                                color: KsnColors.outlineVariant,
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                KsnRadius.full,
-                              ),
-                              borderSide: const BorderSide(
-                                color: KsnColors.primary,
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  KsnRadius.full,
+                                ),
+                                borderSide: const BorderSide(
+                                  color: KsnColors.primary,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: IconButton(
-                        onPressed: _send,
-                        tooltip: 'Send message',
-                        padding: EdgeInsets.zero,
-                        iconSize: 17,
-                        style: IconButton.styleFrom(
-                          backgroundColor: KsnColors.primary,
-                          foregroundColor: Colors.white,
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: IconButton(
+                          onPressed: _send,
+                          tooltip: 'Send message',
+                          padding: EdgeInsets.zero,
+                          iconSize: 17,
+                          style: IconButton.styleFrom(
+                            backgroundColor: KsnColors.primary,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.send),
                         ),
-                        icon: const Icon(Icons.send),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

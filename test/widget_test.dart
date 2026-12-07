@@ -31,13 +31,18 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: MessagesScreen())),
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: MessagesScreen())),
+      ),
     );
 
     expect(find.text('Clarisse S.'), findsOneWidget);
     expect(find.text('Message Clarisse…'), findsOneWidget);
     expect(find.textContaining('Hi Clarisse,'), findsOneWidget);
-    expect(find.textContaining('Yes! It\'s still available.'), findsOneWidget);
+    expect(
+      find.textContaining("Hi Juan! Yes, it's available."),
+      findsOneWidget,
+    );
   });
 
   testWidgets('agent messages use the agent-side conversation layout', (
@@ -48,7 +53,9 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: MessagesScreen(isAgent: true))),
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: MessagesScreen(isAgent: true))),
+      ),
     );
 
     expect(find.text('Agent'), findsOneWidget);
