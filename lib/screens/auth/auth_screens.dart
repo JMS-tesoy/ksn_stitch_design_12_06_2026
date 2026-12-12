@@ -44,7 +44,10 @@ class _SplashScreenState extends State<SplashScreen> {
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
-            child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            // Scaffold gives the body loose width constraints, so the Column would
+            // shrink-wrap to its widest child and hug the left edge. Stretch makes it
+            // full width so the inner columns can center their children.
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               const SizedBox(height: 24),
               Column(children: [
                 Container(

@@ -45,9 +45,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final featured = [lots[0], lots[1]];
-    final textScaler = MediaQuery.textScalerOf(context);
-    final featuredCardHeight =
-        252 + textScaler.scale(26) - 26 + textScaler.scale(20) - 20;
     final visit = siteVisits.first;
     return SafeArea(
       bottom: false,
@@ -179,14 +176,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onAction: () => context.push('/results'),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: featuredCardHeight,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: featured.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (c, i) =>
-                  _lotCard(c, ref, featured[i], width: 280, aspect: 16 / 10),
+          // Cards size to their own content: a hardcoded height here overflows
+          // as soon as the system text scale changes the label line heights.
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < featured.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  _lotCard(
+                    context,
+                    ref,
+                    featured[i],
+                    width: 280,
+                    aspect: 16 / 10,
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 24),

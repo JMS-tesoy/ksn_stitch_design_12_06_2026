@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ksn_stitch_design_12_06_2026/data/mock_data.dart';
 import 'package:ksn_stitch_design_12_06_2026/main.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_account.dart';
-import 'package:ksn_stitch_design_12_06_2026/widgets/ksn_widgets.dart';
+import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_discovery.dart'
+    as discovery;
+import 'package:ksn_stitch_design_12_06_2026/theme/app_theme.dart';
 
 void main() {
   testWidgets('app boots to the splash screen', (tester) async {
@@ -63,44 +64,53 @@ void main() {
     );
   });
 
-  testWidgets('featured lot cards fit when system text is enlarged', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
+  // Regression: the Home "Featured lots" carousel used to sit inside a
+  // SizedBox sized by a hand-computed text-scale formula, so it overflowed by
+  // a fraction of a pixel whenever the system text scale differed. The cards
+  // must size to their own content instead.
+  for (final (width, scale) in [(390.0, 1.0), (434.0, 1.15), (390.0, 1.3)]) {
+    testWidgets(
+      'home screen fits at ${width.toInt()}dp with ${scale}x text',
+      (tester) async {
+        tester.view.physicalSize = Size(width * 3, 900 * 3);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
 
-    const textScaler = TextScaler.linear(1.3);
-    final cardHeight =
-        252 + textScaler.scale(26) - 26 + textScaler.scale(20) - 20;
+        final overflows = <String>[];
+        final original = FlutterError.onError;
+        FlutterError.onError = (details) {
+          final message = details.exceptionAsString();
+          if (message.contains('overflowed')) {
+            overflows.add(message);
+          } else {
+            original?.call(details);
+          }
+        };
+        addTearDown(() => FlutterError.onError = original);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
-          data: const MediaQueryData(textScaler: textScaler),
-          child: Scaffold(
-            body: SizedBox(
-              height: cardHeight,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  KsnLotCard(
-                    lot: lots.first,
-                    saved: false,
-                    width: 280,
-                    aspect: 16 / 10,
-                    onTap: () {},
-                    onToggleSaved: () {},
-                  ),
-                ],
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: buildKsnTheme(),
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(scale)),
+                  child: const Scaffold(body: discovery.HomeScreen()),
+                ),
               ),
             ),
           ),
-        ),
-      ),
-    );
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('₱2,800,000'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+        expect(find.text('Featured lots'), findsOneWidget);
+        expect(overflows, isEmpty, reason: overflows.join('\n'));
+
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 }
