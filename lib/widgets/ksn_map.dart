@@ -14,16 +14,10 @@ const Map<String, Offset> lotPinPositions = {
   'dauin-900': Offset(.54, .86),
 };
 
-const _satellite = ColorFilter.matrix(<double>[
-  .55, .1, 0, 0, -10, //
-  .05, .6, 0, 0, -10,
-  0, .05, .45, 0, -10,
-  0, 0, 0, 1, 0,
-]);
-const _street = ColorFilter.matrix(<double>[
-  .8, 0, 0, 0, 40, //
-  0, .8, 0, 0, 40,
-  0, 0, .8, 0, 40,
+const _minimal = ColorFilter.matrix(<double>[
+  .82, .1, 0, 0, 18, //
+  .08, .82, 0, 0, 18,
+  .05, .08, .78, 0, 18,
   0, 0, 0, 1, 0,
 ]);
 
@@ -53,8 +47,7 @@ class KsnMapCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget img = Image.asset(Assets.terrainMap, fit: BoxFit.cover, width: double.infinity, height: double.infinity);
-    if (style == MapStyle.satellite) img = ColorFiltered(colorFilter: _satellite, child: img);
-    if (style == MapStyle.street) img = ColorFiltered(colorFilter: _street, child: img);
+    if (style == MapStyle.minimal) img = ColorFiltered(colorFilter: _minimal, child: img);
 
     return LayoutBuilder(builder: (context, c) {
       final ids = lotIds ?? lotPinPositions.keys.toList();

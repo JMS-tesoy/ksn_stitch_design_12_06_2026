@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../models/models.dart';
+import '../auth/auth_controller.dart';
+import '../auth/auth_landing.dart';
+import '../config/supabase_config.dart';
 import '../screens/agent/agent_screens.dart';
 import '../screens/auth/auth_screens.dart';
+import '../screens/buyer/account_security.dart';
 import '../screens/buyer/buyer_account.dart';
 import '../screens/buyer/buyer_discovery.dart';
 import '../screens/property/property_screens.dart';
-import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ksn_dock.dart';
 import '../widgets/ksn_overlay.dart';
@@ -40,27 +44,137 @@ GoRoute _overlay(String path, Widget child) => GoRoute(
 
 String _lot(GoRouterState s) => s.pathParameters['id']!;
 
-final appRouterProvider = Provider<GoRouter>(
-  (ref) => createAppRouter(() => ref.read(roleProvider)),
-);
+class _RouterRefresh extends ChangeNotifier {
+  void ping() => notifyListeners();
+}
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refresh = _RouterRefresh();
+  ref.onDispose(refresh.dispose);
+  ref.listen<AuthState>(authProvider, (_, _) => refresh.ping());
+  return createAppRouter(
+    () => ref.read(authProvider),
+    refreshListenable: refresh,
+    onLinkNoticeHandled: () =>
+        ref.read(authProvider.notifier).clearLinkNotice(),
+  );
+});
+
+bool _isProtectedPath(String path) =>
+    path.startsWith('/agent') ||
+    path == '/messages' ||
+    path.startsWith('/profile/') ||
+    path == '/buyer/inquiries' ||
+    path == '/buyer/reservations';
+
+bool _isGuestOnlyAuthPath(String path) =>
+    path == '/auth' ||
+    path == '/auth/verify-email' ||
+    path == '/auth/resend-email' ||
+    path == '/auth/forgot-password' ||
+    path == '/auth/reset-password' ||
+    path == '/auth/password-updated';
+
+String? _safeRedirect(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  final uri = Uri.tryParse(raw);
+  if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
+  if (!uri.path.startsWith('/')) return null;
+  if (uri.path == '/splash' || uri.path.startsWith('/auth')) return null;
+  return uri.toString();
+}
+
+String _noticeTarget(AuthLinkNotice notice) {
+  switch (notice.landing) {
+    case AuthLanding.recovery:
+      return Uri(
+        path: '/auth/forgot-password',
+        queryParameters: {'notice': 'link-expired'},
+      ).toString();
+    case AuthLanding.confirm:
+      return Uri(
+        path: '/auth/verify-email',
+        queryParameters: {'notice': 'link-expired'},
+      ).toString();
+    case null:
+      return Uri(
+        path: '/auth',
+        queryParameters: {'mode': 'login', 'notice': 'link-expired'},
+      ).toString();
+  }
+}
 
 GoRouter createAppRouter(
-  UserRole Function() readRole, {
+  AuthState Function() readAuth, {
   String initialLocation = '/splash',
+  Listenable? refreshListenable,
+  void Function()? onLinkNoticeHandled,
 }) => GoRouter(
   navigatorKey: GlobalKey<NavigatorState>(debugLabel: 'root'),
   initialLocation: initialLocation,
+  refreshListenable: refreshListenable,
   redirect: (c, s) {
-    final path = s.uri.path;
+    final auth = readAuth();
+    final uri = s.uri;
+    final path = uri.path;
+
+    // A custom-scheme callback URL is consumed by Supabase auth handling; it
+    // should never render as an app route.
+    if (uri.scheme == SupabaseConfig.appScheme) return '/splash';
+
     // Legacy URLs from before chat became one pushed route and auth one screen.
-    if (path == '/auth/login') return '/auth?mode=login';
+    if (path == '/auth/login') {
+      final params = Map<String, String>.from(uri.queryParameters)
+        ..['mode'] = 'login';
+      return Uri(path: '/auth', queryParameters: params).toString();
+    }
     if (path == '/buyer/messages' || path == '/agent/messages') {
       return '/messages';
     }
+
+    final notice = auth.linkNotice;
+    if (notice != null) {
+      final target = _noticeTarget(notice);
+      // Clearing auth state synchronously here would modify a provider while
+      // the router is building. Defer it and keep the redirect idempotent.
+      if (onLinkNoticeHandled != null) {
+        scheduleMicrotask(onLinkNoticeHandled);
+      }
+      if (!auth.isSignedIn) {
+        return uri.toString() == target ? null : target;
+      }
+    }
+
+    if (auth.isRecovery) {
+      if (path != '/auth/reset-password') return '/auth/reset-password';
+      return null;
+    }
+
+    if (auth.isSignedIn && auth.landing == AuthLanding.confirm) {
+      if (path != '/auth/account-verified') return '/auth/account-verified';
+      return null;
+    }
+
+    if (auth.isSignedIn && _isGuestOnlyAuthPath(path)) {
+      return _safeRedirect(uri.queryParameters['redirect']) ??
+          homeFor(auth.role);
+    }
+
+    if (!auth.isSignedIn && _isProtectedPath(path)) {
+      return Uri(
+        path: '/auth',
+        queryParameters: {'mode': 'login', 'redirect': uri.toString()},
+      ).toString();
+    }
+
     // Area guards: role comes from the session, never from the URL.
-    final agent = readRole() == UserRole.agent;
-    if (path.startsWith('/agent') && !agent) return kBuyerHome;
-    if (path.startsWith('/buyer') && agent) return kAgentHome;
+    final activeAgent = auth.isActiveAgent;
+    if (path.startsWith('/agent') && !activeAgent) return kBuyerHome;
+    if ((path.startsWith('/buyer') ||
+            (path.startsWith('/profile/') && path != '/profile/security')) &&
+        activeAgent) {
+      return kAgentHome;
+    }
     return null;
   },
   errorBuilder: (c, s) => const _NotFoundScreen(),
@@ -72,14 +186,28 @@ GoRouter createAppRouter(
       '/auth',
       (c, s) => AuthScreen(
         initialLogin: s.uri.queryParameters['mode'] == 'login',
+        redirect: s.uri.queryParameters['redirect'],
+        notice: s.uri.queryParameters['notice'],
       ),
     ),
-    _overlay('/auth/google-picker', const GooglePickerScreen()),
-    _r('/auth/verify-email', (c, s) => const VerifyEmailScreen()),
-    _overlay('/auth/resend-email', const ResendEmailScreen()),
+    _r(
+      '/auth/verify-email',
+      (c, s) => VerifyEmailScreen(
+        initialEmail: s.uri.queryParameters['email'] ?? '',
+        notice: s.uri.queryParameters['notice'],
+      ),
+    ),
+    _r(
+      '/auth/resend-email',
+      (c, s) =>
+          ResendEmailScreen(initialEmail: s.uri.queryParameters['email'] ?? ''),
+    ),
     _r('/auth/account-verified', (c, s) => const AccountVerifiedScreen()),
-    _r('/auth/forgot-password', (c, s) => const ForgotPasswordScreen()),
-    _r('/auth/reset-otp', (c, s) => const ResetOtpScreen()),
+    _r(
+      '/auth/forgot-password',
+      (c, s) => ForgotPasswordScreen(notice: s.uri.queryParameters['notice']),
+    ),
+    _r('/auth/reset-password', (c, s) => const ResetPasswordScreen()),
     _overlay('/auth/password-updated', const PasswordUpdatedScreen()),
 
     StatefulShellRoute.indexedStack(
@@ -109,7 +237,10 @@ GoRouter createAppRouter(
       '/messages',
       (c, s) => Scaffold(
         backgroundColor: KsnColors.surface,
-        body: MessagesScreen(isAgent: readRole() == UserRole.agent),
+        body: MessagesScreen(
+          isAgent: readAuth().isActiveAgent,
+          initialThreadId: s.uri.queryParameters['thread'],
+        ),
       ),
     ),
 
@@ -120,14 +251,13 @@ GoRouter createAppRouter(
     _r('/buying-guide', (c, s) => const BuyingGuideScreen()),
     _r(
       '/loan-calculator',
-      (c, s) => LoanCalculatorScreen(
-        lotId: s.uri.queryParameters['lot'] ?? 'silay-500',
-      ),
+      (c, s) => LoanCalculatorScreen(lotId: s.uri.queryParameters['lot']),
     ),
     _overlay('/map-filter-overlay', const MapFilterOverlayScreen()),
     _r('/compare-lots', (c, s) => const CompareLotsScreen()),
     _r('/profile/edit', (c, s) => const EditProfileScreen()),
     _r('/profile/settings', (c, s) => const SettingsAlertsScreen()),
+    _r('/profile/security', (c, s) => const AccountSecurityScreen()),
     _r('/profile/visits', (c, s) => const MySiteVisitsScreen()),
     _r('/buyer/inquiries', (c, s) => const MyInquiriesScreen()),
     _r('/buyer/reservations', (c, s) => const MyReservationsScreen()),
@@ -145,15 +275,16 @@ GoRouter createAppRouter(
     _r('/booking-confirmation', (c, s) {
       final q = s.uri.queryParameters;
       return BookingConfirmationScreen(
-        lotId: q['lot'] ?? 'silay-500',
-        date: q['date'] ?? '2026-12-9',
-        time: q['time'] ?? '10:30 AM',
+        reference: q['ref'],
+        lotId: q['lot'],
+        date: q['date'],
+        time: q['time'],
       );
     }),
     _r(
       '/reservation-confirmed',
       (c, s) => ReservationConfirmedScreen(
-        lotId: s.uri.queryParameters['lot'] ?? 'silay-500',
+        lotId: s.uri.queryParameters['lot'],
       ),
     ),
 
@@ -215,10 +346,7 @@ class _NotFoundScreen extends StatelessWidget {
             const SizedBox(height: KsnSpace.lg),
             Text('We could not find that page', style: KsnText.headlineSm),
             const SizedBox(height: KsnSpace.sm),
-            Text(
-              'The link may be out of date.',
-              style: KsnText.bodyMd.variant,
-            ),
+            Text('The link may be out of date.', style: KsnText.bodyMd.variant),
             const SizedBox(height: KsnSpace.x2),
             KsnButton(
               label: 'Back to home',

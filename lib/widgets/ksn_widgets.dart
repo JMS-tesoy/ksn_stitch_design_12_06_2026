@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
-import '../models/models.dart';
+import '../models/listing.dart';
 import '../router/navigation.dart';
 import '../theme/app_theme.dart';
 
@@ -32,6 +32,145 @@ String phpShort(num v) {
 }
 
 String sqm(num v) => '${_php.format(v)} sqm';
+
+/// Price line for a catalog listing: never shows `₱0` for unpriced lots.
+String listingPrice(Listing lot) =>
+    lot.hasPrice ? php(lot.price!) : 'Price on request';
+
+/// Network or asset image with a branded placeholder while loading / on error.
+class KsnImage extends StatelessWidget {
+  const KsnImage(
+    this.asset, {
+    super.key,
+    this.fit = BoxFit.cover,
+    this.radius = 0,
+    this.width,
+    this.height,
+  });
+  final String asset;
+  final BoxFit fit;
+  final double radius;
+  final double? width, height;
+
+  bool get _isRemote =>
+      asset.startsWith('http://') || asset.startsWith('https://');
+
+  Widget _placeholder() => Container(
+    width: width,
+    height: height,
+    color: KsnColors.surfaceContainer,
+    alignment: Alignment.center,
+    child: Icon(
+      Icons.landscape_outlined,
+      color: KsnColors.onSurfaceVariant.withValues(alpha: .5),
+      size: 28,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget image;
+    if (asset.trim().isEmpty) {
+      image = _placeholder();
+    } else if (_isRemote) {
+      image = Image.network(
+        asset,
+        fit: fit,
+        width: width,
+        height: height,
+        loadingBuilder: (context, child, progress) =>
+            progress == null ? child : _placeholder(),
+        errorBuilder: (_, _, _) => _placeholder(),
+      );
+    } else {
+      image = Image.asset(
+        asset,
+        fit: fit,
+        width: width,
+        height: height,
+        errorBuilder: (_, _, _) => _placeholder(),
+      );
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: image);
+  }
+}
+
+class KsnLoading extends StatelessWidget {
+  const KsnLoading({super.key, this.label = 'Loading lots…'});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator(color: KsnColors.primary),
+          const SizedBox(height: 16),
+          Text(label, style: KsnText.bodyMd.variant),
+        ],
+      ),
+    ),
+  );
+}
+
+class KsnErrorView extends StatelessWidget {
+  const KsnErrorView({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.retryLabel = 'Try again',
+  });
+  final String message, retryLabel;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.cloud_off_outlined, size: 36, color: KsnColors.outline),
+          const SizedBox(height: 12),
+          Text(message, textAlign: TextAlign.center, style: KsnText.bodyMd.variant),
+          if (onRetry != null) ...[
+            const SizedBox(height: 16),
+            KsnButton(
+              label: retryLabel,
+              style: KsnButtonStyle.outlined,
+              height: 44,
+              expand: false,
+              onPressed: onRetry,
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class KsnEmptyView extends StatelessWidget {
+  const KsnEmptyView({super.key, required this.message, this.icon});
+  final String message;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon ?? Icons.search_off, size: 36, color: KsnColors.outline),
+          const SizedBox(height: 12),
+          Text(message, textAlign: TextAlign.center, style: KsnText.bodyMd.variant),
+        ],
+      ),
+    ),
+  );
+}
 
 // ───────────────────────── Buttons ─────────────────────────
 
@@ -163,11 +302,14 @@ class KsnTextField extends StatelessWidget {
     this.onSubmitted,
     this.inputFormatters,
     this.textAlign = TextAlign.start,
+    this.readOnly = false,
+    this.enabled = true,
+    this.errorText,
   });
-  final String? label, hint, initialValue;
+  final String? label, hint, initialValue, errorText;
   final IconData? icon;
   final TextEditingController? controller;
-  final bool obscure;
+  final bool obscure, readOnly, enabled;
   final TextInputType? keyboardType;
   final Widget? suffix;
   final int maxLines;
@@ -187,9 +329,12 @@ class KsnTextField extends StatelessWidget {
       onFieldSubmitted: onSubmitted,
       inputFormatters: inputFormatters,
       textAlign: textAlign,
+      readOnly: readOnly,
+      enabled: enabled,
       style: KsnText.bodyLg,
       decoration: InputDecoration(
         hintText: hint,
+        errorText: errorText,
         prefixIcon: icon == null
             ? null
             : Icon(icon, size: 20, color: KsnColors.onSurfaceVariant),
@@ -371,55 +516,63 @@ class KsnTabBarLite extends StatelessWidget {
 
 // ───────────────────────── Images & avatars ─────────────────────────
 
-class KsnImage extends StatelessWidget {
-  const KsnImage(
-    this.asset, {
-    super.key,
-    this.fit = BoxFit.cover,
-    this.radius = 0,
-    this.width,
-    this.height,
-  });
-  final String asset;
-  final BoxFit fit;
-  final double radius;
-  final double? width, height;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(radius),
-    child: Image.asset(asset, fit: fit, width: width, height: height),
-  );
+({Color bg, Color fg}) ksnAvatarToneColors(String tone) {
+  switch (tone) {
+    case 'clay':
+      return (bg: KsnColors.secondary, fg: Colors.white);
+    case 'sun':
+      return (bg: KsnColors.warmSand, fg: KsnColors.onWarmSand);
+    case 'moss':
+      return (bg: KsnColors.outline, fg: KsnColors.surface);
+    case 'sage':
+      return (bg: KsnColors.primaryContainer, fg: KsnColors.onPrimaryContainer);
+    default:
+      return (bg: KsnColors.primary, fg: KsnColors.onPrimary);
+  }
 }
 
 class KsnAvatar extends StatelessWidget {
   const KsnAvatar({
     super.key,
     this.asset,
+    this.url,
     this.initials = '',
     this.size = 40,
     this.bg = KsnColors.primaryContainer,
     this.fg = KsnColors.onPrimaryContainer,
   });
-  final String? asset;
+  final String? asset, url;
   final String initials;
   final double size;
   final Color bg, fg;
 
+  Widget _fallback() => Text(
+        initials,
+        style: KsnText.labelLg.colored(fg).copyWith(fontSize: size * 0.36),
+      );
+
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
-    clipBehavior: Clip.antiAlias,
-    alignment: Alignment.center,
-    child: asset != null
-        ? Image.asset(asset!, fit: BoxFit.cover, width: size, height: size)
-        : Text(
-            initials,
-            style: KsnText.labelLg.colored(fg).copyWith(fontSize: size * 0.36),
-          ),
-  );
+  Widget build(BuildContext context) {
+    final photo = url;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
+      clipBehavior: Clip.antiAlias,
+      alignment: Alignment.center,
+      child: asset != null
+          ? Image.asset(asset!, fit: BoxFit.cover, width: size, height: size)
+          : photo != null && photo.isNotEmpty
+              ? Image.network(
+                  photo,
+                  fit: BoxFit.cover,
+                  width: size,
+                  height: size,
+                  errorBuilder: (_, _, _) => _fallback(),
+                )
+              : _fallback(),
+    );
+  }
 }
 
 // ───────────────────────── Layout helpers ─────────────────────────
@@ -601,6 +754,60 @@ class KsnCard extends StatelessWidget {
   );
 }
 
+enum KsnNoticeTone { info, error, success }
+
+class KsnNotice extends StatelessWidget {
+  const KsnNotice({
+    super.key,
+    required this.message,
+    this.tone = KsnNoticeTone.info,
+    this.icon,
+  });
+
+  final String message;
+  final KsnNoticeTone tone;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg, defaultIcon) = switch (tone) {
+      KsnNoticeTone.error => (
+          KsnColors.errorContainer,
+          KsnColors.onErrorContainer,
+          Icons.error_outline,
+        ),
+      KsnNoticeTone.success => (
+          KsnColors.primaryContainer,
+          KsnColors.onPrimaryContainer,
+          Icons.check_circle_outline,
+        ),
+      KsnNoticeTone.info => (
+          KsnColors.surfaceContainer,
+          KsnColors.onSurfaceVariant,
+          Icons.info_outline,
+        ),
+    };
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(KsnRadius.md),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon ?? defaultIcon, size: 18, color: fg),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(message, style: KsnText.labelMd.colored(fg)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class KsnDivider extends StatelessWidget {
   const KsnDivider({super.key});
   @override
@@ -763,7 +970,7 @@ class KsnLotCard extends StatelessWidget {
     this.showPerSqm = false,
     this.badge,
   });
-  final LotListing lot;
+  final Listing lot;
   final bool saved;
   final VoidCallback onTap, onToggleSaved;
   final double? width;
@@ -772,104 +979,112 @@ class KsnLotCard extends StatelessWidget {
   final String? badge;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Container(
-      width: width,
-      decoration: BoxDecoration(
-        color: KsnColors.surface,
-        borderRadius: BorderRadius.circular(KsnRadius.lg),
-        border: Border.all(color: KsnColors.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: aspect,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(lot.cover, fit: BoxFit.cover),
-                Positioned(
-                  left: 12,
-                  top: 12,
-                  child: KsnPill(
-                    badge ?? lot.tag ?? lot.titleLabel,
-                    icon: Icons.verified,
+  Widget build(BuildContext context) {
+    final perSqm = lot.effectivePricePerSqm;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: width,
+        decoration: BoxDecoration(
+          color: KsnColors.surface,
+          borderRadius: BorderRadius.circular(KsnRadius.lg),
+          border: Border.all(color: KsnColors.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: aspect,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  KsnImage(lot.cover),
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: KsnPill(
+                      badge ?? (lot.isVerified ? 'Verified' : lot.propertyType),
+                      icon: lot.isVerified
+                          ? Icons.verified
+                          : Icons.sell_outlined,
+                    ),
                   ),
-                ),
-                Positioned(
-                  right: 12,
-                  top: 12,
-                  child: KsnFavoriteButton(saved: saved, onTap: onToggleSaved),
-                ),
-              ],
+                  Positioned(
+                    right: 12,
+                    top: 12,
+                    child: KsnFavoriteButton(
+                      saved: saved,
+                      onTap: onToggleSaved,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        php(lot.pricePhp),
-                        style: KsnText.headlineSm.tabular.colored(
-                          KsnColors.primary,
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          listingPrice(lot),
+                          style: KsnText.headlineSm.tabular.colored(
+                            KsnColors.primary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        showPerSqm
-                            ? '${php(lot.pricePerSqm)} / sqm'
-                            : sqm(lot.areaSqm),
-                        style: KsnText.labelMd.variant.tabular,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.end,
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          showPerSqm && perSqm != null
+                              ? '${php(perSqm.round())} / sqm'
+                              : sqm(lot.areaSqm.round()),
+                          style: KsnText.labelMd.variant.tabular,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      size: 16,
-                      color: KsnColors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        showPerSqm ? lot.locationLine : lot.municipality,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: KsnText.bodyMd.variant,
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 16,
+                        color: KsnColors.onSurfaceVariant,
                       ),
-                    ),
-                    if (showPerSqm)
-                      Text(
-                        sqm(lot.areaSqm),
-                        style: KsnText.labelMd.variant.tabular,
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          lot.locationLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: KsnText.bodyMd.variant,
+                        ),
                       ),
-                  ],
-                ),
-              ],
+                      if (showPerSqm)
+                        Text(
+                          sqm(lot.areaSqm.round()),
+                          style: KsnText.labelMd.variant.tabular,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Compact horizontal lot tile (Home "Newly listed", saved/recent).
@@ -880,7 +1095,7 @@ class KsnLotTile extends StatelessWidget {
     required this.onTap,
     this.subtitle,
   });
-  final LotListing lot;
+  final Listing lot;
   final VoidCallback onTap;
   final String? subtitle;
 
@@ -901,9 +1116,9 @@ class KsnLotTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(php(lot.pricePhp), style: KsnText.titleMd.tabular),
+                Text(listingPrice(lot), style: KsnText.titleMd.tabular),
                 Text(
-                  subtitle ?? '${lot.cityShort} · ${sqm(lot.areaSqm)}',
+                  subtitle ?? '${lot.cityShort} · ${sqm(lot.areaSqm.round())}',
                   style: KsnText.labelMd.variant,
                 ),
               ],
@@ -914,9 +1129,3 @@ class KsnLotTile extends StatelessWidget {
     ),
   );
 }
-
-String titleKind(LotListing l) => switch (l.titleStatus) {
-  TitleStatus.clean => 'Clean Title',
-  TitleStatus.titled => 'Titled',
-  TitleStatus.taxDec => 'Tax Dec',
-};

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../auth/auth_controller.dart';
+import '../../auth/auth_service.dart';
 import '../../data/mock_data.dart';
-import '../../models/models.dart';
 import '../../router/navigation.dart';
-import '../../state/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_map.dart';
 import '../../widgets/ksn_widgets.dart';
@@ -670,7 +670,36 @@ class _AgentProfileScreenState extends ConsumerState<AgentProfileScreen> {
       title: 'Agent profile',
       subtitle: 'Preview seller badge state',
       onBack: () => ksnPop(context),
-      bottom: KsnButton(label: 'Save agent profile', onPressed: () => showKsnToast(context, 'Agent profile saved')),
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          KsnButton(
+            label: 'Account security',
+            style: KsnButtonStyle.outlined,
+            icon: Icons.shield_outlined,
+            onPressed: () => context.push('/profile/security'),
+          ),
+          const SizedBox(height: 8),
+          KsnButton(
+            label: 'Sign out',
+            style: KsnButtonStyle.outlined,
+            icon: Icons.logout,
+            onPressed: () async {
+              final router = GoRouter.of(context);
+              try {
+                await ref.read(authProvider.notifier).signOut();
+              } catch (error) {
+                if (context.mounted) {
+                  showKsnToast(context, authFailureMessage(error));
+                }
+                return;
+              }
+              if (context.mounted) showKsnToast(context, 'Signed out.');
+              router.go('/buyer/home');
+            },
+          ),
+        ],
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 8, children: [for (final (i, t) in ['PRC Verified', 'Direct Owner', 'Unverified'].indexed) KsnChip(t, selected: _state == i, onTap: () => setState(() => _state = i))]),
         const SizedBox(height: 20),
@@ -719,16 +748,6 @@ class _AgentProfileScreenState extends ConsumerState<AgentProfileScreen> {
           onChanged: (v) => setState(() => _sms = v),
           title: Text('Instant lead SMS alerts', style: KsnText.titleMd.copyWith(fontSize: 15)),
           subtitle: Text('Notify on new buyer inquiries & bookings', style: KsnText.labelSm.variant),
-        ),
-        const SizedBox(height: 8),
-        KsnButton(
-          label: 'Switch to buyer account',
-          style: KsnButtonStyle.outlined,
-          icon: Icons.swap_horiz,
-          onPressed: () {
-            ref.read(roleProvider.notifier).set(UserRole.buyer);
-            context.go('/buyer/home');
-          },
         ),
       ]),
     );

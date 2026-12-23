@@ -1,17 +1,26 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../data/mock_data.dart';
-import '../../models/models.dart';
+import '../../auth/auth_controller.dart';
+import '../../data/geo.dart';
+import '../../data/repositories/repo_errors.dart';
+import '../../data/repositories/viewings_repository.dart';
+import '../../data/schedule.dart';
+import '../../models/listing.dart';
 import '../../router/navigation.dart';
-import '../../state/providers.dart';
+import '../../state/favorites_providers.dart';
+import '../../state/listings_providers.dart';
+import '../../state/messages_providers.dart';
+import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/ksn_map.dart';
+import '../../widgets/ksn_live_map.dart';
 import '../../widgets/ksn_widgets.dart';
 import '../buyer/buyer_account.dart' show LotSummary;
+import '../buyer/buyer_discovery.dart' show toggleSavedLot;
 
 /// Monthly amortization for a loan at an annual percentage rate.
 double amortization(double principal, double annualPct, int years) {
@@ -20,124 +29,344 @@ double amortization(double principal, double annualPct, int years) {
   return principal * r / (1 - math.pow(1 + r, -n));
 }
 
-const _captions = [
-  ('Lot Frontage', 'Frontage along Brgy. Guinhalaran paved barangay road, Silay City.'),
-  ('Aerial View', 'Aerial view of the lot and the surrounding greenery.'),
-  ('Neighborhood', 'Nearby residential lots and barangay road access.'),
-  ('Highland Outlook', 'Open terrain with a clear view of the highlands.'),
-  ('Location Map', 'Geotagged lot plan within Negros Occidental.'),
-];
+const String kAdvisoryDesk = 'KSN advisory desk';
+
+Listing? _byId(List<Listing> all, String id) {
+  for (final l in all) {
+    if (l.id == id) return l;
+  }
+  return null;
+}
+
+Widget _kv(String k, String v) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 6),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(flex: 2, child: Text(k, style: KsnText.bodyMd.variant)),
+      Expanded(
+        flex: 3,
+        child: Text(
+          v,
+          textAlign: TextAlign.right,
+          style: KsnText.labelLg.copyWith(fontSize: 14),
+        ),
+      ),
+    ],
+  ),
+);
 
 // ───────────────────────── Property details ─────────────────────────
 
 class PropertyDetailsScreen extends ConsumerStatefulWidget {
-  const PropertyDetailsScreen({super.key, required this.lotId, this.initialTab = 0});
+  const PropertyDetailsScreen({
+    super.key,
+    required this.lotId,
+    this.initialTab = 0,
+  });
   final String lotId;
   final int initialTab;
   @override
-  ConsumerState<PropertyDetailsScreen> createState() => _PropertyDetailsScreenState();
+  ConsumerState<PropertyDetailsScreen> createState() =>
+      _PropertyDetailsScreenState();
 }
 
 class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
-  late int _tab = widget.initialTab;
-  int _payTerm = 0;
-
-  LotListing get lot => lotById(widget.lotId);
+  static const _tabs = ['Overview', 'Location', 'Financing', 'Documents'];
+  late int _tab = widget.initialTab.clamp(0, _tabs.length - 1);
 
   @override
   Widget build(BuildContext context) {
-    final saved = ref.watch(savedLotsProvider).contains(lot.id);
-    final photos = lot.photos.length >= 5 ? lot.photos : [...lot.photos, ...lots.map((l) => l.cover).where((p) => !lot.photos.contains(p))].take(5).toList();
-    return Scaffold(
-      body: Column(children: [
-        Expanded(
-          child: ListView(padding: EdgeInsets.zero, children: [
-            if (_tab == 0) _hero(context, saved, photos) else _compactHeader(context, saved),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (_tab == 0) ...[
-                  const SizedBox(height: 16),
-                  Row(children: [
-                    KsnPill.sand('For Sale'),
-                    const SizedBox(width: 8),
-                    Text('Listed 2 days ago', style: KsnText.labelMd.variant),
-                  ]),
-                  const SizedBox(height: 8),
-                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(php(lot.pricePhp), style: KsnText.headlineLg.tabular.colored(KsnColors.primary)),
-                    const SizedBox(width: 8),
-                    Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('${php(lot.pricePerSqm)} / sqm', style: KsnText.labelMd.variant.tabular)),
-                  ]),
-                  const SizedBox(height: 4),
-                  Text(lot.title, style: KsnText.headlineSm),
-                  const SizedBox(height: 6),
-                  Row(children: [
-                    const Icon(Icons.location_on_outlined, size: 18, color: KsnColors.onSurfaceVariant),
-                    const SizedBox(width: 4),
-                    Expanded(child: Text('${lot.locationLine}, ${lot.province}', style: KsnText.bodyMd.variant)),
-                  ]),
-                  const SizedBox(height: 16),
-                ],
-                _tabs(),
-                const SizedBox(height: 20),
-                if (_tab == 0) _overview(),
-                if (_tab == 1) _landPayment(),
-                if (_tab == 2) _agentSimilar(),
-                const SizedBox(height: 24),
-              ]),
+    final async = ref.watch(listingsProvider);
+    final all = async.valueOrNull ?? const <Listing>[];
+    final listing = _byId(all, widget.lotId);
+    if (listing == null) {
+      return Scaffold(
+        body: switch (async) {
+          AsyncLoading() => const SafeArea(child: KsnLoading()),
+          AsyncError(:final error) => SafeArea(
+            child: KsnErrorView(
+              message: repositoryErrorMessage(
+                error,
+                'Unable to load this listing. Check your connection and try again.',
+              ),
+              onRetry: () => ref.read(listingsProvider.notifier).refresh(),
             ),
-          ]),
-        ),
-        Container(
-          padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.of(context).padding.bottom),
-          decoration: const BoxDecoration(color: KsnColors.surface, border: Border(top: BorderSide(color: KsnColors.outlineVariant))),
-          child: Row(children: [
-            Expanded(child: KsnButton(label: 'Schedule Site Visit', onPressed: () => context.push('/property/${lot.id}/schedule-visit'))),
-            const SizedBox(width: 12),
-            Expanded(child: KsnButton(label: 'Contact Agent', style: KsnButtonStyle.outlined, onPressed: () => context.push('/property/${lot.id}/inquiry'))),
-          ]),
-        ),
-      ]),
+          ),
+          _ => SafeArea(
+            child: Column(
+              children: [
+                KsnHeader(title: 'Listing', onBack: () => ksnPop(context)),
+                const Expanded(
+                  child: KsnEmptyView(
+                    message: 'This listing is no longer available.',
+                    icon: Icons.landscape_outlined,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        },
+      );
+    }
+
+    final saved =
+        ref.watch(favoritesProvider).valueOrNull?.contains(listing.id) ?? false;
+    final photos = listing.photoUrls;
+
+    return Scaffold(
+      body: Column(
+        children: [
+          Expanded(
+            child: RefreshIndicator(
+              color: KsnColors.primary,
+              onRefresh: () => ref.read(listingsProvider.notifier).refresh(),
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  if (_tab == 0)
+                    _hero(context, listing, saved, photos)
+                  else
+                    _compactHeader(context, listing, saved),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_tab == 0) ...[
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              KsnPill.sand('For Sale'),
+                              const SizedBox(width: 8),
+                              if (!listing.isVerified) ...[
+                                const KsnPill(
+                                  'Needs verification',
+                                  bg: KsnColors.surfaceContainer,
+                                  fg: KsnColors.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              if (listing.listedAt != null)
+                                Expanded(
+                                  child: Text(
+                                    'Listed ${_listedLabel(listing.listedAt!)}',
+                                    style: KsnText.labelMd.variant,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  listingPrice(listing),
+                                  style: KsnText.headlineLg.tabular.colored(
+                                    KsnColors.primary,
+                                  ),
+                                ),
+                              ),
+                              if (listing.effectivePricePerSqm != null) ...[
+                                const SizedBox(width: 8),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Text(
+                                    '${php(listing.effectivePricePerSqm!.round())} / sqm',
+                                    style: KsnText.labelMd.variant.tabular,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(listing.title, style: KsnText.headlineSm),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.location_on_outlined,
+                                size: 18,
+                                color: KsnColors.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  '${listing.locationLine}, ${listing.province}',
+                                  style: KsnText.bodyMd.variant,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        KsnTabBarLite(
+                          tabs: _tabs,
+                          index: _tab,
+                          onChanged: (i) => setState(() => _tab = i),
+                        ),
+                        const SizedBox(height: 20),
+                        switch (_tab) {
+                          0 => _overview(listing, all),
+                          1 => _location(listing),
+                          2 => _financing(listing),
+                          _ => _documents(listing),
+                        },
+                        const SizedBox(height: 24),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              12 + MediaQuery.of(context).padding.bottom,
+            ),
+            decoration: const BoxDecoration(
+              color: KsnColors.surface,
+              border: Border(top: BorderSide(color: KsnColors.outlineVariant)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: KsnButton(
+                    label: 'Schedule Site Visit',
+                    onPressed: () =>
+                        context.push('/property/${listing.id}/schedule-visit'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: KsnButton(
+                    label: 'Contact Agent',
+                    style: KsnButtonStyle.outlined,
+                    onPressed: () =>
+                        context.push('/property/${listing.id}/inquiry'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _hero(BuildContext context, bool saved, List<String> photos) => Column(children: [
-        SizedBox(
-          height: 300,
-          child: Stack(fit: StackFit.expand, children: [
-            Image.asset(lot.cover, fit: BoxFit.cover),
-            Container(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Colors.black.withValues(alpha: .35), Colors.transparent]))),
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(children: [
-                  KsnIconButton(Icons.arrow_back, filled: true, onTap: () => ksnPop(context)),
-                  const Spacer(),
-                  KsnIconButton(Icons.share_outlined, filled: true, onTap: () => showKsnToast(context, 'Link copied')),
-                  const SizedBox(width: 8),
-                  KsnIconButton(saved ? Icons.favorite : Icons.favorite_border, filled: true, color: saved ? KsnColors.error : null, onTap: () => ref.read(savedLotsProvider.notifier).toggle(lot.id)),
-                ]),
-              ),
-            ),
-            Positioned(
-              right: 16,
-              bottom: 16,
-              child: GestureDetector(
-                onTap: () => context.push('/property/${lot.id}/gallery'),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: .65), borderRadius: BorderRadius.circular(KsnRadius.full)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.photo_library_outlined, size: 16, color: Colors.white),
-                    const SizedBox(width: 6),
-                    Text('1 / 5 · View all', style: KsnText.labelMd.colored(Colors.white)),
-                  ]),
+  String _listedLabel(String raw) {
+    final d = DateTime.tryParse(raw);
+    if (d == null) return raw;
+    return formatViewingDate(toDateKey(d));
+  }
+
+  void _share(Listing listing) {
+    Clipboard.setData(
+      ClipboardData(
+        text:
+            '${listing.title} — ${listing.locationLine} — ${listingPrice(listing)}',
+      ),
+    );
+    showKsnToast(context, 'Listing details copied');
+  }
+
+  Widget _hero(
+    BuildContext context,
+    Listing listing,
+    bool saved,
+    List<String> photos,
+  ) => Column(
+    children: [
+      SizedBox(
+        height: 300,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            KsnImage(listing.cover),
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.center,
+                  colors: [
+                    Colors.black.withValues(alpha: .35),
+                    Colors.transparent,
+                  ],
                 ),
               ),
             ),
-          ]),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    KsnIconButton(
+                      Icons.arrow_back,
+                      filled: true,
+                      onTap: () => ksnPop(context),
+                    ),
+                    const Spacer(),
+                    KsnIconButton(
+                      Icons.share_outlined,
+                      filled: true,
+                      onTap: () => _share(listing),
+                    ),
+                    const SizedBox(width: 8),
+                    KsnIconButton(
+                      saved ? Icons.favorite : Icons.favorite_border,
+                      filled: true,
+                      color: saved ? KsnColors.error : null,
+                      onTap: () => toggleSavedLot(context, ref, listing.id),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (photos.isNotEmpty)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: GestureDetector(
+                  onTap: () => context.push('/property/${listing.id}/gallery'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: .65),
+                      borderRadius: BorderRadius.circular(KsnRadius.full),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.photo_library_outlined,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '1 / ${photos.length} · View all',
+                          style: KsnText.labelMd.colored(Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
+      ),
+      if (photos.length > 1)
         SizedBox(
           height: 72,
           child: ListView.separated(
@@ -146,353 +375,799 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             itemCount: photos.length,
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (c, i) => GestureDetector(
-              onTap: () => context.push('/property/${lot.id}/gallery'),
+              onTap: () => context.push('/property/${listing.id}/gallery'),
               child: Container(
                 width: 88,
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(KsnRadius.sm), border: Border.all(color: i == 0 ? KsnColors.primary : KsnColors.outlineVariant, width: i == 0 ? 2 : 1)),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(KsnRadius.sm),
+                  border: Border.all(
+                    color: i == 0
+                        ? KsnColors.primary
+                        : KsnColors.outlineVariant,
+                    width: i == 0 ? 2 : 1,
+                  ),
+                ),
                 clipBehavior: Clip.antiAlias,
-                child: Image.asset(photos[i], fit: BoxFit.cover),
+                child: KsnImage(photos[i]),
               ),
             ),
           ),
         ),
-      ]);
+    ],
+  );
 
-  Widget _compactHeader(BuildContext context, bool saved) => SafeArea(
+  Widget _compactHeader(BuildContext context, Listing listing, bool saved) =>
+      SafeArea(
         bottom: false,
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-          child: Row(children: [
-            KsnIconButton(Icons.arrow_back, onTap: () => setState(() => _tab = 0)),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${php(lot.pricePhp)} · ${sqm(lot.areaSqm)}', style: KsnText.headlineSm.tabular),
-                Text(lot.locationLine, style: KsnText.labelMd.variant),
-              ]),
-            ),
-            KsnIconButton(Icons.share_outlined, onTap: () => showKsnToast(context, 'Link copied')),
-            KsnIconButton(saved ? Icons.favorite : Icons.favorite_border, color: saved ? KsnColors.error : null, onTap: () => ref.read(savedLotsProvider.notifier).toggle(lot.id)),
-          ]),
+          child: Row(
+            children: [
+              KsnIconButton(
+                Icons.arrow_back,
+                onTap: () => setState(() => _tab = 0),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${listingPrice(listing)} · ${sqm(listing.areaSqm.round())}',
+                      style: KsnText.headlineSm.tabular,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      listing.locationLine,
+                      style: KsnText.labelMd.variant,
+                    ),
+                  ],
+                ),
+              ),
+              KsnIconButton(
+                Icons.share_outlined,
+                onTap: () => _share(listing),
+              ),
+              KsnIconButton(
+                saved ? Icons.favorite : Icons.favorite_border,
+                color: saved ? KsnColors.error : null,
+                onTap: () => toggleSavedLot(context, ref, listing.id),
+              ),
+            ],
+          ),
         ),
       );
 
-  Widget _tabs() => KsnTabBarLite(tabs: const ['Overview', 'Land & Payment', 'Agent & Similar'], index: _tab, onChanged: (i) => setState(() => _tab = i));
-
-  Widget _overview() {
-    final specs = [
-      (Icons.square_foot, 'Lot Area', sqm(lot.areaSqm)),
-      (Icons.home_work_outlined, 'Zoning', switch (lot.zoning) { Zoning.residential => 'Residential', Zoning.agricultural => 'Agricultural', Zoning.coastal => 'Coastal', Zoning.commercial => 'Commercial' }),
-      (Icons.verified_outlined, 'Title Status', titleKind(lot)),
-      (Icons.add_road, 'Access', 'Paved Road'),
+  Widget _overview(Listing listing, List<Listing> all) {
+    final specs = <(IconData, String, String)>[
+      (Icons.square_foot, 'Lot Area', sqm(listing.areaSqm.round())),
+      (Icons.home_work_outlined, 'Property Type', listing.propertyType),
+      (
+        Icons.verified_outlined,
+        'Title Status',
+        listing.titleStatus ?? 'Not specified',
+      ),
+      (Icons.map_outlined, 'Zoning', listing.zoning ?? 'Not specified'),
     ];
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 1.9,
+    final similar = all
+        .where(
+          (l) =>
+              l.id != listing.id &&
+              (l.city == listing.city ||
+                  l.propertyType == listing.propertyType),
+        )
+        .take(2)
+        .toList();
+    final point = resolveListingPoint(listing);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final s in specs)
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: KsnColors.surfaceLow, borderRadius: BorderRadius.circular(KsnRadius.lg), border: Border.all(color: KsnColors.outlineVariant)),
-            child: Row(children: [
-              Icon(s.$1, size: 24, color: KsnColors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.$2, style: KsnText.labelSm.variant),
-                  Text(s.$3, style: KsnText.titleMd.copyWith(fontSize: 15).tabular, maxLines: 1, overflow: TextOverflow.ellipsis),
-                ]),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.9,
+          children: [
+            for (final s in specs)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: KsnColors.surfaceLow,
+                  borderRadius: BorderRadius.circular(KsnRadius.lg),
+                  border: Border.all(color: KsnColors.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    Icon(s.$1, size: 24, color: KsnColors.primary),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(s.$2, style: KsnText.labelSm.variant),
+                          Text(
+                            s.$3,
+                            style: KsnText.titleMd
+                                .copyWith(fontSize: 15)
+                                .tabular,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ]),
+          ],
+        ),
+        const SizedBox(height: 24),
+        Text('About this lot', style: KsnText.headlineSm),
+        const SizedBox(height: 8),
+        Text(
+          listing.description.trim().isEmpty
+              ? 'No description has been published for this listing yet.'
+              : listing.description,
+          style: KsnText.bodyMd.variant,
+        ),
+        if (listing.features.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text('Features', style: KsnText.headlineSm),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final f in listing.features)
+                KsnChip(f, icon: Icons.check_circle_outline),
+            ],
           ),
+        ],
+        if (!listing.amenities.isEmpty) ...[
+          const SizedBox(height: 24),
+          Text('Amenities', style: KsnText.headlineSm),
+          const SizedBox(height: 8),
+          KsnCard(
+            color: KsnColors.surfaceLow,
+            child: Column(
+              children: [
+                if (listing.amenities.existing.isNotEmpty)
+                  _kv('Existing', listing.amenities.existing.join(', ')),
+                if (listing.amenities.advertisedOrUnconfirmed.isNotEmpty)
+                  _kv(
+                    'Advertised / unconfirmed',
+                    listing.amenities.advertisedOrUnconfirmed.join(', '),
+                  ),
+                if (listing.amenities.planned.isNotEmpty)
+                  _kv('Planned', listing.amenities.planned.join(', ')),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+        Text('Location', style: KsnText.headlineSm),
+        const SizedBox(height: 8),
+        KsnCard(
+          color: KsnColors.surfaceLow,
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 18,
+                    color: KsnColors.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      listing.locationLine,
+                      style: KsnText.titleMd.copyWith(fontSize: 15),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(KsnRadius.md),
+                child: SizedBox(
+                  height: 150,
+                  child: IgnorePointer(
+                    child: LiveListingsMap(
+                      listings: [listing],
+                      selectedId: listing.id,
+                      interactive: false,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(point.label, style: KsnText.labelSm.variant),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text('Your advisor', style: KsnText.headlineSm),
+        const SizedBox(height: 12),
+        KsnCard(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const KsnAvatar(
+                    initials: 'KS',
+                    size: 48,
+                    bg: KsnColors.primaryContainer,
+                    fg: KsnColors.onPrimaryContainer,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                kAdvisoryDesk,
+                                style: KsnText.titleMd,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.verified,
+                              size: 18,
+                              color: KsnColors.primary,
+                            ),
+                          ],
+                        ),
+                        Text(
+                          'Verified land advisors · Negros Island',
+                          style: KsnText.labelSm.variant,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: KsnButton(
+                      label: 'Message',
+                      icon: Icons.chat_bubble_outline,
+                      style: KsnButtonStyle.outlined,
+                      height: 44,
+                      onPressed: () =>
+                          context.push('/property/${listing.id}/inquiry'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: KsnButton(
+                      label: 'Viewing',
+                      icon: Icons.calendar_today_outlined,
+                      height: 44,
+                      onPressed: () =>
+                          context.push('/property/${listing.id}/schedule-visit'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (similar.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          KsnSectionHeader(
+            'Similar lots',
+            action: 'See all',
+            onAction: () => context.push('/results'),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < similar.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: _similarCard(similar[i])),
+              ],
+            ],
+          ),
+        ],
       ],
     );
   }
 
-  Widget _kv(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(flex: 2, child: Text(k, style: KsnText.bodyMd.variant)),
-          Expanded(flex: 3, child: Text(v, textAlign: TextAlign.right, style: KsnText.labelLg.copyWith(fontSize: 14))),
-        ]),
-      );
-
-  Widget _landPayment() {
-    final desc = lot.description.isEmpty ? lots.first.description : lot.description;
-    final dp = (lot.pricePhp * .2).round();
-    final monthly = amortization((lot.pricePhp - dp).toDouble(), 6.25, 15);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Description', style: KsnText.headlineSm),
-      const SizedBox(height: 8),
-      Text(desc, style: KsnText.bodyMd.variant),
-      const SizedBox(height: 24),
-      Text('Land information', style: KsnText.headlineSm),
-      const SizedBox(height: 8),
-      KsnCard(
-        color: KsnColors.surfaceLow,
-        child: Column(children: [
-          _kv('Title type', lot.titleStatus == TitleStatus.taxDec ? 'Tax Declaration' : 'TCT (Clean Title)'),
-          _kv('Zoning', lot.zoning.name[0].toUpperCase() + lot.zoning.name.substring(1)),
-          _kv('Terrain', 'Flat, elevated'),
-          _kv('Nearby landmarks', 'Bacolod-Silay Airport (8m)'),
-          _kv('Utilities', 'Water & Electricity ready'),
-        ]),
+  Widget _similarCard(Listing l) => GestureDetector(
+    onTap: () => context.push('/property/${l.id}'),
+    child: Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(KsnRadius.lg),
+        border: Border.all(color: KsnColors.outlineVariant),
       ),
-      const SizedBox(height: 24),
-      Text('Verified documents', style: KsnText.headlineSm),
-      const SizedBox(height: 8),
-      for (final (icon, label, status) in [
-        (Icons.verified_user_outlined, 'Clean TCT / OCT', 'Verified'),
-        (Icons.receipt_long_outlined, 'Tax Declaration (2026)', 'Updated'),
-        (Icons.map_outlined, 'Geotagged Lot Plan', 'Surveyed'),
-      ])
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: KsnCard(
-            padding: const EdgeInsets.all(12),
-            child: Row(children: [
-              Icon(icon, size: 22, color: KsnColors.primary),
-              const SizedBox(width: 12),
-              Expanded(child: Text(label, style: KsnText.titleMd.copyWith(fontSize: 15))),
-              KsnPill(status, icon: Icons.check_circle),
-            ]),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 4 / 3,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                KsnImage(l.cover),
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: KsnPill(
+                    l.isVerified ? 'Verified' : l.propertyType,
+                    icon: l.isVerified ? Icons.verified : Icons.sell_outlined,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      const SizedBox(height: 8),
-      KsnCard(
-        color: KsnColors.surfaceLow,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('Watermarked TCT Summary', style: KsnText.titleMd.copyWith(fontSize: 15))),
-            const KsnPill('Privacy masked', icon: Icons.lock_outline),
-          ]),
-          const SizedBox(height: 8),
-          _kv('Title Number', 'T-142-•••••89'),
-          _kv('Registry of Deeds', 'Silay City'),
-          _kv('Encumbrances', 'None (Clean)'),
-          _kv('Tax Clearance', 'Paid thru 2026'),
-          const SizedBox(height: 4),
-          KsnButton(label: 'Preview TCT', style: KsnButtonStyle.outlined, height: 44, icon: Icons.visibility_outlined, onPressed: () => showKsnToast(context, 'Watermarked preview opens here')),
-        ]),
-      ),
-      const SizedBox(height: 24),
-      KsnSectionHeader('Lot location', action: 'Open in Maps', onAction: () => context.go('/buyer/map')),
-      const SizedBox(height: 12),
-      Container(
-        height: 160,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(KsnRadius.lg), border: Border.all(color: KsnColors.outlineVariant)),
-        clipBehavior: Clip.antiAlias,
-        child: KsnMapCanvas(singlePinId: lotPinPositions.containsKey(lot.id) ? lot.id : 'silay-500'),
-      ),
-      const SizedBox(height: 24),
-      Text('Payment terms & estimate', style: KsnText.headlineSm),
-      const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (var i = 0; i < 3; i++)
-          KsnChip(['Spot Cash (5% off)', 'Bank Financing', 'In-House Installment'][i], selected: _payTerm == i, onTap: () => setState(() => _payTerm = i)),
-      ]),
-      const SizedBox(height: 12),
-      KsnCard(
-        color: KsnColors.surfaceLow,
-        child: Column(children: [
-          _kv('Est. monthly amortization', '${php(monthly.round())} / mo'),
-          _kv('20% Downpayment', php(dp)),
-          _kv('Loan Term (Pag-IBIG)', '15 yrs @ 6.25%'),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      KsnButton(label: 'Open Pag-IBIG & Bank Calculator', icon: Icons.calculate_outlined, style: KsnButtonStyle.tonal, onPressed: () => context.push('/loan-calculator?lot=${lot.id}')),
-      const SizedBox(height: 16),
-      KsnCard(
-        color: KsnColors.primaryContainer.withValues(alpha: .35),
-        borderColor: KsnColors.primaryContainer,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.verified_user_outlined, color: KsnColors.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Reserve via KSN Escrow', style: KsnText.titleMd.copyWith(fontSize: 15)),
-                Text('7-day refundable hold · Deducted from downpayment', style: KsnText.labelMd.variant),
-              ]),
-            ),
-            Text('₱20,000', style: KsnText.titleMd.tabular.colored(KsnColors.primary)),
-          ]),
-          const SizedBox(height: 12),
-          KsnButton(label: 'Reserve Lot Now', icon: Icons.lock_outline, onPressed: () => context.push('/property/${lot.id}/reserve')),
-        ]),
-      ),
-    ]);
-  }
-
-  Widget _agentSimilar() {
-    final similar = lots.where((l) => l.id != lot.id).take(2).toList();
-    final team = agents;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Listing agent team', style: KsnText.headlineSm),
-      const SizedBox(height: 12),
-      KsnCard(
-        child: Column(children: [
-          Row(children: [
-            SizedBox(
-              width: 40.0 * team.length - 16.0 * (team.length - 1) + 8,
-              height: 48,
-              child: Stack(children: [
-                for (var i = 0; i < team.length; i++)
-                  Positioned(
-                    left: i * 28.0,
-                    child: Container(
-                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-                      child: KsnAvatar(asset: team[i].avatarAsset, size: 44),
-                    ),
-                  ),
-              ]),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(child: Text('Silay Realty Group', style: KsnText.titleMd, overflow: TextOverflow.ellipsis)),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.verified, size: 18, color: KsnColors.primary),
-                ]),
-                Text('Clarisse, Marco & Rafael · PRC #002481', style: KsnText.labelSm.variant),
-              ]),
-            ),
-          ]),
-          const SizedBox(height: 12),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text('Typically replies within 15 mins', style: KsnText.labelMd.variant),
-            Text('31 active lots', style: KsnText.labelMd.colored(KsnColors.primary)),
-          ]),
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(child: KsnButton(label: 'Call', icon: Icons.call_outlined, style: KsnButtonStyle.outlined, height: 44, onPressed: () => showKsnToast(context, 'Calling Silay Realty Group…'))),
-            const SizedBox(width: 8),
-            Expanded(child: KsnButton(label: 'Message', icon: Icons.chat_bubble_outline, style: KsnButtonStyle.outlined, height: 44, onPressed: () => context.push('/messages'))),
-            const SizedBox(width: 8),
-            Expanded(child: KsnButton(label: 'Viewing', icon: Icons.calendar_today_outlined, height: 44, onPressed: () => context.push('/property/${lot.id}/schedule-visit'))),
-          ]),
-        ]),
-      ),
-      const SizedBox(height: 24),
-      KsnSectionHeader('Similar lots nearby', action: 'See all', onAction: () => context.push('/results')),
-      const SizedBox(height: 12),
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        for (var i = 0; i < similar.length; i++) ...[
-          if (i > 0) const SizedBox(width: 12),
-          Expanded(
-            child: GestureDetector(
-              onTap: () => context.push('/property/${similar[i].id}'),
-              child: Container(
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(KsnRadius.lg), border: Border.all(color: KsnColors.outlineVariant)),
-                clipBehavior: Clip.antiAlias,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  AspectRatio(aspectRatio: 4 / 3, child: Stack(fit: StackFit.expand, children: [
-                    Image.asset(similar[i].cover, fit: BoxFit.cover),
-                    Positioned(left: 8, top: 8, child: KsnPill(similar[i].tag ?? 'Clean Title', icon: Icons.verified)),
-                  ])),
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(php(similar[i].pricePhp), style: KsnText.titleMd.tabular.colored(KsnColors.primary)),
-                      Text('${sqm(similar[i].areaSqm)} · ${php(similar[i].pricePerSqm)}/sqm', style: KsnText.labelSm.variant.tabular),
-                      Text(similar[i].locationLine, style: KsnText.labelSm.variant, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ]),
-                  ),
-                ]),
-              ),
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  listingPrice(l),
+                  style: KsnText.titleMd.tabular.colored(KsnColors.primary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '${sqm(l.areaSqm.round())} · ${l.cityShort}',
+                  style: KsnText.labelSm.variant.tabular,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  l.locationLine,
+                  style: KsnText.labelSm.variant,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
         ],
-      ]),
-    ]);
+      ),
+    ),
+  );
+
+  Widget _location(Listing listing) {
+    final item = resolveListingPoint(listing);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Address', style: KsnText.headlineSm),
+        const SizedBox(height: 8),
+        KsnCard(
+          color: KsnColors.surfaceLow,
+          child: Column(
+            children: [
+              _kv('Barangay', listing.barangay ?? 'Not specified'),
+              _kv('City', listing.city.isEmpty ? 'Not specified' : listing.city),
+              _kv(
+                'Province',
+                listing.province.isEmpty ? 'Not specified' : listing.province,
+              ),
+              _kv('View', listing.view ?? 'Not specified'),
+              _kv('Terrain', listing.terrain ?? 'Not specified'),
+              _kv('Road access', listing.roadAccess ?? 'Not specified'),
+              _kv('Utilities', listing.utilities ?? 'Not specified'),
+            ],
+          ),
+        ),
+        if (listing.accessibility.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text('Accessibility', style: KsnText.headlineSm),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final a in listing.accessibility)
+                KsnChip(a, icon: Icons.directions_car_outlined),
+            ],
+          ),
+        ],
+        const SizedBox(height: 24),
+        Text('Map', style: KsnText.headlineSm),
+        const SizedBox(height: 8),
+        Container(
+          height: 200,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(KsnRadius.lg),
+            border: Border.all(color: KsnColors.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: LiveListingsMap(
+            listings: [listing],
+            selectedId: listing.id,
+            interactive: true,
+          ),
+        ),
+        const SizedBox(height: 8),
+        KsnNotice(
+          message:
+              '${item.label}. Exact parcel boundaries are confirmed during your site visit.',
+          icon: Icons.info_outline,
+        ),
+      ],
+    );
   }
+
+  Widget _financing(Listing listing) {
+    final price = listing.price;
+    final canEstimate = price != null && price > 0;
+    final dp = canEstimate ? (price * .2).round() : 0;
+    final monthly = canEstimate
+        ? amortization((price - dp).toDouble(), 6.5, 15)
+        : 0.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Pricing', style: KsnText.headlineSm),
+        const SizedBox(height: 8),
+        KsnCard(
+          color: KsnColors.surfaceLow,
+          child: Column(
+            children: [
+              _kv('List price', listingPrice(listing)),
+              _kv(
+                'Price per sqm',
+                listing.effectivePricePerSqm == null
+                    ? 'Not specified'
+                    : php(listing.effectivePricePerSqm!.round()),
+              ),
+              _kv('Lot area', sqm(listing.areaSqm.round())),
+            ],
+          ),
+        ),
+        if (listing.financialDetails.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text('Financial details', style: KsnText.headlineSm),
+          const SizedBox(height: 8),
+          for (final line in listing.financialDetails)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.check_circle_outline,
+                    size: 18,
+                    color: KsnColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(line, style: KsnText.bodyMd)),
+                ],
+              ),
+            ),
+        ],
+        if (listing.paymentTerms.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text('Payment terms', style: KsnText.headlineSm),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final term in listing.paymentTerms)
+                KsnChip(term, icon: Icons.payments_outlined),
+            ],
+          ),
+        ],
+        if (listing.alternativeReportedValues.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text('Alternative reported values', style: KsnText.headlineSm),
+          const SizedBox(height: 8),
+          KsnCard(
+            color: KsnColors.surfaceLow,
+            child: Column(
+              children: [
+                for (final v in listing.alternativeReportedValues)
+                  _kv('Reported', v),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+        Text('Payment estimate', style: KsnText.headlineSm),
+        const SizedBox(height: 8),
+        if (canEstimate) ...[
+          KsnCard(
+            color: KsnColors.surfaceLow,
+            child: Column(
+              children: [
+                _kv(
+                  'Est. monthly amortization',
+                  '${php(monthly.round())} / mo',
+                ),
+                _kv('20% Downpayment', php(dp)),
+                _kv('Loan term (sample)', '15 yrs @ 6.5%'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          KsnButton(
+            label: 'Open Pag-IBIG & Bank Calculator',
+            icon: Icons.calculate_outlined,
+            style: KsnButtonStyle.tonal,
+            onPressed: () => context.push('/loan-calculator?lot=${listing.id}'),
+          ),
+        ] else ...[
+          const KsnNotice(
+            message:
+                'Price is available on request. Message the KSN advisory desk for a tailored payment estimate.',
+            icon: Icons.request_quote_outlined,
+          ),
+          const SizedBox(height: 12),
+          KsnButton(
+            label: 'Open Loan Calculator',
+            icon: Icons.calculate_outlined,
+            style: KsnButtonStyle.tonal,
+            onPressed: () => context.push('/loan-calculator?lot=${listing.id}'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _documents(Listing listing) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Text('Verification', style: KsnText.headlineSm),
+          const Spacer(),
+          listing.isVerified
+              ? const KsnPill('Verified', icon: Icons.verified)
+              : const KsnPill(
+                  'Needs verification',
+                  bg: KsnColors.secondaryContainer,
+                  fg: KsnColors.onSecondaryContainer,
+                  icon: Icons.pending_outlined,
+                ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Text(
+        listing.isVerified
+            ? 'The KSN advisory desk has reviewed the listing details and documents.'
+            : 'Details for this listing are still being verified by the KSN advisory desk. Ask for the latest documents before paying any reservation fee.',
+        style: KsnText.bodyMd.variant,
+      ),
+      if (listing.legalDetails.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        Text('Legal details', style: KsnText.headlineSm),
+        const SizedBox(height: 8),
+        for (final line in listing.legalDetails)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: KsnCard(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.description_outlined,
+                    size: 20,
+                    color: KsnColors.primary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(line, style: KsnText.bodyMd)),
+                ],
+              ),
+            ),
+          ),
+      ],
+      if (listing.verificationNotes.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        Text('Advisor notes', style: KsnText.headlineSm),
+        const SizedBox(height: 8),
+        for (final note in listing.verificationNotes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.sticky_note_2_outlined,
+                  size: 18,
+                  color: KsnColors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(note, style: KsnText.bodyMd.variant)),
+              ],
+            ),
+          ),
+      ],
+      if (listing.legalDetails.isEmpty && listing.verificationNotes.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 16),
+          child: KsnNotice(
+            message:
+                'No document details have been published for this listing yet. Message the advisory desk to request copies.',
+            icon: Icons.folder_open_outlined,
+          ),
+        ),
+    ],
+  );
 }
 
 // ───────────────────────── Photo gallery ─────────────────────────
 
-class PhotoGalleryScreen extends StatefulWidget {
+class PhotoGalleryScreen extends ConsumerStatefulWidget {
   const PhotoGalleryScreen({super.key, required this.lotId});
   final String lotId;
   @override
-  State<PhotoGalleryScreen> createState() => _PhotoGalleryScreenState();
+  ConsumerState<PhotoGalleryScreen> createState() => _PhotoGalleryScreenState();
 }
 
-class _PhotoGalleryScreenState extends State<PhotoGalleryScreen> {
+class _PhotoGalleryScreenState extends ConsumerState<PhotoGalleryScreen> {
+  final _page = PageController();
   int _i = 0;
 
   @override
+  void dispose() {
+    _page.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final lot = lotById(widget.lotId);
-    final photos = [...lot.photos, ...lots.map((l) => l.cover).where((p) => !lot.photos.contains(p))].take(5).toList();
+    final async = ref.watch(listingsProvider);
+    final all = async.valueOrNull ?? const <Listing>[];
+    final listing = _byId(all, widget.lotId);
+    if (listing == null) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          title: const Text('Photos'),
+        ),
+        body: async.isLoading
+            ? const KsnLoading()
+            : const KsnEmptyView(
+                message: 'This listing is no longer available.',
+                icon: Icons.landscape_outlined,
+              ),
+      );
+    }
+    final photos = listing.photoUrls;
+    final saved =
+        ref.watch(favoritesProvider).valueOrNull?.contains(listing.id) ?? false;
+    final safeIndex = photos.isEmpty ? 0 : _i.clamp(0, photos.length - 1);
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(children: [
-              KsnIconButton(Icons.arrow_back, color: Colors.white, onTap: () => ksnPop(context)),
-              Expanded(child: Center(child: Text('${_i + 1} / ${photos.length}', style: KsnText.titleMd.colored(Colors.white)))),
-              KsnIconButton(Icons.favorite_border, color: Colors.white, onTap: () => showKsnToast(context, 'Saved to your lots')),
-            ]),
-          ),
-          Expanded(
-            child: Stack(alignment: Alignment.center, children: [
-              PageView.builder(
-                itemCount: photos.length,
-                controller: PageController(initialPage: _i),
-                onPageChanged: (v) => setState(() => _i = v),
-                itemBuilder: (_, i) => InteractiveViewer(child: Image.asset(photos[i], fit: BoxFit.contain)),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  KsnIconButton(
+                    Icons.arrow_back,
+                    color: Colors.white,
+                    onTap: () => ksnPop(context),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        photos.isEmpty
+                            ? 'No photos yet'
+                            : '${safeIndex + 1} / ${photos.length}',
+                        style: KsnText.titleMd.colored(Colors.white),
+                      ),
+                    ),
+                  ),
+                  KsnIconButton(
+                    saved ? Icons.favorite : Icons.favorite_border,
+                    color: saved ? KsnColors.error : Colors.white,
+                    onTap: () => toggleSavedLot(context, ref, listing.id),
+                  ),
+                ],
               ),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_captions[_i % _captions.length].$1, style: KsnText.headlineSm.colored(Colors.white)),
-                Text(_captions[_i % _captions.length].$2, style: KsnText.bodyMd.colored(Colors.white70)),
-              ]),
             ),
-          ),
-          SizedBox(
-            height: 64,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              itemCount: photos.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (c, i) => GestureDetector(
-                onTap: () => setState(() => _i = i),
-                child: Container(
-                  width: 80,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(KsnRadius.sm), border: Border.all(color: i == _i ? Colors.white : Colors.transparent, width: 2)),
-                  clipBehavior: Clip.antiAlias,
-                  child: Image.asset(photos[i], fit: BoxFit.cover),
+            Expanded(
+              child: photos.isEmpty
+                  ? const Center(
+                      child: KsnEmptyView(
+                        message:
+                            'This listing does not have photos yet.',
+                        icon: Icons.photo_outlined,
+                      ),
+                    )
+                  : PageView.builder(
+                      controller: _page,
+                      itemCount: photos.length,
+                      onPageChanged: (v) => setState(() => _i = v),
+                      itemBuilder: (_, i) => InteractiveViewer(
+                        child: Center(
+                          child: KsnImage(photos[i], fit: BoxFit.contain),
+                        ),
+                      ),
+                    ),
+            ),
+            if (photos.length > 1)
+              SizedBox(
+                height: 64,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: photos.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (c, i) => GestureDetector(
+                    onTap: () {
+                      _page.jumpToPage(i);
+                      setState(() => _i = i);
+                    },
+                    child: Container(
+                      width: 80,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(KsnRadius.sm),
+                        border: Border.all(
+                          color: i == safeIndex
+                              ? Colors.white
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: KsnImage(photos[i]),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(php(lot.pricePhp), style: KsnText.headlineSm.tabular.colored(Colors.white)),
-                  Text('${sqm(lot.areaSqm)} · ${lot.cityShort}', style: KsnText.labelMd.colored(Colors.white70)),
-                ]),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          listingPrice(listing),
+                          style: KsnText.headlineSm.tabular.colored(
+                            Colors.white,
+                          ),
+                        ),
+                        Text(
+                          '${sqm(listing.areaSqm.round())} · ${listing.cityShort}',
+                          style: KsnText.labelMd.colored(Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 160,
+                    child: KsnButton(
+                      label: 'Schedule Visit',
+                      onPressed: () =>
+                          context.push('/property/${listing.id}/schedule-visit'),
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(width: 160, child: KsnButton(label: 'Schedule Visit', onPressed: () => context.push('/property/${lot.id}/schedule-visit'))),
-            ]),
-          ),
-        ]),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -500,317 +1175,954 @@ class _PhotoGalleryScreenState extends State<PhotoGalleryScreen> {
 
 // ───────────────────────── Loan calculator ─────────────────────────
 
-class LoanCalculatorScreen extends StatefulWidget {
-  const LoanCalculatorScreen({super.key, required this.lotId});
-  final String lotId;
+class LoanCalculatorScreen extends ConsumerStatefulWidget {
+  const LoanCalculatorScreen({super.key, this.lotId});
+  final String? lotId;
   @override
-  State<LoanCalculatorScreen> createState() => _LoanCalculatorScreenState();
+  ConsumerState<LoanCalculatorScreen> createState() =>
+      _LoanCalculatorScreenState();
 }
 
-class _LoanCalculatorScreenState extends State<LoanCalculatorScreen> {
-  int _financing = 0;
-  int _dp = 20;
+class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
+  double _dp = 20;
+  double _rate = 6.5;
   int _years = 15;
 
   @override
   Widget build(BuildContext context) {
-    final lot = lotById(widget.lotId);
-    final rate = _financing == 0 ? 6.25 : 7.5;
-    final dp = (lot.pricePhp * _dp / 100).round();
-    final loan = lot.pricePhp - dp;
-    final monthly = amortization(loan.toDouble(), rate, _years).round();
-    final label = _financing == 0 ? 'Pag-IBIG' : 'Bank Loan';
+    final async = ref.watch(listingsProvider);
+    final all = async.valueOrNull ?? const <Listing>[];
+    final listing = widget.lotId == null ? null : _byId(all, widget.lotId!);
+    final price = listing?.price;
+    final canEstimate = price != null && price > 0;
+    final dpAmount = canEstimate ? (price * _dp / 100).round() : 0;
+    final loan = canEstimate ? price - dpAmount : 0;
+    final monthly = canEstimate
+        ? amortization(loan.toDouble(), _rate, _years)
+        : 0.0;
+    final totalInterest = canEstimate
+        ? (monthly * _years * 12) - loan
+        : 0.0;
 
     Widget group(String title, Widget child) => Padding(
-          padding: const EdgeInsets.only(bottom: 20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: KsnText.titleMd), const SizedBox(height: 8), child]),
-        );
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: KsnText.titleMd),
+          const SizedBox(height: 8),
+          child,
+        ],
+      ),
+    );
+
+    final sliderTheme = SliderTheme.of(context).copyWith(
+      activeTrackColor: KsnColors.primary,
+      inactiveTrackColor: KsnColors.surfaceHigh,
+      thumbColor: KsnColors.primary,
+      overlayColor: KsnColors.primary.withValues(alpha: .12),
+    );
 
     return KsnPage(
       title: 'Loan calculator',
       onBack: () => ksnPop(context),
-      bottom: Row(children: [
-        Expanded(child: KsnButton(label: 'Schedule site visit', onPressed: () => context.push('/property/${lot.id}/schedule-visit'))),
-        const SizedBox(width: 12),
-        Expanded(child: KsnButton(label: 'Ask about financing', style: KsnButtonStyle.outlined, onPressed: () => context.push('/property/${lot.id}/inquiry'))),
-      ]),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        KsnCard(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            KsnImage(lot.cover, radius: KsnRadius.md, width: 64, height: 64),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${sqm(lot.areaSqm)} ${lot.zoning == Zoning.agricultural ? 'Agricultural' : 'Residential'} Lot', style: KsnText.labelMd.variant),
-                Text(php(lot.pricePhp), style: KsnText.headlineSm.tabular.colored(KsnColors.primary)),
-                Text(lot.locationLine, style: KsnText.labelSm.variant),
-              ]),
+      bottom: listing == null
+          ? null
+          : Row(
+              children: [
+                Expanded(
+                  child: KsnButton(
+                    label: 'Schedule site visit',
+                    onPressed: () =>
+                        context.push('/property/${listing.id}/schedule-visit'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: KsnButton(
+                    label: 'Ask about financing',
+                    style: KsnButtonStyle.outlined,
+                    onPressed: () =>
+                        context.push('/property/${listing.id}/inquiry'),
+                  ),
+                ),
+              ],
             ),
-          ]),
-        ),
-        const SizedBox(height: 20),
-        group('Financing option', Wrap(spacing: 8, children: [
-          KsnChip('Pag-IBIG · 6.25%', selected: _financing == 0, onTap: () => setState(() => _financing = 0)),
-          KsnChip('Bank Loan · 7.50%', selected: _financing == 1, onTap: () => setState(() => _financing = 1)),
-        ])),
-        group('Downpayment', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${php(dp)} ($_dp%)', style: KsnText.headlineSm.tabular),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [for (final p in [20, 30, 40]) KsnChip('$p%', selected: _dp == p, onTap: () => setState(() => _dp = p))]),
-        ])),
-        group('Loan term', Wrap(spacing: 8, children: [for (final y in [5, 10, 15, 20]) KsnChip('$y yrs', selected: _years == y, onTap: () => setState(() => _years = y))])),
-        KsnCard(
-          color: KsnColors.primary,
-          borderColor: KsnColors.primary,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Estimated monthly amortization', style: KsnText.labelMd.colored(KsnColors.primaryContainer)),
-            const SizedBox(height: 4),
-            Text.rich(TextSpan(children: [
-              TextSpan(text: php(monthly), style: KsnText.displayMobile.tabular.onPrimary),
-              TextSpan(text: ' / mo', style: KsnText.titleMd.colored(KsnColors.primaryContainer)),
-            ])),
-            const SizedBox(height: 12),
-            _row('Loanable amount', php(loan)),
-            _row('Interest rate', '$label (${rate.toStringAsFixed(2)}% p.a.)'),
-            _row('Est. required income', '${php(monthly * 3)} / mo'),
-          ]),
-        ),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (listing != null)
+            KsnCard(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  KsnImage(listing.cover, radius: KsnRadius.md, width: 64, height: 64),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${sqm(listing.areaSqm.round())} ${listing.propertyType}',
+                          style: KsnText.labelMd.variant,
+                        ),
+                        Text(
+                          listingPrice(listing),
+                          style: KsnText.headlineSm.tabular.colored(
+                            KsnColors.primary,
+                          ),
+                        ),
+                        Text(
+                          listing.locationLine,
+                          style: KsnText.labelSm.variant,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (async.isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: KsnLoading(label: 'Loading listing…'),
+            ),
+          const SizedBox(height: 20),
+          if (!canEstimate && listing != null)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 20),
+              child: KsnNotice(
+                message:
+                    'This listing is priced on request. Pick a target price with the advisory desk to run a full estimate.',
+                icon: Icons.request_quote_outlined,
+              ),
+            ),
+          if (!canEstimate && listing == null && !async.isLoading)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 20),
+              child: KsnNotice(
+                message:
+                    'No listing is linked to this calculator. Open it from a priced lot to use that price.',
+                icon: Icons.info_outline,
+              ),
+            ),
+          group(
+            'Downpayment · ${_dp.round()}%',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (canEstimate)
+                  Text(
+                    php(dpAmount),
+                    style: KsnText.headlineSm.tabular,
+                  ),
+                SliderTheme(
+                  data: sliderTheme,
+                  child: Slider(
+                    min: 10,
+                    max: 50,
+                    divisions: 8,
+                    value: _dp,
+                    label: '${_dp.round()}%',
+                    onChanged: (v) => setState(() => _dp = v),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('10%', style: KsnText.labelSm.variant),
+                    Text('50%', style: KsnText.labelSm.variant),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          group(
+            'Interest rate · ${_rate.toStringAsFixed(1)}% p.a.',
+            SliderTheme(
+              data: sliderTheme,
+              child: Slider(
+                min: 4,
+                max: 10,
+                divisions: 12,
+                value: _rate,
+                label: '${_rate.toStringAsFixed(1)}%',
+                onChanged: (v) => setState(() => _rate = v),
+              ),
+            ),
+          ),
+          group(
+            'Loan term',
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final y in [5, 10, 15, 20])
+                  KsnChip(
+                    '$y yrs',
+                    selected: _years == y,
+                    onTap: () => setState(() => _years = y),
+                  ),
+              ],
+            ),
+          ),
+          if (canEstimate)
+            KsnCard(
+              color: KsnColors.primary,
+              borderColor: KsnColors.primary,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Estimated monthly amortization',
+                    style: KsnText.labelMd.colored(KsnColors.primaryContainer),
+                  ),
+                  const SizedBox(height: 4),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: php(monthly.round()),
+                          style: KsnText.displayMobile.tabular.onPrimary,
+                        ),
+                        TextSpan(
+                          text: ' / mo',
+                          style: KsnText.titleMd.colored(
+                            KsnColors.primaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _row('Loan amount', php(loan)),
+                  _row('Total interest', php(totalInterest.round())),
+                  _row('Est. required income', '${php((monthly * 3).round())} / mo'),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   Widget _row(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(k, style: KsnText.bodyMd.colored(Colors.white70)),
-          Text(v, style: KsnText.labelLg.tabular.onPrimary),
-        ]),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(k, style: KsnText.bodyMd.colored(Colors.white70)),
+        Text(v, style: KsnText.labelLg.tabular.onPrimary),
+      ],
+    ),
+  );
 }
 
 // ───────────────────────── Send inquiry ─────────────────────────
 
-class SendInquiryScreen extends StatefulWidget {
+class SendInquiryScreen extends ConsumerStatefulWidget {
   const SendInquiryScreen({super.key, required this.lotId});
   final String lotId;
   @override
-  State<SendInquiryScreen> createState() => _SendInquiryScreenState();
+  ConsumerState<SendInquiryScreen> createState() => _SendInquiryScreenState();
 }
 
-class _SendInquiryScreenState extends State<SendInquiryScreen> {
-  int _contact = 0;
+class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
+  static const _quickPrompts = [
+    'Is the title clean and transferable?',
+    'Can I visit this week?',
+    'What utilities reach the lot?',
+  ];
+  final _c = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send(Listing listing) async {
+    final body = _c.text.trim();
+    if (body.isEmpty || _sending) return;
+    final auth = ref.read(authProvider);
+    if (!auth.isSignedIn) {
+      showKsnToast(context, 'Sign in to send an inquiry.');
+      context.push(
+        '/auth?mode=login&redirect=${Uri.encodeQueryComponent('/property/${listing.id}/inquiry')}',
+      );
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final thread = await ref
+          .read(messagesProvider.notifier)
+          .startThread(listingId: listing.id, body: body);
+      if (!mounted) return;
+      showKsnToast(context, 'Inquiry sent to your advisor.');
+      context.pushReplacement('/messages?thread=${thread.id}');
+    } on KsnActionException catch (e) {
+      if (mounted) showKsnToast(context, e.message);
+    } catch (_) {
+      if (mounted) {
+        showKsnToast(context, 'Unable to send your message. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final lot = lotById(widget.lotId);
-    final agent = agentById(lot.agentId);
+    final async = ref.watch(listingsProvider);
+    final profile = ref.watch(authProvider).profile;
+    final all = async.valueOrNull ?? const <Listing>[];
+    final listing = _byId(all, widget.lotId);
+    if (listing == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              KsnHeader(title: 'Send inquiry', onBack: () => ksnPop(context)),
+              Expanded(
+                child: async.isLoading
+                    ? const KsnLoading()
+                    : const KsnEmptyView(
+                        message: 'This listing is no longer available.',
+                        icon: Icons.landscape_outlined,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final len = _c.text.characters.length;
     return KsnPage(
       title: 'Send inquiry',
       onBack: () => ksnPop(context),
-      bottom: KsnButton(label: 'Send inquiry', onPressed: () {
-        showKsnToast(context, 'Inquiry sent to ${agent.name.split(' ').first}');
-        context.pushReplacement('/messages');
-      }),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        KsnCard(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            KsnImage(lot.cover, radius: KsnRadius.md, width: 64, height: 64),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${php(lot.pricePhp)} · ${sqm(lot.areaSqm)}', style: KsnText.titleMd.tabular),
-                Text(lot.locationLine, style: KsnText.labelMd.variant),
-                Text(lot.agentId == 'a-clarisse' ? 'Silay Realty Group' : agent.agency, style: KsnText.labelSm.colored(KsnColors.primary)),
-              ]),
+      bottom: KsnButton(
+        label: _sending ? 'Sending…' : 'Send inquiry',
+        onPressed: _sending || _c.text.trim().isEmpty
+            ? null
+            : () => _send(listing),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          KsnCard(
+            padding: const EdgeInsets.all(12),
+            child: LotSummary(
+              lot: listing,
+              onTap: () => context.push('/property/${listing.id}'),
             ),
-          ]),
-        ),
-        const SizedBox(height: 20),
-        const KsnTextField(label: 'Full name', initialValue: 'Juan Dela Cruz'),
-        const SizedBox(height: 16),
-        const KsnTextField(label: 'Phone number', initialValue: '+63 917 555 0148', keyboardType: TextInputType.phone),
-        const SizedBox(height: 16),
-        KsnTextField(
-          label: 'Message',
-          maxLines: 5,
-          initialValue: "Hi ${agent.name.split(' ').first}, I'm interested in the ${sqm(lot.areaSqm)} ${lot.zoning == Zoning.agricultural ? 'agricultural' : 'residential'} lot in Brgy. ${lot.barangay}, ${lot.municipality}. Is the TCT copy available for review?",
-        ),
-        const SizedBox(height: 16),
-        Text('Preferred contact method', style: KsnText.labelMd.variant),
-        const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 3.2,
-          children: [
-            for (final (i, icon, label) in [
-              (0, Icons.chat_bubble_outline, 'In-app chat'),
-              (1, Icons.sms_outlined, 'SMS'),
-              (2, Icons.call_outlined, 'Phone call'),
-              (3, Icons.forum_outlined, 'WhatsApp'),
-            ])
-              GestureDetector(
-                onTap: () => setState(() => _contact = i),
-                child: AnimatedContainer(
-                  duration: KsnMotion.state,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: _contact == i ? KsnColors.primaryContainer.withValues(alpha: .35) : KsnColors.surface,
-                    borderRadius: BorderRadius.circular(KsnRadius.md),
-                    border: Border.all(color: _contact == i ? KsnColors.primary : KsnColors.outlineVariant, width: _contact == i ? 2 : 1),
-                  ),
-                  child: Row(children: [
-                    Icon(icon, size: 20, color: _contact == i ? KsnColors.primary : KsnColors.onSurfaceVariant),
-                    const SizedBox(width: 8),
-                    Text(label, style: KsnText.labelMd.colored(_contact == i ? KsnColors.primary : KsnColors.onSurface)),
-                  ]),
+          ),
+          const SizedBox(height: 16),
+          if (profile != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: KsnNotice(
+                message:
+                    'Sending as ${profile.name.trim().isEmpty ? profile.email : profile.name}. Replies arrive in Messages and your email.',
+                icon: Icons.person_outline,
+              ),
+            ),
+          KsnTextField(
+            label: 'Message',
+            hint: 'Ask about title, visits, or utilities',
+            maxLines: 5,
+            controller: _c,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(
+                'To $kAdvisoryDesk',
+                style: KsnText.labelSm.variant,
+              ),
+              const Spacer(),
+              Text(
+                '$len / 600',
+                style: KsnText.labelSm.colored(
+                  len > 600 ? KsnColors.error : KsnColors.outline,
                 ),
               ),
-          ],
-        ),
-      ]),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('Quick questions', style: KsnText.labelMd.variant),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in _quickPrompts)
+                KsnChip(
+                  p,
+                  onTap: () {
+                    if (p.length > 600) return;
+                    _c.text = p;
+                    _c.selection = TextSelection.collapsed(
+                      offset: p.length,
+                    );
+                    setState(() {});
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
 // ───────────────────────── Schedule site visit ─────────────────────────
 
-class ScheduleVisitScreen extends StatefulWidget {
+class ScheduleVisitScreen extends ConsumerStatefulWidget {
   const ScheduleVisitScreen({super.key, required this.lotId});
   final String lotId;
   @override
-  State<ScheduleVisitScreen> createState() => _ScheduleVisitScreenState();
+  ConsumerState<ScheduleVisitScreen> createState() =>
+      _ScheduleVisitScreenState();
 }
 
-class _ScheduleVisitScreenState extends State<ScheduleVisitScreen> {
-  static const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  static const _slots = ['9:00 AM', '10:30 AM', '1:30 PM', '3:00 PM', '4:30 PM'];
-  final _today = DateTime(2026, 12, 6);
-  DateTime _month = DateTime(2026, 12);
-  DateTime _selected = DateTime(2026, 12, 9);
-  String _slot = '10:30 AM';
+class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
+  static const _months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _phone = TextEditingController();
+  final _note = TextEditingController();
+  late DateTime _month;
+  DateTime? _selected;
+  String? _slot;
+  bool _submitting = false;
+  bool _prefilled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _month = DateTime(now.year, now.month);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _phone.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _prefill() {
+    if (_prefilled) return;
+    _prefilled = true;
+    final profile = ref.read(authProvider).profile;
+    if (profile == null) return;
+    _name.text = profile.name;
+    _email.text = profile.email;
+    _phone.text = profile.phone;
+  }
+
+  void _changeMonth(int delta) {
+    final next = DateTime(_month.year, _month.month + delta);
+    setState(() {
+      _month = next;
+      if (_selected != null &&
+          (_selected!.year != next.year || _selected!.month != next.month)) {
+        _selected = null;
+        _slot = null;
+      }
+    });
+  }
+
+  Future<void> _confirm(Listing listing) async {
+    if (_submitting) return;
+    final auth = ref.read(authProvider);
+    if (!auth.isSignedIn) {
+      showKsnToast(context, 'Sign in to book a site visit.');
+      context.push(
+        '/auth?mode=login&redirect=${Uri.encodeQueryComponent('/property/${listing.id}/schedule-visit')}',
+      );
+      return;
+    }
+    final name = _name.text.trim();
+    final email = _email.text.trim();
+    final phone = _phone.text.trim();
+    if (_selected == null || _slot == null) {
+      showKsnToast(context, 'Pick an available date and time.');
+      return;
+    }
+    if (name.isEmpty) {
+      showKsnToast(context, 'Please enter your name.');
+      return;
+    }
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      showKsnToast(context, 'Please enter a valid email address.');
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final viewing = await ref
+          .read(visitsProvider.notifier)
+          .request(
+            listingId: listing.id,
+            request: ViewingRequest(
+              dateKey: toDateKey(_selected!),
+              time: _slot!,
+              contactName: name,
+              contactEmail: email,
+              contactPhone: phone,
+              note: _note.text.trim(),
+            ),
+          );
+      if (!mounted) return;
+      ref.invalidate(availableSlotsProvider(widget.lotId));
+      context.pushReplacement(
+        '/booking-confirmation?ref=${Uri.encodeQueryComponent(viewing.reference)}&lot=${Uri.encodeQueryComponent(listing.id)}',
+      );
+    } on KsnActionException catch (e) {
+      if (mounted) {
+        showKsnToast(context, e.message);
+        ref.invalidate(availableSlotsProvider(widget.lotId));
+      }
+    } catch (_) {
+      if (mounted) {
+        showKsnToast(context, 'Unable to book your visit. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final lot = lotById(widget.lotId);
-    final agent = agentById(lot.agentId);
+    _prefill();
+    final async = ref.watch(listingsProvider);
+    final all = async.valueOrNull ?? const <Listing>[];
+    final listing = _byId(all, widget.lotId);
+    if (listing == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              KsnHeader(
+                title: 'Schedule site visit',
+                onBack: () => ksnPop(context),
+              ),
+              Expanded(
+                child: async.isLoading
+                    ? const KsnLoading()
+                    : const KsnEmptyView(
+                        message: 'This listing is no longer available.',
+                        icon: Icons.landscape_outlined,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final slotsAsync = ref.watch(availableSlotsProvider(widget.lotId));
+    final slots = slotsAsync.valueOrNull ?? const <String, List<String>>{};
+    final now = DateTime.now();
+    final firstMonth = DateTime(now.year, now.month);
+    final maxDay = maxBookableDate(now);
+    final lastMonth = DateTime(maxDay.year, maxDay.month);
     final first = DateTime(_month.year, _month.month, 1);
     final days = DateUtils.getDaysInMonth(_month.year, _month.month);
     final lead = first.weekday % 7;
+    final selectedKey = _selected == null ? null : toDateKey(_selected!);
+    final daySlots = selectedKey == null ? const <String>[] : slots[selectedKey] ?? const <String>[];
+    final canConfirm =
+        !_submitting && _selected != null && _slot != null && daySlots.contains(_slot);
+
     return KsnPage(
       title: 'Schedule site visit',
       onBack: () => ksnPop(context),
-      bottom: KsnButton(label: 'Confirm site visit', onPressed: () {
-        final d = '${_selected.year}-${_selected.month}-${_selected.day}';
-        context.go('/booking-confirmation?lot=${lot.id}&date=$d&time=${Uri.encodeComponent(_slot)}');
-      }),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(lot.locationLine, style: KsnText.titleMd),
-        Text('${sqm(lot.areaSqm)} · ${lot.agentId == 'a-clarisse' ? 'Silay Realty Group' : agent.agency}', style: KsnText.labelMd.variant),
-        Text(php(lot.pricePhp), style: KsnText.headlineSm.tabular.colored(KsnColors.primary)),
-        const SizedBox(height: 20),
-        Row(children: [
-          Expanded(child: Text('${_months[_month.month - 1]} ${_month.year}', style: KsnText.headlineSm)),
-          KsnIconButton(Icons.chevron_left, filled: true, size: 36, onTap: () => setState(() => _month = DateTime(_month.year, _month.month - 1))),
-          const SizedBox(width: 8),
-          KsnIconButton(Icons.chevron_right, filled: true, size: 36, onTap: () => setState(() => _month = DateTime(_month.year, _month.month + 1))),
-        ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          for (final d in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
-            Expanded(child: Center(child: Text(d, style: KsnText.labelSm.variant))),
-        ]),
-        const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: 7,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
-          children: [
-            for (var i = 0; i < lead; i++) const SizedBox.shrink(),
-            for (var d = 1; d <= days; d++) _day(DateTime(_month.year, _month.month, d)),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Text('Available time slots', style: KsnText.titleMd),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final s in _slots) KsnChip(s, selected: _slot == s, onTap: () => setState(() => _slot = s))]),
-      ]),
+      bottom: KsnButton(
+        label: _submitting ? 'Booking…' : 'Confirm site visit',
+        onPressed: canConfirm ? () => _confirm(listing) : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          KsnCard(
+            padding: const EdgeInsets.all(12),
+            child: LotSummary(
+              lot: listing,
+              onTap: () => context.push('/property/${listing.id}'),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Select a date', style: KsnText.titleMd),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${_months[_month.month - 1]} ${_month.year}',
+                  style: KsnText.headlineSm,
+                ),
+              ),
+              KsnIconButton(
+                Icons.chevron_left,
+                filled: true,
+                size: 36,
+                color: _month.isAfter(firstMonth) ? null : KsnColors.outline,
+                onTap: _month.isAfter(firstMonth) ? () => _changeMonth(-1) : null,
+              ),
+              const SizedBox(width: 8),
+              KsnIconButton(
+                Icons.chevron_right,
+                filled: true,
+                size: 36,
+                color: _month.isBefore(lastMonth) ? null : KsnColors.outline,
+                onTap: _month.isBefore(lastMonth) ? () => _changeMonth(1) : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final d in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+                Expanded(
+                  child: Center(
+                    child: Text(d, style: KsnText.labelSm.variant),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          slotsAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: LinearProgressIndicator(color: KsnColors.primary),
+            ),
+            error: (e, _) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                children: [
+                  Text(
+                    repositoryErrorMessage(
+                      e,
+                      'Unable to load open times. Please try again.',
+                    ),
+                    style: KsnText.bodyMd.variant,
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        ref.invalidate(availableSlotsProvider(widget.lotId)),
+                    child: Text(
+                      'Retry',
+                      style: KsnText.labelMd.colored(KsnColors.primary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            data: (slotMap) {
+              bool enabled(DateTime d) {
+                if (!isBookableDay(d, now: now)) return false;
+                final list = slotMap[toDateKey(d)];
+                return list != null && list.isNotEmpty;
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GridView.count(
+                    crossAxisCount: 7,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 4,
+                    crossAxisSpacing: 4,
+                    children: [
+                      for (var i = 0; i < lead; i++) const SizedBox.shrink(),
+                      for (var d = 1; d <= days; d++)
+                        _day(DateTime(_month.year, _month.month, d), enabled),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Sundays are closed · visits can be booked from tomorrow up to ${formatViewingDate(toDateKey(maxDay))}.',
+                    style: KsnText.labelSm.variant,
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          Text('Available time slots', style: KsnText.titleMd),
+          const SizedBox(height: 8),
+          if (_selected == null)
+            Text(
+              'Pick an available date to see open times.',
+              style: KsnText.bodyMd.variant,
+            )
+          else if (daySlots.isEmpty)
+            Text(
+              'No open times remain on ${formatViewingDate(selectedKey!)}.',
+              style: KsnText.bodyMd.variant,
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final s in daySlots)
+                  KsnChip(
+                    formatViewingTime(s),
+                    selected: _slot == s,
+                    onTap: () => setState(() => _slot = s),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 24),
+          Text('Your details', style: KsnText.titleMd),
+          const SizedBox(height: 8),
+          KsnTextField(label: 'Full name', controller: _name),
+          const SizedBox(height: 12),
+          KsnTextField(
+            label: 'Email',
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+          ),
+          const SizedBox(height: 12),
+          KsnTextField(
+            label: 'Phone number',
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+          ),
+          const SizedBox(height: 12),
+          KsnTextField(
+            label: 'Note for the advisor (optional)',
+            controller: _note,
+            maxLines: 3,
+            hint: 'Anything we should know before the visit?',
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'A KSN advisor confirms every visit request. You will see the status under My site visits.',
+            style: KsnText.labelSm.variant,
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _day(DateTime d) {
-    final past = d.isBefore(_today.add(const Duration(days: 1)));
-    final sel = DateUtils.isSameDay(d, _selected);
+  Widget _day(DateTime d, bool Function(DateTime) enabled) {
+    final isEnabled = enabled(d);
+    final sel = _selected != null && DateUtils.isSameDay(d, _selected);
     return GestureDetector(
-      onTap: past ? null : () => setState(() => _selected = d),
+      onTap: isEnabled
+          ? () => setState(() {
+              _selected = d;
+              final list =
+                  ref.read(availableSlotsProvider(widget.lotId)).valueOrNull?[
+                      toDateKey(d)] ??
+                  const <String>[];
+              if (_slot == null || !list.contains(_slot)) {
+                _slot = null;
+              }
+            })
+          : null,
       child: AnimatedContainer(
         duration: KsnMotion.state,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: sel ? KsnColors.primary : Colors.transparent, borderRadius: BorderRadius.circular(KsnRadius.md)),
-        child: Text('${d.day}', style: KsnText.labelLg.tabular.colored(sel ? Colors.white : past ? KsnColors.outlineVariant : KsnColors.onSurface)),
+        decoration: BoxDecoration(
+          color: sel ? KsnColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(KsnRadius.md),
+        ),
+        child: Text(
+          '${d.day}',
+          style: KsnText.labelLg.tabular.colored(
+            sel
+                ? Colors.white
+                : isEnabled
+                ? KsnColors.onSurface
+                : KsnColors.outlineVariant,
+          ),
+        ),
       ),
     );
   }
 }
 
-class BookingConfirmationScreen extends StatelessWidget {
-  const BookingConfirmationScreen({super.key, required this.lotId, required this.date, required this.time});
-  final String lotId, date, time;
-
-  static const _dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _mon = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+class BookingConfirmationScreen extends ConsumerWidget {
+  const BookingConfirmationScreen({
+    super.key,
+    this.reference,
+    this.lotId,
+    this.date,
+    this.time,
+  });
+  final String? reference, lotId, date, time;
 
   @override
-  Widget build(BuildContext context) {
-    final lot = lotById(lotId);
-    final agent = agentById(lot.agentId);
-    final p = date.split('-').map(int.tryParse).toList();
-    final dt = p.length == 3 && !p.contains(null) ? DateTime(p[0]!, p[1]!, p[2]!) : DateTime(2026, 12, 9);
-    final dateLabel = '${_dow[dt.weekday - 1]}, ${_mon[dt.month]} ${dt.day}, ${dt.year}';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final visitsAsync = ref.watch(visitsProvider);
+    final all = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    Viewing? viewing;
+    if (reference != null) {
+      final visits = visitsAsync.valueOrNull ?? const <Viewing>[];
+      for (final v in visits) {
+        if (v.reference == reference) viewing = v;
+      }
+    }
+    final effectiveLotId = viewing?.listingId ?? lotId;
+    final effectiveDate = viewing?.dateKey ?? date;
+    final effectiveTime = viewing?.time ?? time;
+    final listing = effectiveLotId == null ? null : _byId(all, effectiveLotId);
+
+    if (reference != null && viewing == null && visitsAsync.isLoading) {
+      return const Scaffold(body: SafeArea(child: KsnLoading()));
+    }
+    if (listing == null || effectiveDate == null || effectiveTime == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                const Spacer(),
+                const KsnEmptyView(
+                  message: 'We could not find that site visit booking.',
+                  icon: Icons.event_busy_outlined,
+                ),
+                KsnButton(
+                  label: 'My Site Visits',
+                  onPressed: () => context.go('/profile/visits'),
+                ),
+                TextButton(
+                  onPressed: () => context.go('/buyer/home'),
+                  child: Text(
+                    'Back to home',
+                    style: KsnText.labelLg.variant,
+                  ),
+                ),
+                const Spacer(),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final confirmed = viewing?.isConfirmed ?? false;
     Widget kv(String k, String v) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(k, style: KsnText.bodyMd.variant), Text(v, style: KsnText.labelLg)]),
-        );
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(k, style: KsnText.bodyMd.variant),
+          Flexible(
+            child: Text(
+              v,
+              textAlign: TextAlign.end,
+              style: KsnText.labelLg,
+            ),
+          ),
+        ],
+      ),
+    );
     return Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: Column(children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(children: [
-                  const SizedBox(height: 24),
-                  Container(width: 72, height: 72, decoration: const BoxDecoration(color: KsnColors.primary, shape: BoxShape.circle), child: const Icon(Icons.check, size: 40, color: Colors.white)),
-                  const SizedBox(height: 20),
-                  Text('Site visit confirmed!', style: KsnText.headlineMd),
-                  const SizedBox(height: 8),
-                  Text('${agent.name} from ${agent.id == 'a-clarisse' ? 'Silay Realty Group' : agent.agency} will meet you at the property.', textAlign: TextAlign.center, style: KsnText.bodyMd.variant),
-                  const SizedBox(height: 24),
-                  KsnCard(
-                    color: KsnColors.surfaceLow,
-                    child: Column(children: [
-                      LotSummary(lot: lot),
-                      const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: KsnDivider()),
-                      kv('Date', dateLabel),
-                      kv('Time', Uri.decodeComponent(time)),
-                      kv('Agent', agent.name),
-                    ]),
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 24),
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: confirmed
+                              ? KsnColors.primary
+                              : KsnColors.secondaryContainer,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          confirmed ? Icons.check : Icons.schedule,
+                          size: 40,
+                          color: confirmed
+                              ? Colors.white
+                              : KsnColors.onSecondaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        confirmed
+                            ? 'Site visit confirmed!'
+                            : 'Site visit requested',
+                        style: KsnText.headlineMd,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        confirmed
+                            ? 'Your visit is confirmed. $kAdvisoryDesk will meet you at the property.'
+                            : 'Your visit request was sent. $kAdvisoryDesk will confirm it shortly — check My site visits for updates.',
+                        textAlign: TextAlign.center,
+                        style: KsnText.bodyMd.variant,
+                      ),
+                      const SizedBox(height: 24),
+                      KsnCard(
+                        color: KsnColors.surfaceLow,
+                        child: Column(
+                          children: [
+                            LotSummary(lot: listing),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: KsnDivider(),
+                            ),
+                            kv('Date', formatViewingDate(effectiveDate)),
+                            kv('Time', formatViewingTime(effectiveTime)),
+                            kv('Status', confirmed ? 'Confirmed' : 'Pending'),
+                            if (viewing != null)
+                              kv('Reference', '#${viewing.reference}'),
+                            kv('Advisor', kAdvisoryDesk),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ]),
+                ),
               ),
-            ),
-            KsnButton(label: 'Message Agent', icon: Icons.chat_bubble_outline, onPressed: () => context.push('/messages')),
-            const SizedBox(height: 8),
-            KsnButton(label: 'My Site Visits', icon: Icons.event_available_outlined, style: KsnButtonStyle.outlined, onPressed: () => context.go('/profile/visits')),
-            TextButton(onPressed: () => context.go('/buyer/home'), child: Text('Back to home', style: KsnText.labelLg.variant)),
-          ]),
+              KsnButton(
+                label: 'Message $kAdvisoryDesk',
+                icon: Icons.chat_bubble_outline,
+                onPressed: () => context.push('/messages'),
+              ),
+              const SizedBox(height: 8),
+              KsnButton(
+                label: 'My Site Visits',
+                icon: Icons.event_available_outlined,
+                style: KsnButtonStyle.outlined,
+                onPressed: () => context.go('/profile/visits'),
+              ),
+              TextButton(
+                onPressed: () => context.go('/buyer/home'),
+                child: Text('Back to home', style: KsnText.labelLg.variant),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -819,145 +2131,161 @@ class BookingConfirmationScreen extends StatelessWidget {
 
 // ───────────────────────── Reserve lot ─────────────────────────
 
-class ReserveCheckoutScreen extends StatefulWidget {
+class ReserveCheckoutScreen extends ConsumerWidget {
   const ReserveCheckoutScreen({super.key, required this.lotId});
   final String lotId;
-  @override
-  State<ReserveCheckoutScreen> createState() => _ReserveCheckoutScreenState();
-}
-
-class _ReserveCheckoutScreenState extends State<ReserveCheckoutScreen> {
-  int _method = 0;
-  static const _methods = ['GCash', 'Maya', 'InstaPay / Bank', 'Debit / Credit Card'];
-  static const _icons = [Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_outlined, Icons.account_balance_outlined, Icons.credit_card];
 
   @override
-  Widget build(BuildContext context) {
-    final lot = lotById(widget.lotId);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(listingsProvider);
+    final all = async.valueOrNull ?? const <Listing>[];
+    final listing = _byId(all, lotId);
+    if (listing == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              KsnHeader(title: 'Reserve lot', onBack: () => ksnPop(context)),
+              Expanded(
+                child: async.isLoading
+                    ? const KsnLoading()
+                    : const KsnEmptyView(
+                        message: 'This listing is no longer available.',
+                        icon: Icons.landscape_outlined,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     Widget kv(String k, String v, {bool bold = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(k, style: bold ? KsnText.titleMd : KsnText.bodyMd.variant),
-            Text(v, style: (bold ? KsnText.headlineSm : KsnText.labelLg).tabular),
-          ]),
-        );
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(k, style: bold ? KsnText.titleMd : KsnText.bodyMd.variant),
+          Text(v, style: (bold ? KsnText.headlineSm : KsnText.labelLg).tabular),
+        ],
+      ),
+    );
     return KsnPage(
       title: 'Reserve lot',
       onBack: () => ksnPop(context),
-      bottom: KsnButton(label: 'Pay ₱20,000 via ${_methods[_method].split(' ').first}', icon: Icons.lock_outline, onPressed: () => context.go('/reservation-confirmed?lot=${lot.id}')),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        KsnCard(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            KsnImage(lot.cover, radius: KsnRadius.md, width: 72, height: 72),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${sqm(lot.areaSqm)} · ${lot.titleStatus == TitleStatus.taxDec ? 'Tax Declaration' : 'Clean Title (TCT)'}', style: KsnText.labelMd.variant),
-                Text(php(lot.pricePhp), style: KsnText.headlineSm.tabular.colored(KsnColors.primary)),
-                Text(lot.locationLine, style: KsnText.labelSm.variant),
-              ]),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 16),
-        KsnCard(
-          color: KsnColors.primaryContainer.withValues(alpha: .35),
-          borderColor: KsnColors.primaryContainer,
-          child: Row(children: [
-            const Icon(Icons.verified_user_outlined, color: KsnColors.primary),
-            const SizedBox(width: 12),
-            Expanded(child: Text('KSN Escrow Hold', style: KsnText.titleMd)),
-            const KsnPill('7-Day Hold'),
-          ]),
-        ),
-        const SizedBox(height: 16),
-        kv('Refundable reservation fee', '₱20,000'),
-        kv('Platform escrow fee', '₱0 (Free)'),
-        const KsnDivider(),
-        kv('Total due now', '₱20,000', bold: true),
-        const SizedBox(height: 8),
-        Text('100% refundable within 7 days if TCT or tax clearance fails verification. Deducted from your downpayment upon signing.', style: KsnText.labelMd.variant),
-        const SizedBox(height: 24),
-        Text('Select payment method', style: KsnText.headlineSm),
-        const SizedBox(height: 12),
-        for (var i = 0; i < _methods.length; i++) ...[
-          GestureDetector(
-            onTap: () => setState(() => _method = i),
-            child: AnimatedContainer(
-              duration: KsnMotion.state,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: _method == i ? KsnColors.primaryContainer.withValues(alpha: .35) : KsnColors.surface,
-                borderRadius: BorderRadius.circular(KsnRadius.md),
-                border: Border.all(color: _method == i ? KsnColors.primary : KsnColors.outlineVariant, width: _method == i ? 2 : 1),
-              ),
-              child: Row(children: [
-                Icon(_icons[i], color: KsnColors.primary),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          KsnCard(
+            padding: const EdgeInsets.all(12),
+            child: LotSummary(lot: listing),
+          ),
+          const SizedBox(height: 16),
+          KsnCard(
+            color: KsnColors.primaryContainer.withValues(alpha: .35),
+            borderColor: KsnColors.primaryContainer,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.verified_user_outlined,
+                  color: KsnColors.primary,
+                ),
                 const SizedBox(width: 12),
-                Expanded(child: Text(_methods[i], style: KsnText.titleMd.copyWith(fontSize: 15))),
-                Icon(_method == i ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: _method == i ? KsnColors.primary : KsnColors.outline),
-              ]),
+                Expanded(child: Text('KSN Escrow Hold', style: KsnText.titleMd)),
+                const KsnPill('30-Day Hold'),
+              ],
             ),
           ),
+          const SizedBox(height: 16),
+          kv('Refundable reservation fee', '₱50,000'),
+          kv('Hold period', '30 days'),
+          const KsnDivider(),
+          kv('Total due now', '₱50,000', bold: true),
           const SizedBox(height: 8),
+          Text(
+            'Your reservation fee is held in escrow and deducted from the downpayment when you sign. Online reservations are not available in the app yet.',
+            style: KsnText.labelMd.variant,
+          ),
+          const SizedBox(height: 24),
+          const KsnNotice(
+            message:
+                'To reserve this lot today, message the KSN advisory desk and we will send secure payment instructions.',
+            icon: Icons.support_agent,
+          ),
+          const SizedBox(height: 12),
+          KsnButton(
+            label: 'Message $kAdvisoryDesk',
+            icon: Icons.chat_bubble_outline,
+            onPressed: () => context.push('/property/${listing.id}/inquiry'),
+          ),
         ],
-      ]),
+      ),
     );
   }
 }
 
-class ReservationConfirmedScreen extends StatelessWidget {
-  const ReservationConfirmedScreen({super.key, required this.lotId});
-  final String lotId;
+class ReservationConfirmedScreen extends ConsumerWidget {
+  const ReservationConfirmedScreen({super.key, this.lotId});
+  final String? lotId;
 
   @override
-  Widget build(BuildContext context) {
-    final lot = lotById(lotId);
-    final agent = agentById(lot.agentId);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final listing = lotId == null ? null : _byId(all, lotId!);
     return Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: Column(children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(children: [
-                  const SizedBox(height: 24),
-                  Container(width: 72, height: 72, decoration: const BoxDecoration(color: KsnColors.primaryContainer, shape: BoxShape.circle), child: const Icon(Icons.verified_user, size: 36, color: KsnColors.primary)),
-                  const SizedBox(height: 20),
-                  Text('Lot reserved for 7 days', style: KsnText.headlineMd),
-                  const SizedBox(height: 8),
-                  Text('Your ₱20,000 reservation fee is safely held in KSN Escrow while Silay Realty Group provides the certified TCT copy.', textAlign: TextAlign.center, style: KsnText.bodyMd.variant),
-                  const SizedBox(height: 12),
-                  const KsnPill('Ref #KSN-RES-9042'),
-                  const SizedBox(height: 24),
-                  KsnCard(
-                    color: KsnColors.surfaceLow,
-                    child: Column(children: [
-                      LotSummary(lot: lot),
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 24),
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: const BoxDecoration(
+                          color: KsnColors.primaryContainer,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.verified_user,
+                          size: 36,
+                          color: KsnColors.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Text('Reservation tracking', style: KsnText.headlineMd),
                       const SizedBox(height: 8),
-                      Align(alignment: Alignment.centerLeft, child: Text('${agent.name} · ${agent.agency}', style: KsnText.labelMd.variant)),
-                      const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: KsnDivider()),
-                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Amount held', style: KsnText.labelSm.variant),
-                          Text('₱20,000 · GCash', style: KsnText.labelLg.tabular),
-                        ]),
-                        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text('Hold expires', style: KsnText.labelSm.variant),
-                          Text('Dec 9, 2026', style: KsnText.labelLg),
-                        ]),
-                      ]),
-                    ]),
+                      Text(
+                        'Online reservations are not processed in the app yet. Any hold you arrange with the KSN advisory desk appears here once tracking is available.',
+                        textAlign: TextAlign.center,
+                        style: KsnText.bodyMd.variant,
+                      ),
+                      if (listing != null) ...[
+                        const SizedBox(height: 24),
+                        KsnCard(
+                          color: KsnColors.surfaceLow,
+                          child: LotSummary(lot: listing),
+                        ),
+                      ],
+                    ],
                   ),
-                ]),
+                ),
               ),
-            ),
-            KsnButton(label: 'Track My Reservation', onPressed: () => context.go('/buyer/reservations')),
-            const SizedBox(height: 8),
-            KsnButton(label: 'Message ${agent.name.split(' ').first}', style: KsnButtonStyle.outlined, onPressed: () => context.push('/messages')),
-          ]),
+              KsnButton(
+                label: 'Message $kAdvisoryDesk',
+                onPressed: () => context.push('/messages'),
+              ),
+              const SizedBox(height: 8),
+              KsnButton(
+                label: 'Back to home',
+                style: KsnButtonStyle.outlined,
+                onPressed: () => context.go('/buyer/home'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -4,7 +4,7 @@ enum Zoning { agricultural, residential, coastal, commercial }
 
 enum TitleStatus { clean, titled, taxDec }
 
-enum MapStyle { terrain, satellite, street }
+enum MapStyle { terrain, minimal }
 
 enum PinDisplay { price, cluster }
 
@@ -89,33 +89,15 @@ class LotListing {
 class MapFilterState {
   const MapFilterState({
     this.mapStyle = MapStyle.terrain,
-    this.layers = const {
-      'boundaries': true,
-      'roads': true,
-      'floodHazard': false,
-      'landmarks': false,
-    },
     this.pinDisplay = PinDisplay.price,
-    this.searchRadiusKm = 0,
   });
   final MapStyle mapStyle;
-  final Map<String, bool> layers;
   final PinDisplay pinDisplay;
 
-  /// 0 = visible map, 5 / 15 = radius in km, -1 = all of Negros.
-  final int searchRadiusKm;
-
-  MapFilterState copyWith({
-    MapStyle? mapStyle,
-    Map<String, bool>? layers,
-    PinDisplay? pinDisplay,
-    int? searchRadiusKm,
-  }) =>
+  MapFilterState copyWith({MapStyle? mapStyle, PinDisplay? pinDisplay}) =>
       MapFilterState(
         mapStyle: mapStyle ?? this.mapStyle,
-        layers: layers ?? this.layers,
         pinDisplay: pinDisplay ?? this.pinDisplay,
-        searchRadiusKm: searchRadiusKm ?? this.searchRadiusKm,
       );
 }
 

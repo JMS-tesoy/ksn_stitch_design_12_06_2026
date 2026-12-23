@@ -50,4 +50,6 @@ app.*.map.json
 # Stitch design reference exports (design source material, not app code)
 /stitch_kogihan_sa_negros_app/
 
-
+# Local Supabase config for --dart-define-from-file (never commit keys)
+/supabase.local.json
+/.qa-tmp/

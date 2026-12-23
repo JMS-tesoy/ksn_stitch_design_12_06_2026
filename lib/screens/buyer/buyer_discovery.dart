@@ -2,24 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../data/mock_data.dart';
+import '../../data/listing_filters.dart';
+import '../../data/repositories/repo_errors.dart';
+import '../../data/schedule.dart';
+import '../../models/listing.dart';
 import '../../models/models.dart';
 import '../../router/navigation.dart';
+import '../../state/favorites_providers.dart';
+import '../../state/listings_providers.dart';
+import '../../state/notifications_providers.dart';
 import '../../state/providers.dart';
+import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/ksn_map.dart';
+import '../../widgets/ksn_live_map.dart';
 import '../../widgets/ksn_overlay.dart';
 import '../../widgets/ksn_widgets.dart';
+
+Future<void> toggleSavedLot(
+  BuildContext context,
+  WidgetRef ref,
+  String listingId,
+) async {
+  try {
+    await ref.read(favoritesProvider.notifier).toggle(listingId);
+  } on KsnActionException catch (e) {
+    if (!context.mounted) return;
+    showKsnToast(context, e.message);
+    if (e.message.toLowerCase().contains('sign in')) {
+      context.push(kLoginRoute);
+    }
+  } catch (_) {
+    if (context.mounted) {
+      showKsnToast(context, 'Unable to update your saved lots.');
+    }
+  }
+}
 
 Widget _lotCard(
   BuildContext context,
   WidgetRef ref,
-  LotListing l, {
+  Listing l, {
   double? width,
   double aspect = 16 / 9,
   bool perSqm = false,
 }) {
-  final saved = ref.watch(savedLotsProvider).contains(l.id);
+  final saved = ref.watch(favoritesProvider).valueOrNull?.contains(l.id) ?? false;
   return KsnLotCard(
     lot: l,
     width: width,
@@ -27,8 +54,14 @@ Widget _lotCard(
     showPerSqm: perSqm,
     saved: saved,
     onTap: () => context.push('/property/${l.id}'),
-    onToggleSaved: () => ref.read(savedLotsProvider.notifier).toggle(l.id),
+    onToggleSaved: () => toggleSavedLot(context, ref, l.id),
   );
+}
+
+String _resultsTitle(ListingFilters filter) {
+  if (filter.cities.isNotEmpty) return filter.cities.join(' & ');
+  if (filter.query.trim().isNotEmpty) return 'Search: ${filter.query.trim()}';
+  return 'All lots';
 }
 
 // ───────────────────────── Home ─────────────────────────
@@ -40,362 +73,442 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  String _province = 'Negros Occidental';
+  String? _province;
   int _category = 0;
+
+  Future<void> _refresh() async {
+    await Future.wait([
+      ref.read(listingsProvider.notifier).refresh(),
+      ref.read(favoritesProvider.notifier).refresh(),
+      ref.read(visitsProvider.notifier).refresh(),
+      ref.read(notificationsProvider.notifier).refresh(),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final featured = [lots[0], lots[1]];
-    final visit = siteVisits.first;
+    final listingsAsync = ref.watch(listingsProvider);
+    final provinces = ref.watch(listingProvincesProvider);
+    final province = _province != null && provinces.contains(_province)
+        ? _province!
+        : (provinces.isNotEmpty ? provinces.first : 'Negros Island');
+    final unread = ref.watch(unreadNotificationsProvider);
+    final nextVisit = ref.watch(nextVisitProvider);
+    final all = listingsAsync.valueOrNull ?? const <Listing>[];
+    final visitLot = nextVisit == null
+        ? null
+        : _findListing(all, nextVisit.listingId);
+
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, kDockInset + 24),
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              PopupMenuButton<String>(
-                onSelected: (v) => setState(() => _province = v),
-                offset: const Offset(0, 40),
-                color: KsnColors.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(KsnRadius.md),
-                  side: const BorderSide(color: KsnColors.outlineVariant),
+      child: RefreshIndicator(
+        color: KsnColors.primary,
+        onRefresh: _refresh,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, kDockInset + 24),
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                if (provinces.length > 1)
+                  PopupMenuButton<String>(
+                    onSelected: (v) => setState(() => _province = v),
+                    offset: const Offset(0, 40),
+                    color: KsnColors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(KsnRadius.md),
+                      side: const BorderSide(color: KsnColors.outlineVariant),
+                    ),
+                    itemBuilder: (_) => [
+                      for (final p in provinces)
+                        PopupMenuItem(
+                          value: p,
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(p, style: KsnText.bodyMd)),
+                              if (p == province)
+                                const Icon(
+                                  Icons.check,
+                                  size: 18,
+                                  color: KsnColors.primary,
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: _locationLabel(province),
+                  )
+                else
+                  _locationLabel(province),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    KsnIconButton(
+                      Icons.notifications_none,
+                      filled: true,
+                      onTap: () => context.push('/notifications'),
+                    ),
+                    if (unread > 0)
+                      Positioned(
+                        right: 6,
+                        top: 6,
+                        child: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: KsnColors.error,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: KsnColors.surface, width: 1.5),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                itemBuilder: (_) => [
-                  for (final p in ['Negros Occidental', 'Negros Oriental'])
-                    PopupMenuItem(
-                      value: p,
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => context.push('/search'),
+                    child: Container(
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: KsnColors.surfaceLow,
+                        borderRadius: BorderRadius.circular(KsnRadius.md),
+                        border: Border.all(color: KsnColors.outlineVariant),
+                      ),
                       child: Row(
                         children: [
-                          Expanded(child: Text(p, style: KsnText.bodyMd)),
-                          if (p == _province)
-                            const Icon(
-                              Icons.check,
-                              size: 18,
-                              color: KsnColors.primary,
+                          const Icon(
+                            Icons.search,
+                            size: 20,
+                            color: KsnColors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Search city, barangay, or lot type',
+                              style: KsnText.bodyMd.colored(KsnColors.outline),
+                              overflow: TextOverflow.ellipsis,
                             ),
+                          ),
                         ],
                       ),
                     ),
-                ],
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.location_on,
-                      size: 22,
-                      color: KsnColors.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(_province, style: KsnText.titleMd),
-                    const Icon(Icons.expand_more, size: 22),
-                  ],
+                  ),
                 ),
-              ),
-              KsnIconButton(
-                Icons.notifications_none,
-                filled: true,
-                onTap: () => context.push('/notifications'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => context.push('/search'),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () => context.push('/filter-sheet'),
                   child: Container(
+                    width: 48,
                     height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(
-                      color: KsnColors.surfaceLow,
+                      color: KsnColors.primary,
                       borderRadius: BorderRadius.circular(KsnRadius.md),
-                      border: Border.all(color: KsnColors.outlineVariant),
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.search,
-                          size: 20,
-                          color: KsnColors.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Search city, barangay, or lot size',
-                            style: KsnText.bodyMd.colored(KsnColors.outline),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
+                    child: const Icon(Icons.tune, size: 22, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            listingsAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: KsnLoading(),
+              ),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: KsnErrorView(
+                  message: repositoryErrorMessage(
+                    e,
+                    'Unable to load lots. Check your connection and try again.',
+                  ),
+                  onRetry: () => ref.read(listingsProvider.notifier).refresh(),
+                ),
+              ),
+              data: (all) {
+                if (all.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: KsnEmptyView(
+                      message: 'No active lots are listed right now. Pull down to refresh.',
+                      icon: Icons.landscape_outlined,
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => context.push('/filter-sheet'),
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: KsnColors.primary,
-                    borderRadius: BorderRadius.circular(KsnRadius.md),
-                  ),
-                  child: const Icon(Icons.tune, size: 22, color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < 4; i++) ...[
-                  KsnChip(
-                    ['Lots', 'House & Lot', 'Farm', 'Commercial'][i],
-                    selected: _category == i,
-                    onTap: () {
-                      setState(() => _category = i);
-                      context.push('/results');
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: _body(all, nextVisit, visitLot),
+                );
+              },
             ),
-          ),
-          const SizedBox(height: 24),
-          KsnSectionHeader(
-            'Featured lots',
-            action: 'See all',
-            onAction: () => context.push('/results'),
-          ),
-          const SizedBox(height: 12),
-          // Cards size to their own content: a hardcoded height here overflows
-          // as soon as the system text scale changes the label line heights.
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < featured.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 12),
-                  _lotCard(
-                    context,
-                    ref,
-                    featured[i],
-                    width: 280,
-                    aspect: 16 / 10,
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text('Browse by city', style: KsnText.headlineSm),
-          const SizedBox(height: 12),
-          // Chips size to their own height, so scaled text is never clipped.
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final c in cityChips) ...[
-                  KsnChip(
-                    c,
-                    icon: Icons.location_city_outlined,
-                    onTap: () => context.push('/results'),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          KsnSectionHeader(
-            'Newly listed',
-            action: 'View all',
-            onAction: () => context.push('/results'),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _newCard(context, lots[2], 'Bago City · Agricultural'),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _newCard(context, lots[3], 'Valencia · Highland Lot'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Text('Top agent teams', style: KsnText.headlineSm),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final a in agents)
-                Expanded(
-                  child: Column(
-                    children: [
-                      Stack(
-                        children: [
-                          KsnAvatar(asset: a.avatarAsset, size: 64),
-                          Positioned(
-                            right: 0,
-                            bottom: 0,
-                            child: Container(
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.verified,
-                                size: 18,
-                                color: KsnColors.primary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        a.agency,
-                        style: KsnText.labelMd,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '${a.activeLots} lots',
-                        style: KsnText.labelSm.variant,
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          KsnSectionHeader(
-            'Map pins nearby',
-            action: 'Open map',
-            onAction: () => context.go('/buyer/map'),
-          ),
-          const SizedBox(height: 4),
-          Text('4 verified lots', style: KsnText.bodyMd.variant),
-          const SizedBox(height: 12),
-          GestureDetector(
-            onTap: () => context.go('/buyer/map'),
-            child: Container(
-              height: 160,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(KsnRadius.lg),
-                border: Border.all(color: KsnColors.outlineVariant),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: const IgnorePointer(
-                child: KsnMapCanvas(
-                  lotIds: [
-                    'silay-500',
-                    'bacolod-1200',
-                    'bago-2400',
-                    'valencia-750',
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          KsnCard(
-            color: KsnColors.primaryContainer.withValues(alpha: .4),
-            borderColor: KsnColors.primaryContainer,
-            onTap: () => context.push('/profile/visits'),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.event_available_outlined,
-                  color: KsnColors.primary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Upcoming Site Visit',
-                        style: KsnText.labelMd.variant,
-                      ),
-                      Text('Wed, Dec 9 · 10:30 AM', style: KsnText.titleMd),
-                      Text(
-                        '${lotById(visit.lotId).locationLine.replaceFirst('Brgy. ', 'Brgy. ')} with ${agentById(visit.agentId).name}',
-                        style: KsnText.labelMd.variant,
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _newCard(BuildContext context, LotListing l, String sub) =>
+  Widget _locationLabel(String province) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Icon(Icons.location_on, size: 22, color: KsnColors.primary),
+      const SizedBox(width: 4),
+      Text(province, style: KsnText.titleMd),
+      if (ref.watch(listingProvincesProvider).length > 1)
+        const Icon(Icons.expand_more, size: 22),
+    ],
+  );
+
+  List<Widget> _body(
+    List<Listing> all,
+    Viewing? nextVisit,
+    Listing? visitLot,
+  ) {
+    final featured = ref.watch(featuredListingsProvider);
+    final rail = featured.isNotEmpty ? featured : all;
+    final cities = <String>[];
+    for (final c in kCityList) {
+      if (all.any((l) => l.city == c)) cities.add(c);
+    }
+    for (final l in all) {
+      if (l.city.isNotEmpty && !cities.contains(l.city)) cities.add(l.city);
+    }
+    final types = <String>[];
+    for (final l in all) {
+      if (l.propertyType.isNotEmpty && !types.contains(l.propertyType)) {
+        types.add(l.propertyType);
+      }
+    }
+    final typeOptions = <String?>[null, ...types];
+    final category = _category.clamp(0, typeOptions.length - 1);
+    final newly = ref.watch(newListingsProvider).take(2).toList();
+
+    return [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < typeOptions.length; i++) ...[
+              KsnChip(
+                typeOptions[i] ?? 'All lots',
+                selected: category == i,
+                onTap: () {
+                  setState(() => _category = i);
+                  final t = typeOptions[i];
+                  final f = ref.read(listingFiltersProvider);
+                  ref
+                      .read(listingFiltersProvider.notifier)
+                      .set(f.copyWith(types: t == null ? <String>{} : {t}));
+                  context.push('/results');
+                },
+              ),
+              const SizedBox(width: 8),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 24),
+      KsnSectionHeader(
+        featured.isNotEmpty ? 'Featured lots' : 'Available lots',
+        action: 'See all (${all.length})',
+        onAction: () {
+          ref.read(listingFiltersProvider.notifier).clear();
+          context.push('/results');
+        },
+      ),
+      const SizedBox(height: 12),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < rail.length; i++) ...[
+              if (i > 0) const SizedBox(width: 12),
+              _lotCard(
+                context,
+                ref,
+                rail[i],
+                width: 280,
+                aspect: 16 / 10,
+              ),
+            ],
+          ],
+        ),
+      ),
+      if (cities.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        Text('Browse by city', style: KsnText.headlineSm),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final c in cities) ...[
+                KsnChip(
+                  '$c (${cityCount(c, all)})',
+                  icon: Icons.location_city_outlined,
+                  onTap: () {
+                    final f = ref.read(listingFiltersProvider);
+                    ref
+                        .read(listingFiltersProvider.notifier)
+                        .set(f.copyWith(cities: {c}));
+                    context.push('/results');
+                  },
+                ),
+                const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+      ],
+      if (newly.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        KsnSectionHeader(
+          'Newly listed',
+          action: 'View all',
+          onAction: () {
+            final f = ref.read(listingFiltersProvider);
+            ref
+                .read(listingFiltersProvider.notifier)
+                .set(f.copyWith(types: <String>{}, cities: <String>{}));
+            context.push('/results');
+          },
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < newly.length; i++) ...[
+              if (i > 0) const SizedBox(width: 12),
+              Expanded(child: _newCard(newly[i])),
+            ],
+          ],
+        ),
+      ],
+      const SizedBox(height: 24),
+      KsnSectionHeader(
+        'Map pins',
+        action: 'Open map',
+        onAction: () => context.go('/buyer/map'),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        '${all.length} active ${all.length == 1 ? 'lot' : 'lots'} plotted by exact or approximate location',
+        style: KsnText.bodyMd.variant,
+      ),
+      const SizedBox(height: 12),
       GestureDetector(
-        onTap: () => context.push('/property/${l.id}'),
+        onTap: () => context.go('/buyer/map'),
         child: Container(
+          height: 160,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(KsnRadius.lg),
             border: Border.all(color: KsnColors.outlineVariant),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: IgnorePointer(
+            child: LiveListingsMap(listings: all, interactive: false),
+          ),
+        ),
+      ),
+      if (nextVisit != null) ...[
+        const SizedBox(height: 24),
+        KsnCard(
+          color: KsnColors.primaryContainer.withValues(alpha: .4),
+          borderColor: KsnColors.primaryContainer,
+          onTap: () => context.push('/profile/visits'),
+          child: Row(
             children: [
-              AspectRatio(
-                aspectRatio: 4 / 3,
-                child: Image.asset(
-                  l.cover,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                ),
+              const Icon(
+                Icons.event_available_outlined,
+                color: KsnColors.primary,
               ),
-              Padding(
-                padding: const EdgeInsets.all(10),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('Upcoming site visit', style: KsnText.labelMd.variant),
                     Text(
-                      php(l.pricePhp),
-                      style: KsnText.titleMd.tabular.colored(KsnColors.primary),
+                      formatVisitWhen(nextVisit.dateKey, nextVisit.time),
+                      style: KsnText.titleMd,
                     ),
-                    const SizedBox(height: 4),
-                    KsnPill(
-                      l.tag == 'Price Reduced' ? 'Tax Dec' : 'Clean Title',
-                      icon: Icons.verified,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      sub,
-                      style: KsnText.labelSm.variant,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(sqm(l.areaSqm), style: KsnText.labelMd.tabular),
+                    if (visitLot != null)
+                      Text(
+                        '${visitLot.locationLine} · ${nextVisit.isConfirmed ? 'Confirmed' : 'Awaiting confirmation'}',
+                        style: KsnText.labelMd.variant,
+                      ),
                   ],
                 ),
               ),
+              const Icon(Icons.chevron_right),
             ],
           ),
         ),
-      );
+      ],
+    ];
+  }
+
+  Widget _newCard(Listing l) => GestureDetector(
+    onTap: () => context.push('/property/${l.id}'),
+    child: Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(KsnRadius.lg),
+        border: Border.all(color: KsnColors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 4 / 3,
+            child: KsnImage(l.cover, width: double.infinity),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  listingPrice(l),
+                  style: KsnText.titleMd.tabular.colored(KsnColors.primary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                KsnPill(
+                  l.isVerified ? 'Verified' : l.propertyType,
+                  icon: l.isVerified ? Icons.verified : Icons.sell_outlined,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${l.cityShort} · ${l.propertyType}',
+                  style: KsnText.labelSm.variant,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  sqm(l.areaSqm.round()),
+                  style: KsnText.labelMd.tabular,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Listing? _findListing(List<Listing> all, String id) {
+  for (final l in all) {
+    if (l.id == id) return l;
+  }
+  return null;
 }
 
 // ───────────────────────── Search ─────────────────────────
@@ -408,19 +521,7 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _c = TextEditingController();
-  final _recent = <(String, String)>[
-    ('Silay City · Clean Title', 'Residential · 300–800 sqm'),
-    ('Agricultural lot in Bago City', 'Farm · 1+ hectare'),
-    ('Beachfront Dauin', 'Negros Oriental · TCT'),
-  ];
-
-  static const _suggestions = [
-    ('Brgy. Guinhalaran, Silay City', 'Negros Occidental', '34 lots'),
-    ('Brgy. Mandalagan, Bacolod City', 'Negros Occidental', '52 lots'),
-    ('Brgy. Ma-ao, Bago City', 'Negros Occidental', '19 lots'),
-    ('Brgy. Palinpinon, Valencia', 'Negros Oriental', '24 lots'),
-    ('Brgy. Masaplod, Dauin', 'Negros Oriental', '15 lots'),
-  ];
+  final _recent = <String>[];
 
   @override
   void dispose() {
@@ -428,163 +529,225 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
-  void _go(String q) {
-    final f = ref.read(listingFilterProvider);
-    ref.read(listingFilterProvider.notifier).set(f.copyWith(query: ''));
+  void _go(String q, {String? queryValue}) {
+    final value = (queryValue ?? q).trim();
+    final f = ref.read(listingFiltersProvider);
+    ref
+        .read(listingFiltersProvider.notifier)
+        .set(f.copyWith(query: value));
+    if (q.trim().isNotEmpty && !_recent.contains(q.trim())) {
+      setState(() => _recent.insert(0, q.trim()));
+    }
     context.push('/results');
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 20, 8),
-            child: Row(
-              children: [
-                // Results can be the entry point (deep link or --route), so a
-                // bare pop would throw there.
-                KsnIconButton(
-                  Icons.arrow_back,
-                  onTap: () => ksnPop(context),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: TextField(
-                    controller: _c,
-                    autofocus: false,
-                    textInputAction: TextInputAction.search,
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: _go,
-                    style: KsnText.bodyLg,
-                    decoration: InputDecoration(
-                      hintText: 'Search city, barangay, or lot size',
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      suffixIcon: _c.text.isEmpty
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.close, size: 18),
-                              onPressed: () => setState(_c.clear),
-                            ),
-                      constraints: const BoxConstraints(minHeight: 48),
+  Widget build(BuildContext context) {
+    final all = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final typed = _c.text.trim().toLowerCase();
+
+    final cities = <String>[];
+    final barangays = <String>[];
+    final types = <String>[];
+    for (final l in all) {
+      if (l.city.isNotEmpty && !cities.contains(l.city)) cities.add(l.city);
+      final b = l.barangay?.trim() ?? '';
+      if (b.isNotEmpty && !barangays.contains(b)) barangays.add(b);
+      if (l.propertyType.isNotEmpty && !types.contains(l.propertyType)) {
+        types.add(l.propertyType);
+      }
+    }
+
+    final cityMatches = cities
+        .where((c) => typed.isEmpty || c.toLowerCase().contains(typed))
+        .toList();
+    final barangayMatches = barangays
+        .where((b) => typed.isEmpty || b.toLowerCase().contains(typed))
+        .toList();
+    final typeMatches = types
+        .where((t) => typed.isEmpty || t.toLowerCase().contains(typed))
+        .toList();
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 20, 8),
+              child: Row(
+                children: [
+                  KsnIconButton(
+                    Icons.arrow_back,
+                    onTap: () => ksnPop(context),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: TextField(
+                      controller: _c,
+                      autofocus: false,
+                      textInputAction: TextInputAction.search,
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (v) => _go(v),
+                      style: KsnText.bodyLg,
+                      decoration: InputDecoration(
+                        hintText: 'Search city, barangay, or lot type',
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon: _c.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () => setState(_c.clear),
+                              ),
+                        constraints: const BoxConstraints(minHeight: 48),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: () => _go(_c.text),
-                  child: Text(
-                    'Go',
-                    style: KsnText.labelLg.colored(KsnColors.primary),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () => _go(_c.text),
+                    child: Text(
+                      'Go',
+                      style: KsnText.labelLg.colored(KsnColors.primary),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                KsnIconButton(
-                  Icons.tune,
-                  onTap: () => context.push('/filter-sheet'),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  KsnIconButton(
+                    Icons.tune,
+                    onTap: () => context.push('/filter-sheet'),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              children: [
-                if (_recent.isNotEmpty) ...[
-                  KsnSectionHeader(
-                    'Recent searches',
-                    action: 'Clear all',
-                    onAction: () => setState(_recent.clear),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final r in _recent.toList())
-                    InkWell(
-                      onTap: () => _go(r.$1),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.history,
-                              size: 22,
-                              color: KsnColors.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    r.$1,
-                                    style: KsnText.titleMd.copyWith(
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                  Text(r.$2, style: KsnText.labelMd.variant),
-                                ],
-                              ),
-                            ),
-                            GestureDetector(
-                              onTap: () => setState(() => _recent.remove(r)),
-                              child: const Icon(
-                                Icons.close,
-                                size: 18,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                children: [
+                  if (_recent.isNotEmpty) ...[
+                    KsnSectionHeader(
+                      'Recent searches',
+                      action: 'Clear all',
+                      onAction: () => setState(_recent.clear),
+                    ),
+                    const SizedBox(height: 4),
+                    for (final r in _recent.toList())
+                      InkWell(
+                        onTap: () => _go(r),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.history,
+                                size: 22,
                                 color: KsnColors.onSurfaceVariant,
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 16),
-                ],
-                Text(
-                  'Suggested cities and barangays',
-                  style: KsnText.headlineSm,
-                ),
-                const SizedBox(height: 8),
-                for (final s in _suggestions)
-                  InkWell(
-                    onTap: () => _go(s.$1),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: KsnColors.surfaceLow,
-                              borderRadius: BorderRadius.circular(KsnRadius.md),
-                            ),
-                            child: const Icon(
-                              Icons.location_on_outlined,
-                              size: 20,
-                              color: KsnColors.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.$1,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  r,
                                   style: KsnText.titleMd.copyWith(fontSize: 15),
                                 ),
-                                Text(s.$2, style: KsnText.labelMd.variant),
-                              ],
-                            ),
+                              ),
+                              GestureDetector(
+                                onTap: () => setState(() => _recent.remove(r)),
+                                child: const Icon(
+                                  Icons.close,
+                                  size: 18,
+                                  color: KsnColors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(s.$3, style: KsnText.labelMd.variant),
-                        ],
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                  ],
+                  Text(
+                    'Suggested cities and barangays',
+                    style: KsnText.headlineSm,
+                  ),
+                  const SizedBox(height: 8),
+                  for (final c in cityMatches)
+                    _suggestion(
+                      c,
+                      'City',
+                      '${cityCount(c, all)} ${cityCount(c, all) == 1 ? 'lot' : 'lots'}',
+                      () => _go(c, queryValue: c),
+                    ),
+                  for (final b in barangayMatches)
+                    _suggestion(
+                      b,
+                      'Barangay',
+                      '${all.where((l) => l.barangay == b).length} lots',
+                      () => _go(b, queryValue: b),
+                    ),
+                  if (typeMatches.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text('Property types', style: KsnText.headlineSm),
+                    const SizedBox(height: 8),
+                    for (final t in typeMatches)
+                      _suggestion(
+                        t,
+                        'Land type',
+                        '${typeCount(t, all)} lots',
+                        () => _go(t, queryValue: t),
+                      ),
+                  ],
+                  if (all.isNotEmpty &&
+                      cityMatches.isEmpty &&
+                      barangayMatches.isEmpty &&
+                      typeMatches.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        'No suggested place matches “${_c.text.trim()}”.',
+                        style: KsnText.bodyMd.variant,
                       ),
                     ),
-                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _suggestion(
+    String primary,
+    String secondary,
+    String trailing,
+    VoidCallback onTap,
+  ) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: KsnColors.surfaceLow,
+              borderRadius: BorderRadius.circular(KsnRadius.md),
+            ),
+            child: const Icon(
+              Icons.location_on_outlined,
+              size: 20,
+              color: KsnColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(primary, style: KsnText.titleMd.copyWith(fontSize: 15)),
+                Text(secondary, style: KsnText.labelMd.variant),
               ],
             ),
           ),
+          Text(trailing, style: KsnText.labelMd.variant),
         ],
       ),
     ),
@@ -600,228 +763,191 @@ class FilterSheetScreen extends ConsumerStatefulWidget {
 }
 
 class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
-  late RangeValues _price;
-  late Set<String> _land, _title;
-  bool _hectare = false;
-  final _access = <String>{};
+  late Set<String> _cities, _types;
+  late double _maxPrice;
+  late int _minArea;
 
   @override
   void initState() {
     super.initState();
-    final f = ref.read(listingFilterProvider);
-    _price = RangeValues(500000, f.maxPrice.toDouble());
-    _land = {...f.landTypes};
-    _title = {...f.titleTypes};
+    final f = ref.read(listingFiltersProvider);
+    _cities = {...f.cities};
+    _types = {...f.types};
+    _maxPrice = f.maxPrice.clamp(kMinPrice, kMaxPrice).toDouble();
+    _minArea = f.minArea;
   }
 
-  String _short(double v) => v >= 15000000 ? '₱15M+' : phpShort(v);
+  ListingFilters get _draft => ListingFilters(
+    query: ref.read(listingFiltersProvider).query,
+    cities: {..._cities},
+    types: {..._types},
+    maxPrice: _maxPrice.round(),
+    minArea: _minArea,
+  );
 
   @override
-  Widget build(BuildContext context) => KsnOverlay(
-    bottom: true,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const KsnSheetHandle(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 12, 0),
-          child: Row(
-            children: [
-              Expanded(child: Text('Filters', style: KsnText.headlineSm)),
-              KsnIconButton(Icons.close, onTap: () => ksnPop(context)),
-            ],
-          ),
-        ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final listings = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final resultCount = applyListingFilters(
+      listings,
+      _draft,
+      ListingSort.newest,
+    ).length;
+    final priceAtMax = _maxPrice.round() >= kMaxPrice;
+
+    return KsnOverlay(
+      bottom: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const KsnSheetHandle(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 12, 0),
+            child: Row(
               children: [
-                Text('Price range', style: KsnText.titleMd),
-                const SizedBox(height: 4),
-                Text(
-                  '${_short(_price.start)} – ${_short(_price.end)}',
-                  style: KsnText.labelLg.tabular.colored(KsnColors.primary),
-                ),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: KsnColors.primary,
-                    inactiveTrackColor: KsnColors.surfaceHigh,
-                    thumbColor: KsnColors.primary,
-                    overlayColor: KsnColors.primary.withValues(alpha: .12),
-                  ),
-                  child: RangeSlider(
-                    min: 500000,
-                    max: 15000000,
-                    values: _price,
-                    onChanged: (v) => setState(() => _price = v),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('₱500K', style: KsnText.labelSm.variant),
-                    Text('₱15M+', style: KsnText.labelSm.variant),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Text('Lot area', style: KsnText.titleMd),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    KsnChip(
-                      'sqm',
-                      selected: !_hectare,
-                      onTap: () => setState(() => _hectare = false),
-                    ),
-                    const SizedBox(width: 8),
-                    KsnChip(
-                      'hectare',
-                      selected: _hectare,
-                      onTap: () => setState(() => _hectare = true),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: KsnTextField(
-                        hint: 'Min area',
-                        keyboardType: TextInputType.number,
-                        suffix: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Text(
-                            _hectare ? 'ha' : 'sqm',
-                            style: KsnText.labelSm.variant,
+                Expanded(child: Text('Filters', style: KsnText.headlineSm)),
+                KsnIconButton(Icons.close, onTap: () => ksnPop(context)),
+              ],
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('City', style: KsnText.titleMd),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final c in kCityList)
+                        KsnChip(
+                          '$c (${cityCount(c, listings)})',
+                          selected: _cities.contains(c),
+                          onTap: () => setState(
+                            () => _cities.contains(c)
+                                ? _cities.remove(c)
+                                : _cities.add(c),
                           ),
                         ),
-                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Maximum price', style: KsnText.titleMd),
+                  const SizedBox(height: 4),
+                  Text(
+                    priceAtMax
+                        ? 'Any price'
+                        : 'Up to ${phpShort(_maxPrice)}',
+                    style: KsnText.labelLg.tabular.colored(KsnColors.primary),
+                  ),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: KsnColors.primary,
+                      inactiveTrackColor: KsnColors.surfaceHigh,
+                      thumbColor: KsnColors.primary,
+                      overlayColor: KsnColors.primary.withValues(alpha: .12),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: KsnTextField(
-                        hint: 'Max area',
-                        keyboardType: TextInputType.number,
-                        suffix: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Text(
-                            _hectare ? 'ha' : 'sqm',
-                            style: KsnText.labelSm.variant,
+                    child: Slider(
+                      min: kMinPrice.toDouble(),
+                      max: kMaxPrice.toDouble(),
+                      divisions: 19,
+                      value: _maxPrice,
+                      onChanged: (v) => setState(() => _maxPrice = v),
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(phpShort(kMinPrice), style: KsnText.labelSm.variant),
+                      Text('${phpShort(kMaxPrice)}+', style: KsnText.labelSm.variant),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Minimum lot area', style: KsnText.titleMd),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final o in kAreaOptions)
+                        KsnChip(
+                          o.label,
+                          selected: _minArea == o.value,
+                          onTap: () => setState(() => _minArea = o.value),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Property type', style: KsnText.titleMd),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in kPropertyTypeValues)
+                        KsnChip(
+                          t,
+                          selected: _types.contains(t),
+                          onTap: () => setState(
+                            () => _types.contains(t)
+                                ? _types.remove(t)
+                                : _types.add(t),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              12 + MediaQuery.of(context).padding.bottom,
+            ),
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: KsnColors.outlineVariant)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: KsnButton(
+                    label: 'Reset',
+                    style: KsnButtonStyle.outlined,
+                    onPressed: () => setState(() {
+                      _cities.clear();
+                      _types.clear();
+                      _maxPrice = kMaxPrice.toDouble();
+                      _minArea = 0;
+                    }),
+                  ),
                 ),
-                const SizedBox(height: 20),
-                Text('Land type', style: KsnText.titleMd),
-                const SizedBox(height: 8),
-                _multi([
-                  'Residential',
-                  'Agricultural',
-                  'Commercial',
-                  'Beachfront',
-                  'Farm',
-                ], _land),
-                const SizedBox(height: 20),
-                Text('Title type', style: KsnText.titleMd),
-                const SizedBox(height: 8),
-                _multi(['TCT', 'OCT', 'Tax Declaration'], _title),
-                const SizedBox(height: 20),
-                Text('Access & utilities', style: KsnText.titleMd),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (label, icon) in [
-                      ('Road access', Icons.directions_car_outlined),
-                      ('Water', Icons.water_drop_outlined),
-                      ('Electricity', Icons.bolt_outlined),
-                    ])
-                      KsnChip(
-                        label,
-                        icon: icon,
-                        selected: _access.contains(label),
-                        onTap: () => setState(
-                          () => _access.contains(label)
-                              ? _access.remove(label)
-                              : _access.add(label),
-                        ),
-                      ),
-                  ],
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 3,
+                  child: KsnButton(
+                    label:
+                        'Show $resultCount ${resultCount == 1 ? 'result' : 'results'}',
+                    onPressed: () {
+                      ref.read(listingFiltersProvider.notifier).set(_draft);
+                      ksnPop(context);
+                      context.push('/results');
+                    },
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-        Container(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            12,
-            20,
-            12 + MediaQuery.of(context).padding.bottom,
-          ),
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: KsnColors.outlineVariant)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: KsnButton(
-                  label: 'Reset',
-                  style: KsnButtonStyle.outlined,
-                  onPressed: () => setState(() {
-                    _price = const RangeValues(500000, 15000000);
-                    _land.clear();
-                    _title.clear();
-                    _access.clear();
-                  }),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 3,
-                child: KsnButton(
-                  label: 'Show 86 results',
-                  onPressed: () {
-                    ref
-                        .read(listingFilterProvider.notifier)
-                        .set(
-                          ListingFilter(
-                            maxPrice: _price.end.round(),
-                            landTypes: _land,
-                            titleTypes: _title,
-                          ),
-                        );
-                    ksnPop(context);
-                    context.push('/results');
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _multi(List<String> options, Set<String> sel) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final o in options)
-        KsnChip(
-          o,
-          selected: sel.contains(o),
-          onTap: () =>
-              setState(() => sel.contains(o) ? sel.remove(o) : sel.add(o)),
-        ),
-    ],
-  );
+        ],
+      ),
+    );
+  }
 }
 
 // ───────────────────────── Results list ─────────────────────────
@@ -833,29 +959,24 @@ class ResultsListScreen extends ConsumerStatefulWidget {
 }
 
 class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
-  static const _sorts = [
-    'Recommended',
-    'Price: Low to High',
-    'Price: High to Low',
-    'Area: Largest first',
-  ];
-  String _sort = _sorts.first;
+  ListingSort _sort = ListingSort.newest;
 
   @override
   Widget build(BuildContext context) {
-    final filter = ref.watch(listingFilterProvider);
-    final items = applyListingFilter(filter);
-    switch (_sort) {
-      case 'Price: Low to High':
-        items.sort((a, b) => a.pricePhp.compareTo(b.pricePhp));
-      case 'Price: High to Low':
-        items.sort((a, b) => b.pricePhp.compareTo(a.pricePhp));
-      case 'Area: Largest first':
-        items.sort((a, b) => b.areaSqm.compareTo(a.areaSqm));
-    }
+    final filter = ref.watch(listingFiltersProvider);
+    final listingsAsync = ref.watch(listingsProvider);
+    final items = applyListingFilters(
+      listingsAsync.valueOrNull ?? const <Listing>[],
+      filter,
+      _sort,
+    );
+    final countLabel = listingsAsync.isLoading
+        ? 'Loading…'
+        : '${items.length} ${items.length == 1 ? 'active lot' : 'active lots'}';
+
     return KsnPage(
-      title: 'Silay & Bacolod',
-      subtitle: '86 verified lots',
+      title: _resultsTitle(filter),
+      subtitle: countLabel,
       onBack: () => ksnPop(context),
       scroll: false,
       padding: EdgeInsets.zero,
@@ -872,14 +993,15 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: Row(
               children: [
-                PopupMenuButton<String>(
+                PopupMenuButton<ListingSort>(
+                  initialValue: _sort,
                   onSelected: (v) => setState(() => _sort = v),
                   color: KsnColors.surface,
                   itemBuilder: (_) => [
-                    for (final s in _sorts)
+                    for (final s in ListingSort.values)
                       PopupMenuItem(
                         value: s,
-                        child: Text(s, style: KsnText.bodyMd),
+                        child: Text(s.label, style: KsnText.bodyMd),
                       ),
                   ],
                   child: Container(
@@ -896,7 +1018,7 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
                       children: [
                         const Icon(Icons.sort, size: 18),
                         const SizedBox(width: 6),
-                        Text('Sort: $_sort', style: KsnText.labelMd),
+                        Text('Sort: ${_sort.label}', style: KsnText.labelMd),
                       ],
                     ),
                   ),
@@ -923,26 +1045,134 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
               ],
             ),
           ),
+          if (!filter.isEmpty) _activeFilterBar(filter),
           Expanded(
-            child: items.isEmpty
-                ? Center(
-                    child: Text(
-                      'No lots match your filters.',
-                      style: KsnText.bodyMd.variant,
+            child: listingsAsync.when(
+              loading: () => const KsnLoading(),
+              error: (e, _) => KsnErrorView(
+                message: repositoryErrorMessage(
+                  e,
+                  'Unable to load lots. Check your connection and try again.',
+                ),
+                onRetry: () => ref.read(listingsProvider.notifier).refresh(),
+              ),
+              data: (all) {
+                if (items.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const KsnEmptyView(
+                          message: 'No lots match your filters.',
+                        ),
+                        if (!filter.isEmpty)
+                          KsnButton(
+                            label: 'Clear filters',
+                            style: KsnButtonStyle.outlined,
+                            height: 44,
+                            expand: false,
+                            onPressed: () => ref
+                                .read(listingFiltersProvider.notifier)
+                                .clear(),
+                          ),
+                      ],
                     ),
-                  )
-                : ListView.separated(
+                  );
+                }
+                return RefreshIndicator(
+                  color: KsnColors.primary,
+                  onRefresh: () =>
+                      ref.read(listingsProvider.notifier).refresh(),
+                  child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                     itemCount: items.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 16),
                     itemBuilder: (c, i) =>
                         _lotCard(c, ref, items[i], perSqm: true),
                   ),
+                );
+              },
+            ),
           ),
         ],
       ),
     );
   }
+
+  Widget _activeFilterBar(ListingFilters filter) {
+    final notifier = ref.read(listingFiltersProvider.notifier);
+    final chips = <Widget>[
+      if (filter.query.trim().isNotEmpty)
+        _filterChip(
+          '“${filter.query.trim()}”',
+          () => notifier.set(filter.copyWith(query: '')),
+        ),
+      for (final c in filter.cities)
+        _filterChip(
+          c,
+          () => notifier.set(
+            filter.copyWith(cities: {...filter.cities}..remove(c)),
+          ),
+        ),
+      for (final t in filter.types)
+        _filterChip(
+          t,
+          () => notifier.set(
+            filter.copyWith(types: {...filter.types}..remove(t)),
+          ),
+        ),
+      if (filter.maxPrice < kMaxPrice)
+        _filterChip(
+          'Up to ${phpShort(filter.maxPrice)}',
+          () => notifier.set(filter.copyWith(maxPrice: kMaxPrice)),
+        ),
+      if (filter.minArea > 0)
+        _filterChip(
+          '${sqm(filter.minArea)}+',
+          () => notifier.set(filter.copyWith(minArea: 0)),
+        ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final chip in chips) ...[chip, const SizedBox(width: 8)],
+              GestureDetector(
+                onTap: notifier.clear,
+                child: Text(
+                  'Clear all',
+                  style: KsnText.labelMd.colored(KsnColors.primary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filterChip(String label, VoidCallback onRemove) => GestureDetector(
+    onTap: onRemove,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: KsnColors.primaryContainer.withValues(alpha: .4),
+        borderRadius: BorderRadius.circular(KsnRadius.full),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: KsnText.labelSm),
+          const SizedBox(width: 4),
+          const Icon(Icons.close, size: 14),
+        ],
+      ),
+    ),
+  );
 
   Widget _toggle(
     IconData icon,
@@ -979,63 +1209,60 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
 
 // ───────────────────────── Notifications ─────────────────────────
 
-class NotificationsScreen extends StatefulWidget {
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
   @override
-  State<NotificationsScreen> createState() => _NotificationsScreenState();
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   int _tab = 0;
-  bool _allRead = false;
 
-  static const _items = [
-    (
-      Icons.trending_down,
-      'Price drop in Valencia',
-      '750 sqm Highland View Lot reduced by ₱150,000 (now ₱1,950,000).',
-      '2 hours ago',
-      1,
-      '/property/valencia-750',
-    ),
-    (
-      Icons.event_available_outlined,
-      'Site visit confirmed',
-      'Silay 500 sqm lot viewing set for Wed, Dec 9 at 10:30 AM.',
-      'Yesterday',
-      2,
-      '/profile/visits',
-    ),
-    (
-      Icons.chat_bubble_outline,
-      'New message from Clarisse',
-      '“I attached the certified TCT copy and barangay road map.”',
-      '2 days ago',
-      0,
-      '/messages',
-    ),
-    (
-      Icons.notifications_active_outlined,
-      'New lot matching your alert',
-      '600 sqm Clean Title residential lot listed in Talisay City.',
-      '4 days ago',
-      0,
-      '/results',
-    ),
-  ];
+  IconData _iconFor(String type) {
+    final t = type.toLowerCase();
+    if (t.contains('price')) return Icons.trending_down;
+    if (t.contains('visit') || t.contains('viewing') || t.contains('schedule')) {
+      return Icons.event_available_outlined;
+    }
+    if (t.contains('message') || t.contains('inquiry') || t.contains('chat')) {
+      return Icons.chat_bubble_outline;
+    }
+    if (t.contains('listing')) return Icons.notifications_active_outlined;
+    return Icons.notifications_none;
+  }
+
+  Future<void> _open(AppNotification n) async {
+    await ref.read(notificationsProvider.notifier).markRead(n.id);
+    final href = n.href;
+    if (!mounted || href == null) return;
+    if (!href.startsWith('/')) return;
+    if (href.startsWith('/agent')) return;
+    context.push(href);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final shown = _items.where((e) => _tab == 0 || e.$5 == _tab).toList();
+    final async = ref.watch(notificationsProvider);
+    final all = async.valueOrNull ?? const <AppNotification>[];
+    final unread = ref.watch(unreadNotificationsProvider);
+    final shown = _tab == 0
+        ? all
+        : all.where((n) => !n.read).toList();
+
     return KsnPage(
       title: 'Notifications',
       onBack: () => ksnPop(context),
       padding: EdgeInsets.zero,
       trailing: TextButton(
-        onPressed: () => setState(() => _allRead = true),
+        onPressed: unread == 0
+            ? null
+            : () => ref.read(notificationsProvider.notifier).markAllRead(),
         child: Text(
           'Mark all read',
-          style: KsnText.labelMd.colored(KsnColors.primary),
+          style: KsnText.labelMd.colored(
+            unread == 0 ? KsnColors.outline : KsnColors.primary,
+          ),
         ),
       ),
       child: Column(
@@ -1043,61 +1270,111 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: KsnTabBarLite(
-              tabs: const ['All (4)', 'Price drops', 'Site visits'],
+              tabs: ['All (${all.length})', 'Unread ($unread)'],
               index: _tab,
               onChanged: (i) => setState(() => _tab = i),
             ),
           ),
-          for (var i = 0; i < shown.length; i++)
-            InkWell(
-              onTap: () => context.push(shown[i].$6),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 16,
+          Expanded(
+            child: async.when(
+              loading: () => const KsnLoading(label: 'Loading notifications…'),
+              error: (e, _) => KsnErrorView(
+                message: repositoryErrorMessage(
+                  e,
+                  'Unable to load notifications.',
                 ),
-                color: !_allRead && shown[i].$5 != 0
-                    ? KsnColors.primaryContainer.withValues(alpha: .2)
-                    : null,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: KsnColors.primaryContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        shown[i].$1,
-                        size: 20,
-                        color: KsnColors.onPrimaryContainer,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            shown[i].$2,
-                            style: KsnText.titleMd.copyWith(fontSize: 15),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(shown[i].$3, style: KsnText.bodyMd.variant),
-                          const SizedBox(height: 4),
-                          Text(
-                            shown[i].$4,
-                            style: KsnText.labelSm.colored(KsnColors.outline),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                onRetry: () => ref.read(notificationsProvider.notifier).refresh(),
               ),
+              data: (_) {
+                if (shown.isEmpty) {
+                  return KsnEmptyView(
+                    message: _tab == 0
+                        ? 'No notifications yet.'
+                        : 'You are all caught up.',
+                    icon: Icons.notifications_none,
+                  );
+                }
+                return RefreshIndicator(
+                  color: KsnColors.primary,
+                  onRefresh: () =>
+                      ref.read(notificationsProvider.notifier).refresh(),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    itemCount: shown.length,
+                    itemBuilder: (c, i) {
+                      final n = shown[i];
+                      return InkWell(
+                        onTap: () => _open(n),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 8, 14),
+                          color: !n.read
+                              ? KsnColors.primaryContainer.withValues(
+                                  alpha: .2,
+                                )
+                              : null,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: const BoxDecoration(
+                                  color: KsnColors.primaryContainer,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  _iconFor(n.type),
+                                  size: 20,
+                                  color: KsnColors.onPrimaryContainer,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      n.title,
+                                      style: KsnText.titleMd.copyWith(
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      n.body,
+                                      style: KsnText.bodyMd.variant,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      relativeTimeLabel(n.createdAt),
+                                      style: KsnText.labelSm.colored(
+                                        KsnColors.outline,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Dismiss',
+                                icon: const Icon(
+                                  Icons.close,
+                                  size: 18,
+                                  color: KsnColors.onSurfaceVariant,
+                                ),
+                                onPressed: () => ref
+                                    .read(notificationsProvider.notifier)
+                                    .dismiss(n.id),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
+          ),
         ],
       ),
     );
@@ -1106,26 +1383,52 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
 // ───────────────────────── Map view ─────────────────────────
 
-class MapViewScreen extends ConsumerWidget {
+class MapViewScreen extends ConsumerStatefulWidget {
   const MapViewScreen({super.key});
+  @override
+  ConsumerState<MapViewScreen> createState() => _MapViewScreenState();
+}
+
+class _MapViewScreenState extends ConsumerState<MapViewScreen> {
+  int _fitToken = 0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final mf = ref.watch(mapFilterProvider);
-    final sel = lotById(ref.watch(selectedMapLotProvider));
+    final filters = ref.watch(listingFiltersProvider);
+    final listingsAsync = ref.watch(listingsProvider);
+    final all = listingsAsync.valueOrNull ?? const <Listing>[];
+    final filtered = applyListingFilters(all, filters, ListingSort.newest);
+    final selectedId = ref.watch(selectedMapLotProvider);
+    final sel = selectedId == null ? null : _findListing(filtered, selectedId);
+    final title = filters.cities.isNotEmpty
+        ? filters.cities.join(' & ')
+        : filters.query.trim().isNotEmpty
+        ? '“${filters.query.trim()}”'
+        : 'All lots';
+
     return Stack(
       children: [
         Positioned.fill(
-          child: KsnMapCanvas(
-            style: mf.mapStyle,
+          child: LiveListingsMap(
+            listings: filtered,
+            selectedId: sel?.id,
+            mapStyle: mf.mapStyle,
             pinDisplay: mf.pinDisplay,
-            boundaries: mf.layers['boundaries'] ?? false,
-            selectedId: sel.id,
-            lotIds: const ['silay-500', 'bacolod-1200', 'bago-2400'],
+            fitToken: _fitToken,
             onPinTap: (id) =>
                 ref.read(selectedMapLotProvider.notifier).select(id),
+            onDeselect: () =>
+                ref.read(selectedMapLotProvider.notifier).select(null),
           ),
         ),
+        if (listingsAsync.isLoading)
+          const Positioned.fill(
+            child: ColoredBox(
+              color: Color(0x66FFFFFF),
+              child: KsnLoading(),
+            ),
+          ),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -1156,11 +1459,16 @@ class MapViewScreen extends ConsumerWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Silay & Bacolod',
+                                  title,
                                   style: KsnText.labelLg,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              Text('86 lots', style: KsnText.labelMd.variant),
+                              Text(
+                                '${filtered.length} ${filtered.length == 1 ? 'lot' : 'lots'}',
+                                style: KsnText.labelMd.variant,
+                              ),
                             ],
                           ),
                         ),
@@ -1179,9 +1487,9 @@ class MapViewScreen extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _mapChip(
-                      Icons.refresh,
-                      'Search this area',
-                      () => showKsnToast(context, 'Showing lots in this area'),
+                      Icons.fit_screen_outlined,
+                      'Fit results',
+                      () => setState(() => _fitToken++),
                     ),
                     _mapChip(
                       Icons.view_list,
@@ -1194,96 +1502,124 @@ class MapViewScreen extends ConsumerWidget {
             ),
           ),
         ),
-        Positioned(
-          right: 16,
-          bottom: kDockInset + 148,
-          child: KsnIconButton(
-            Icons.my_location,
-            filled: true,
-            size: 44,
-            color: KsnColors.primary,
-            onTap: () => showKsnToast(context, 'Centered on your location'),
+        if (filtered.isNotEmpty)
+          Positioned(
+            right: 16,
+            bottom: sel == null ? kDockInset + 8 : kDockInset + 148,
+            child: KsnIconButton(
+              Icons.my_location,
+              filled: true,
+              size: 44,
+              color: KsnColors.primary,
+              onTap: () {
+                ref.read(selectedMapLotProvider.notifier).select(null);
+                setState(() => _fitToken++);
+              },
+            ),
           ),
-        ),
         Positioned(
           left: 16,
-          right: 16,
           bottom: kDockInset,
-          child: GestureDetector(
-            onTap: () => context.push('/property/${sel.id}'),
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: KsnColors.surface,
-                borderRadius: BorderRadius.circular(KsnRadius.lg),
-                border: Border.all(color: KsnColors.outlineVariant),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: .12),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  KsnImage(
-                    sel.cover,
-                    radius: KsnRadius.md,
-                    width: 88,
-                    height: 88,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                php(sel.pricePhp),
-                                style: KsnText.headlineSm.tabular.colored(
-                                  KsnColors.primary,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              sqm(sel.areaSqm),
-                              style: KsnText.labelMd.tabular.variant,
-                            ),
-                          ],
-                        ),
-                        Text(
-                          sel.locationLine,
-                          style: KsnText.labelMd.variant,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: KsnPill(
-                                sel.titleLabel,
-                                icon: Icons.verified,
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              'View lot',
-                              style: KsnText.labelMd.colored(KsnColors.primary),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: KsnColors.surface.withValues(alpha: .85),
+              borderRadius: BorderRadius.circular(KsnRadius.sm),
+            ),
+            child: Text(
+              mf.mapStyle == MapStyle.minimal
+                  ? '© OpenStreetMap · © CARTO'
+                  : '© OpenStreetMap · OpenTopoMap',
+              style: KsnText.labelSm.colored(KsnColors.onSurfaceVariant),
             ),
           ),
         ),
+        if (sel != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: kDockInset,
+            child: GestureDetector(
+              onTap: () => context.push('/property/${sel.id}'),
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: KsnColors.surface,
+                  borderRadius: BorderRadius.circular(KsnRadius.lg),
+                  border: Border.all(color: KsnColors.outlineVariant),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: .12),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    KsnImage(
+                      sel.cover,
+                      radius: KsnRadius.md,
+                      width: 88,
+                      height: 88,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  listingPrice(sel),
+                                  style: KsnText.headlineSm.tabular.colored(
+                                    KsnColors.primary,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Text(
+                                sqm(sel.areaSqm.round()),
+                                style: KsnText.labelMd.tabular.variant,
+                              ),
+                            ],
+                          ),
+                          Text(
+                            sel.locationLine,
+                            style: KsnText.labelMd.variant,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: KsnPill(
+                                  sel.isVerified ? 'Verified' : sel.propertyType,
+                                  icon: sel.isVerified
+                                      ? Icons.verified
+                                      : Icons.sell_outlined,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                'View lot',
+                                style: KsnText.labelMd.colored(
+                                  KsnColors.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -1345,9 +1681,9 @@ class _MapFilterOverlayScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Map display & layers', style: KsnText.headlineSm),
+                    Text('Map display & pins', style: KsnText.headlineSm),
                     Text(
-                      'Customize map view, overlays, and pins',
+                      'Choose the basemap and how lots are pinned',
                       style: KsnText.labelMd.variant,
                     ),
                   ],
@@ -1369,8 +1705,7 @@ class _MapFilterOverlayScreenState
                   children: [
                     for (final (m, icon, label) in [
                       (MapStyle.terrain, Icons.terrain, 'Terrain'),
-                      (MapStyle.satellite, Icons.satellite_alt, 'Satellite'),
-                      (MapStyle.street, Icons.map_outlined, 'Street'),
+                      (MapStyle.minimal, Icons.map_outlined, 'Minimal'),
                     ])
                       Expanded(
                         child: Padding(
@@ -1385,37 +1720,12 @@ class _MapFilterOverlayScreenState
                       ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Text(
+                  'Minimal follows your device light or dark theme.',
+                  style: KsnText.labelSm.variant,
+                ),
                 const SizedBox(height: 20),
-                Text('Map layers', style: KsnText.titleMd),
-                const SizedBox(height: 4),
-                for (final (key, icon, label) in [
-                  ('boundaries', Icons.polyline, 'Lot boundaries'),
-                  ('roads', Icons.directions_car_outlined, 'Road network'),
-                  ('floodHazard', Icons.flood_outlined, 'Flood & hazard'),
-                  (
-                    'landmarks',
-                    Icons.location_city_outlined,
-                    'Nearby landmarks',
-                  ),
-                ])
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: _s.layers[key] ?? false,
-                    activeThumbColor: KsnColors.onPrimary,
-                    activeTrackColor: KsnColors.primary,
-                    onChanged: (v) => setState(
-                      () => _s = _s.copyWith(layers: {..._s.layers, key: v}),
-                    ),
-                    title: Row(
-                      children: [
-                        Icon(icon, size: 20, color: KsnColors.onSurfaceVariant),
-                        const SizedBox(width: 12),
-                        Text(label, style: KsnText.bodyMd),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 12),
                 Text('Pin display', style: KsnText.titleMd),
                 const SizedBox(height: 8),
                 Row(
@@ -1447,28 +1757,10 @@ class _MapFilterOverlayScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                Text('Search area', style: KsnText.titleMd),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (km, label) in [
-                      (0, 'Visible map'),
-                      (-2, 'In view'),
-                      (5, '5 km'),
-                      (15, '15 km'),
-                      (-1, 'Negros'),
-                    ])
-                      KsnChip(
-                        label,
-                        selected: _s.searchRadiusKm == km,
-                        onTap: () => setState(
-                          () => _s = _s.copyWith(searchRadiusKm: km),
-                        ),
-                      ),
-                  ],
+                Text(
+                  'Clusters group nearby pins; tap a cluster to zoom in.',
+                  style: KsnText.labelSm.variant,
                 ),
               ],
             ),

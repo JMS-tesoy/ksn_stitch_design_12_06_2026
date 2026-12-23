@@ -1,28 +1,55 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../data/mock_data.dart';
+import '../auth/auth_controller.dart';
+import '../config/supabase_config.dart';
+import '../data/listing_filters.dart';
+import '../data/repositories/favorites_repository.dart';
+import '../data/repositories/listings_repository.dart';
+import '../data/repositories/messages_repository.dart';
+import '../data/repositories/notifications_repository.dart';
+import '../data/repositories/viewings_repository.dart';
 import '../models/models.dart';
 
-class RoleNotifier extends Notifier<UserRole> {
-  @override
-  UserRole build() => UserRole.buyer;
-  void set(UserRole role) => state = role;
-}
+final roleProvider = Provider<UserRole>((ref) => ref.watch(authProvider).role);
 
-final roleProvider = NotifierProvider<RoleNotifier, UserRole>(RoleNotifier.new);
+/// The signed-in user's id, or null when signed out / still loading. Each
+/// catalog provider watches this so sign-out clears account-scoped state.
+final authUserIdProvider = Provider<String?>(
+  (ref) => ref.watch(
+    authProvider.select((s) => s.isSignedIn ? s.profile?.id : null),
+  ),
+);
 
-class SavedLotsNotifier extends Notifier<Set<String>> {
-  @override
-  Set<String> build() => {'silay-500', 'bacolod-1200', 'valencia-750', 'dauin-900'};
-
-  void toggle(String id) {
-    final next = {...state};
-    if (!next.remove(id)) next.add(id);
-    state = next;
+final supabaseClientProvider = Provider<SupabaseClient?>((ref) {
+  if (!SupabaseConfig.isConfigured) return null;
+  try {
+    if (!Supabase.instance.isInitialized) return null;
+    return Supabase.instance.client;
+  } catch (_) {
+    return null;
   }
-}
+});
 
-final savedLotsProvider = NotifierProvider<SavedLotsNotifier, Set<String>>(SavedLotsNotifier.new);
+final listingsRepositoryProvider = Provider<ListingsRepository>(
+  (ref) => ListingsRepository(ref.watch(supabaseClientProvider)),
+);
+
+final favoritesRepositoryProvider = Provider<FavoritesRepository>(
+  (ref) => FavoritesRepository(ref.watch(supabaseClientProvider)),
+);
+
+final viewingsRepositoryProvider = Provider<ViewingsRepository>(
+  (ref) => ViewingsRepository(ref.watch(supabaseClientProvider)),
+);
+
+final messagesRepositoryProvider = Provider<MessagesRepository>(
+  (ref) => MessagesRepository(ref.watch(supabaseClientProvider)),
+);
+
+final notificationsRepositoryProvider = Provider<NotificationsRepository>(
+  (ref) => NotificationsRepository(ref.watch(supabaseClientProvider)),
+);
 
 class MapFilterNotifier extends Notifier<MapFilterState> {
   @override
@@ -30,77 +57,31 @@ class MapFilterNotifier extends Notifier<MapFilterState> {
   void apply(MapFilterState next) => state = next;
 }
 
-final mapFilterProvider = NotifierProvider<MapFilterNotifier, MapFilterState>(MapFilterNotifier.new);
+final mapFilterProvider =
+    NotifierProvider<MapFilterNotifier, MapFilterState>(MapFilterNotifier.new);
 
-/// Lot-list filters shared by the filter sheet, search and results list.
-class ListingFilter {
-  const ListingFilter({
-    this.maxPrice = 8500000,
-    this.landTypes = const {},
-    this.titleTypes = const {},
-    this.query = '',
-  });
-  final int maxPrice;
-  final Set<String> landTypes, titleTypes;
-  final String query;
-
-  ListingFilter copyWith({int? maxPrice, Set<String>? landTypes, Set<String>? titleTypes, String? query}) =>
-      ListingFilter(
-        maxPrice: maxPrice ?? this.maxPrice,
-        landTypes: landTypes ?? this.landTypes,
-        titleTypes: titleTypes ?? this.titleTypes,
-        query: query ?? this.query,
-      );
-}
-
-class ListingFilterNotifier extends Notifier<ListingFilter> {
+/// Filters shared by the filter sheet, search and results list (parity with
+/// the web `ListingFilters`).
+class ListingFiltersNotifier extends Notifier<ListingFilters> {
   @override
-  ListingFilter build() => const ListingFilter();
-  void set(ListingFilter f) => state = f;
+  ListingFilters build() => const ListingFilters();
+  void set(ListingFilters next) => state = next;
+  void clear() => state = const ListingFilters();
 }
 
-final listingFilterProvider =
-    NotifierProvider<ListingFilterNotifier, ListingFilter>(ListingFilterNotifier.new);
+final listingFiltersProvider =
+    NotifierProvider<ListingFiltersNotifier, ListingFilters>(
+      ListingFiltersNotifier.new,
+    );
 
 /// Lot currently previewed on the map.
-class SelectedMapLotNotifier extends Notifier<String> {
+class SelectedMapLotNotifier extends Notifier<String?> {
   @override
-  String build() => 'silay-500';
-  void select(String id) => state = id;
+  String? build() => null;
+  void select(String? id) => state = id;
 }
 
 final selectedMapLotProvider =
-    NotifierProvider<SelectedMapLotNotifier, String>(SelectedMapLotNotifier.new);
-
-final unreadMessagesProvider = Provider<int>(
-  (ref) => threads.fold(0, (sum, t) => sum + t.unreadCount),
-);
-
-/// Applies the shared listing filter to the mock inventory.
-List<LotListing> applyListingFilter(ListingFilter f) {
-  bool landMatch(LotListing l) =>
-      f.landTypes.isEmpty ||
-      f.landTypes.any((t) => switch (t) {
-            'Residential' => l.zoning == Zoning.residential,
-            'Agricultural' || 'Farm' => l.zoning == Zoning.agricultural,
-            'Commercial' => l.zoning == Zoning.commercial,
-            'Beachfront' => l.zoning == Zoning.coastal,
-            _ => false,
-          });
-  bool titleMatch(LotListing l) =>
-      f.titleTypes.isEmpty ||
-      f.titleTypes.any((t) => switch (t) {
-            'TCT' => l.titleLabel.contains('TCT'),
-            'OCT' => l.titleLabel.contains('OCT'),
-            'Tax Declaration' => l.titleStatus == TitleStatus.taxDec,
-            _ => false,
-          });
-  final q = f.query.trim().toLowerCase();
-  return lots
-      .where((l) =>
-          l.pricePhp <= f.maxPrice &&
-          landMatch(l) &&
-          titleMatch(l) &&
-          (q.isEmpty || '${l.barangay} ${l.municipality} ${l.title}'.toLowerCase().contains(q)))
-      .toList();
-}
+    NotifierProvider<SelectedMapLotNotifier, String?>(
+      SelectedMapLotNotifier.new,
+    );
