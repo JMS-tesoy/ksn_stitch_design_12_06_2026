@@ -3,10 +3,23 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../models/models.dart';
+import '../router/navigation.dart';
 import '../theme/app_theme.dart';
 
 /// Bottom space screens need to clear the floating dock.
 const double kDockInset = 96;
+
+/// Marks a subtree that sits above the floating dock. Transient UI uses it to
+/// decide whether it has to clear the dock or only the system gesture inset.
+class KsnDockScope extends InheritedWidget {
+  const KsnDockScope({super.key, required super.child});
+
+  static bool isShownIn(BuildContext context) =>
+      context.getElementForInheritedWidgetOfExactType<KsnDockScope>() != null;
+
+  @override
+  bool updateShouldNotify(KsnDockScope oldWidget) => false;
+}
 
 final _php = NumberFormat.decimalPattern('en_PH');
 String php(num v) => '₱${_php.format(v)}';
@@ -220,7 +233,9 @@ class KsnChip extends StatelessWidget {
       curve: Curves.easeOut,
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 12 : 16,
-        vertical: compact ? 6 : 9,
+        // 8 (design `py-sm`) keeps the pill at 36px tall with the 18px label
+        // line and the 1px border; 9 made it 38px and clipped tight rows.
+        vertical: compact ? 6 : 8,
       ),
       decoration: BoxDecoration(
         color: selected ? KsnColors.primary : KsnColors.surface,
@@ -494,20 +509,23 @@ class KsnHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 56,
+    // Content-sized with a 56 floor: a tight 56 clips the title and subtitle
+    // as soon as the system text scale grows their line boxes.
+    constraints: const BoxConstraints(minHeight: 56),
     padding: const EdgeInsets.symmetric(horizontal: 12),
     child: Row(
       children: [
         if (showBack)
           KsnIconButton(
             Icons.arrow_back,
-            onTap: onBack ?? () => Navigator.of(context).maybePop(),
+            onTap: onBack ?? () => ksnPop(context),
           )
         else
           const SizedBox(width: 8),
         const SizedBox(width: 4),
         Expanded(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -522,7 +540,7 @@ class KsnHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     ),
   );
@@ -650,7 +668,14 @@ void showKsnToast(BuildContext context, String message) {
     SnackBar(
       behavior: SnackBarBehavior.floating,
       backgroundColor: KsnColors.onSurface,
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, kDockInset),
+      // Clear the dock when the route has one; on dockless routes the Scaffold
+      // already lifts floating SnackBars above the system inset.
+      margin: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        KsnDockScope.isShownIn(context) ? kDockInset : 20,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(KsnRadius.md),
       ),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
+import 'ksn_widgets.dart';
 
 class DockItem {
   const DockItem(this.icon, this.label, {this.badge = false});
@@ -105,6 +106,8 @@ class KsnFloatingDock extends StatelessWidget {
   }
 }
 
+/// Branches: 0 home, 1 map, 2 saved, 3 profile. Chat is a pushed route, so the
+/// dock keeps all five tabs without a branch that hides the dock.
 class BuyerShell extends ConsumerWidget {
   const BuyerShell({super.key, required this.navigationShell});
   final StatefulNavigationShell navigationShell;
@@ -112,12 +115,13 @@ class BuyerShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(unreadMessagesProvider) > 0;
+    final branch = navigationShell.currentIndex;
     return Scaffold(
       extendBody: true,
-      body: Stack(
-        children: [
-          Positioned.fill(child: navigationShell),
-          if (navigationShell.currentIndex != 3)
+      body: KsnDockScope(
+        child: Stack(
+          children: [
+            Positioned.fill(child: navigationShell),
             Positioned(
               left: 0,
               right: 0,
@@ -136,43 +140,41 @@ class BuyerShell extends ConsumerWidget {
                     ),
                     const DockItem(Icons.person_outline, 'Profile'),
                   ],
-                  selected: navigationShell.currentIndex,
-                  onSelect: (i) => navigationShell.goBranch(
-                    i,
-                    initialLocation: i == navigationShell.currentIndex,
-                  ),
+                  selected: branch == 3 ? 4 : branch,
+                  onSelect: (i) {
+                    if (i == 3) {
+                      context.push('/messages');
+                      return;
+                    }
+                    final b = i == 4 ? 3 : i;
+                    navigationShell.goBranch(b, initialLocation: b == branch);
+                  },
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Agent branches: 0 dashboard, 1 leads, 2 listings, 3 messages.
+/// Agent branches: 0 dashboard, 1 leads, 2 listings.
 /// Dock: Dashboard · Post lot (opens flow) · Leads · Messages.
 class AgentShell extends ConsumerWidget {
   const AgentShell({super.key, required this.navigationShell});
   final StatefulNavigationShell navigationShell;
 
-  static const _branchForTab = [0, -1, 1, 3];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(unreadMessagesProvider) > 0;
-    final current = navigationShell.currentIndex;
-    final selected = switch (current) {
-      1 => 2,
-      3 => 3,
-      _ => 0,
-    };
+    final branch = navigationShell.currentIndex;
     return Scaffold(
       extendBody: true,
-      body: Stack(
-        children: [
-          Positioned.fill(child: navigationShell),
-          if (current != 3)
+      body: KsnDockScope(
+        child: Stack(
+          children: [
+            Positioned.fill(child: navigationShell),
             Positioned(
               left: 0,
               right: 0,
@@ -190,22 +192,26 @@ class AgentShell extends ConsumerWidget {
                       badge: unread,
                     ),
                   ],
-                  selected: selected,
+                  // Leads maps to dock index 2; listings has no tab of its own,
+                  // so -1 leaves the dock unhighlighted there instead of
+                  // wrongly lighting up Dashboard.
+                  selected: branch == 1 ? 2 : branch == 0 ? 0 : -1,
                   onSelect: (i) {
-                    final b = _branchForTab[i];
-                    if (b < 0) {
+                    if (i == 1) {
                       context.push('/agent/post-listing');
+                    } else if (i == 3) {
+                      context.push('/messages');
+                    } else if (i == 2) {
+                      navigationShell.goBranch(1, initialLocation: branch == 1);
                     } else {
-                      navigationShell.goBranch(
-                        b,
-                        initialLocation: b == current,
-                      );
+                      navigationShell.goBranch(0, initialLocation: branch == 0);
                     }
                   },
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

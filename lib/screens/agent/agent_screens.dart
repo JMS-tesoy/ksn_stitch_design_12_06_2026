@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/mock_data.dart';
 import '../../models/models.dart';
+import '../../router/navigation.dart';
 import '../../state/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_map.dart';
@@ -58,7 +59,7 @@ Widget _lotCard(BuildContext context, _AgentLot l, {bool dashboard = false}) {
                     if (a == 'Preview' || a == 'View lot') {
                       context.push('/property/${l.id}');
                     } else if (a == 'Message buyer') {
-                      context.go('/agent/messages');
+                      context.push('/messages');
                     } else {
                       showKsnToast(context, '$a — ${l.place.split(',').first}');
                     }
@@ -148,7 +149,7 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
             Text('Wed, Dec 9 · 10:30 AM · Brgy. Guinhalaran Hall', style: KsnText.labelMd.variant),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: KsnButton(label: 'Message buyer', height: 40, onPressed: () => context.go('/agent/messages'))),
+              Expanded(child: KsnButton(label: 'Message buyer', height: 40, onPressed: () => context.push('/messages'))),
               const SizedBox(width: 8),
               Expanded(child: KsnButton(label: 'View all leads', style: KsnButtonStyle.outlined, height: 40, onPressed: () => context.go('/agent/leads'))),
             ]),
@@ -217,15 +218,15 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
       lead('JD', 'Juan Dela Cruz', 'Bank / Pag-IBIG · Bacolod', 'Confirmed', [
         Text('500 sqm Silay Lot · ₱2,800,000', style: KsnText.labelLg),
         Text('Site visit: Wed, Dec 9 · 10:30 AM', style: KsnText.labelMd.variant),
-      ], [('Reply in chat', () => context.go('/agent/messages'), true), ('View lot', () => context.push('/property/silay-500'), false)], verified: true),
+      ], [('Reply in chat', () => context.push('/messages'), true), ('View lot', () => context.push('/property/silay-500'), false)], verified: true),
       lead('MR', 'Maria Clara Reyes', 'Spot Cash · Iloilo / Negros', 'Requested', [
         Text('1,200 sqm Mandalagan · ₱5,400,000', style: KsnText.labelLg),
         Text('Requested: Sat, Dec 12 · 2:00 PM', style: KsnText.labelMd.variant),
-      ], [('Confirm visit', () => showKsnToast(context, 'Visit confirmed for Maria Clara'), true), ('Message', () => context.go('/agent/messages'), false)]),
+      ], [('Confirm visit', () => showKsnToast(context, 'Visit confirmed for Maria Clara'), true), ('Message', () => context.push('/messages'), false)]),
     ];
     final inquiry = lead('CM', 'Carlo Mendoza', '2 hrs ago · New inquiry', 'New', [
       Text('"Is the 500 sqm Silay lot still available? Can we check the TCT copy?"', style: KsnText.bodyMd.variant),
-    ], [('Reply to Carlo', () => context.go('/agent/messages'), true)]);
+    ], [('Reply to Carlo', () => context.push('/messages'), true)]);
 
     return SafeArea(
       bottom: false,
@@ -313,7 +314,7 @@ class _PostListingDetailsScreenState extends State<PostListingDetailsScreen> {
     return KsnPage(
       title: 'Post a lot',
       subtitle: 'Step 1 of 2',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       bottom: KsnButton(label: 'Continue to photos & pin', trailingIcon: Icons.arrow_forward, onPressed: () => context.push('/agent/post-listing/media')),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         group('Land classification', chips(['Residential Lot', 'Agricultural', 'Commercial', 'Beachfront'], (i) => _class == i, (i) => _class = i)),
@@ -361,8 +362,8 @@ class _PostListingMediaScreenState extends State<PostListingMediaScreen> {
     return KsnPage(
       title: 'Photos & pin',
       subtitle: 'Step 2 of 2',
-      onBack: () => context.pop(),
-      bottom: KsnButton(label: 'Publish lot listing', icon: Icons.check_circle_outline, onPressed: () => context.go('/agent/listing-published')),
+      onBack: () => ksnPop(context),
+      bottom: KsnButton(label: 'Publish lot listing', icon: Icons.check_circle_outline, onPressed: () => context.push('/agent/listing-published')),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text('Lot photos (3 of 8)', style: KsnText.titleMd)),
@@ -468,9 +469,9 @@ class ListingPublishedScreen extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 16),
-        KsnButton(label: 'Boost Listing', icon: Icons.rocket_launch_outlined, onPressed: () => context.pushReplacement('/agent/boost-listing?lot=silay-500')),
+        KsnButton(label: 'Boost Listing', icon: Icons.rocket_launch_outlined, onPressed: () => context.push('/agent/boost-listing?lot=silay-500')),
         const SizedBox(height: 8),
-        KsnButton(label: 'Preview Lot', style: KsnButtonStyle.outlined, onPressed: () => context.pushReplacement('/property/silay-500')),
+        KsnButton(label: 'Preview Lot', style: KsnButtonStyle.outlined, onPressed: () => context.push('/property/silay-500')),
         TextButton(onPressed: () => context.go('/agent/dashboard'), child: Text('Back to Agent Dashboard', style: KsnText.labelLg.variant)),
       ]),
     );
@@ -501,7 +502,7 @@ class _BoostListingScreenState extends State<BoostListingScreen> {
     final plan = _plans[_plan];
     return KsnPage(
       title: 'Boost listing',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       bottom: _done
           ? KsnButton(label: 'Back to Dashboard', onPressed: () => context.go('/agent/dashboard'))
           : KsnButton(label: 'Promote lot for ${php(plan.$3)}', icon: Icons.rocket_launch_outlined, onPressed: () => setState(() => _done = true)),
@@ -600,7 +601,7 @@ class _AgentBillingScreenState extends State<AgentBillingScreen> {
         );
     return KsnPage(
       title: 'Billing & plan',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         KsnCard(
           color: KsnColors.primary,
@@ -668,7 +669,7 @@ class _AgentProfileScreenState extends ConsumerState<AgentProfileScreen> {
     return KsnPage(
       title: 'Agent profile',
       subtitle: 'Preview seller badge state',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       bottom: KsnButton(label: 'Save agent profile', onPressed: () => showKsnToast(context, 'Agent profile saved')),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 8, children: [for (final (i, t) in ['PRC Verified', 'Direct Owner', 'Unverified'].indexed) KsnChip(t, selected: _state == i, onTap: () => setState(() => _state = i))]),

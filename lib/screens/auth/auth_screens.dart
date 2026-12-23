@@ -1,17 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/mock_data.dart';
 import '../../models/models.dart';
+import '../../router/navigation.dart';
 import '../../state/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_overlay.dart';
 import '../../widgets/ksn_widgets.dart';
-
-String homeFor(UserRole r) => r == UserRole.agent ? '/agent/dashboard' : '/buyer/home';
 
 // ───────────────────────── Splash ─────────────────────────
 
@@ -39,7 +39,11 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        // Brand-green ground: the platform's default dark status-bar icons
+        // disappear on it, so pin them light for this screen only.
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
         backgroundColor: KsnColors.primary,
         body: SafeArea(
           child: Padding(
@@ -95,6 +99,7 @@ class _SplashScreenState extends State<SplashScreen> {
             ]),
           ),
         ),
+      ),
       );
 }
 
@@ -122,7 +127,9 @@ class OnboardingScreen extends StatelessWidget {
                   Text('KSN', style: KsnText.labelLg.colored(KsnColors.primary)),
                 ]),
                 TextButton(
-                  onPressed: () => context.go('/auth'),
+                  // Push, not go: backing out of auth should land on onboarding
+                  // again rather than closing the app.
+                  onPressed: () => context.push('/auth'),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(KsnRadius.md)),
@@ -190,7 +197,8 @@ class OnboardingScreen extends StatelessWidget {
               KsnButton(
                 label: mapStep ? 'Get started' : 'Next',
                 trailingIcon: Icons.arrow_forward,
-                onPressed: () => context.go(mapStep ? '/auth' : '/onboarding/map'),
+                onPressed: () =>
+                    context.push(mapStep ? '/auth' : '/onboarding/map'),
               ),
             ]),
           ),
@@ -211,8 +219,8 @@ class OnboardingScreen extends StatelessWidget {
 // ───────────────────────── Sign up / Log in ─────────────────────────
 
 class AuthScreen extends ConsumerStatefulWidget {
-  const AuthScreen({super.key, required this.login});
-  final bool login;
+  const AuthScreen({super.key, this.initialLogin = false});
+  final bool initialLogin;
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
 }
@@ -220,10 +228,25 @@ class AuthScreen extends ConsumerStatefulWidget {
 class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _obscure = true;
 
+  /// Sign up and Log in are two modes of one screen, so toggling them never
+  /// touches the route stack: back still leaves auth, and typed input survives.
+  late bool _login = widget.initialLogin;
+
+  @override
+  void didUpdateWidget(covariant AuthScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // go_router reuses this page when only the ?mode= query changes, so the
+    // requested mode has to be re-applied here or "Back to Log In" stays on
+    // Sign up.
+    if (widget.initialLogin != oldWidget.initialLogin) {
+      _login = widget.initialLogin;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final role = ref.watch(roleProvider);
-    final login = widget.login;
+    final login = _login;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -244,8 +267,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(color: KsnColors.surfaceContainer, borderRadius: BorderRadius.circular(KsnRadius.md)),
               child: Row(children: [
-                _seg('Sign up', !login, () => context.go('/auth')),
-                _seg('Log in', login, () => context.go('/auth/login')),
+                _seg('Sign up', !login, () => setState(() => _login = false)),
+                _seg('Log in', login, () => setState(() => _login = true)),
               ]),
             ),
             const SizedBox(height: 24),
@@ -258,33 +281,32 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             const SizedBox(height: 24),
             Text(login ? 'Log in as' : 'I am joining as', style: KsnText.labelMd.variant),
             const SizedBox(height: 8),
-            Row(children: [
-              Expanded(
-                child: _RoleCard(
-                  icon: Icons.search,
-                  label: "I'm looking for land/ Property For Sale",
-                  selected: role == UserRole.buyer,
-                  onTap: () => ref.read(roleProvider.notifier).set(UserRole.buyer),
-                ),
+            // Full-width rows with the icon beside the label, per the Stitch
+            // role selector; content-sized so the label cannot be clipped.
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _RoleCard(
+                icon: Icons.search,
+                label: "I'm looking for land or property",
+                selected: role == UserRole.buyer,
+                onTap: () => ref.read(roleProvider.notifier).set(UserRole.buyer),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _RoleCard(
-                  icon: Icons.real_estate_agent_outlined,
-                  label: "I'm an agent / owner",
-                  selected: role == UserRole.agent,
-                  onTap: () => ref.read(roleProvider.notifier).set(UserRole.agent),
-                ),
+              const SizedBox(height: 8),
+              _RoleCard(
+                icon: Icons.real_estate_agent_outlined,
+                label: "I'm an agent or owner",
+                selected: role == UserRole.agent,
+                onTap: () => ref.read(roleProvider.notifier).set(UserRole.agent),
               ),
             ]),
             const SizedBox(height: 20),
-            const KsnTextField(label: 'Email', hint: 'maria@negrosland.ph', icon: Icons.mail_outline, keyboardType: TextInputType.emailAddress),
+            const KsnTextField(key: ValueKey('email'), label: 'Email', hint: 'maria@negrosland.ph', icon: Icons.mail_outline, keyboardType: TextInputType.emailAddress),
             const SizedBox(height: 16),
             if (!login) ...[
-              const KsnTextField(label: 'Phone', hint: '+63 917 000 0000', icon: Icons.phone_outlined, keyboardType: TextInputType.phone),
+              const KsnTextField(key: ValueKey('phone'), label: 'Phone', hint: '+63 917 000 0000', icon: Icons.phone_outlined, keyboardType: TextInputType.phone),
               const SizedBox(height: 16),
             ],
             KsnTextField(
+              key: const ValueKey('password'),
               label: 'Password',
               hint: '••••••••',
               icon: Icons.lock_outline,
@@ -357,16 +379,28 @@ class _RoleCard extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: KsnMotion.state,
-          height: 104,
+          curve: Curves.easeOut,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: selected ? KsnColors.primaryContainer.withValues(alpha: .35) : KsnColors.surface,
-            borderRadius: BorderRadius.circular(KsnRadius.lg),
+            color: selected ? KsnColors.primaryContainer.withValues(alpha: .3) : KsnColors.surface,
+            borderRadius: BorderRadius.circular(KsnRadius.md),
             border: Border.all(color: selected ? KsnColors.primary : KsnColors.outlineVariant, width: selected ? 2 : 1),
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Icon(icon, size: 24, color: selected ? KsnColors.primary : KsnColors.onSurfaceVariant),
-            Text(label, style: KsnText.labelMd.colored(selected ? KsnColors.primary : KsnColors.onSurface)),
+          child: Row(children: [
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? KsnColors.primary : KsnColors.secondaryContainer,
+                borderRadius: BorderRadius.circular(KsnRadius.sm),
+              ),
+              child: Icon(icon, size: 20, color: selected ? KsnColors.onPrimary : KsnColors.onSecondaryContainer),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(label, style: KsnText.labelLg.colored(selected ? KsnColors.primary : KsnColors.onSurface)),
+            ),
           ]),
         ),
       );
@@ -403,7 +437,7 @@ class GooglePickerScreen extends ConsumerWidget {
                 Text('to continue to Kogihan Sa Negros', style: KsnText.bodyMd.variant),
               ]),
             ),
-            KsnIconButton(Icons.close, onTap: () => context.pop()),
+            KsnIconButton(Icons.close, onTap: () => ksnPop(context)),
           ]),
           const SizedBox(height: 16),
           _account('JD', 'Juan Dela Cruz', 'juan.delacruz@gmail.com', () => pick(UserRole.buyer)),
@@ -458,7 +492,7 @@ class VerifyEmailScreen extends ConsumerWidget {
     final role = ref.watch(roleProvider);
     return KsnPage(
       title: 'Verify email',
-      onBack: () => context.go('/auth'),
+      onBack: () => ksnPop(context, fallback: kAuthRoute),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const SizedBox(height: 16),
         _iconBadge(Icons.mark_email_unread_outlined),
@@ -504,7 +538,7 @@ class VerifyEmailScreen extends ConsumerWidget {
             child: Text('Resend email', style: KsnText.labelMd.colored(KsnColors.primary)),
           ),
           TextButton(
-            onPressed: () => context.go('/auth'),
+            onPressed: () => ksnPop(context, fallback: kAuthRoute),
             child: Text('Use a different email', style: KsnText.labelMd.colored(KsnColors.primary)),
           ),
         ]),
@@ -569,7 +603,7 @@ class ResendEmailScreen extends StatelessWidget {
             builder: (s) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 _iconBadge(Icons.mark_email_read_outlined),
-                KsnIconButton(Icons.close, onTap: () => context.pop()),
+                KsnIconButton(Icons.close, onTap: () => ksnPop(context)),
               ]),
               const SizedBox(height: 16),
               Text('Verification email sent', style: KsnText.headlineSm),
@@ -592,7 +626,7 @@ class ResendEmailScreen extends StatelessWidget {
                 ]),
               ),
               const SizedBox(height: 16),
-              KsnButton(label: 'Enter 6-digit code', onPressed: () => context.pop()),
+              KsnButton(label: 'Enter 6-digit code', onPressed: () => ksnPop(context)),
               const SizedBox(height: 8),
               KsnButton(
                 label: s > 0 ? 'Resend again (${s}s)' : 'Resend again',
@@ -603,11 +637,11 @@ class ResendEmailScreen extends StatelessWidget {
               const SizedBox(height: 4),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 TextButton(
-                  onPressed: () => context.go('/auth'),
+                  onPressed: () => ksnPop(context, fallback: kAuthRoute),
                   child: Text('Use a different email', style: KsnText.labelMd.colored(KsnColors.primary)),
                 ),
                 TextButton(
-                  onPressed: () => context.go('/auth/login'),
+                  onPressed: () => context.go(kLoginRoute),
                   child: Text('Back to Log In', style: KsnText.labelMd.variant),
                 ),
               ]),
@@ -670,7 +704,7 @@ class AccountVerifiedScreen extends ConsumerWidget {
             ),
             KsnButton(label: 'Continue to Home', onPressed: () => context.go(homeFor(role))),
             TextButton(
-              onPressed: () => context.go('/auth/login'),
+              onPressed: () => context.go(kLoginRoute),
               child: Text('Back to Log In', style: KsnText.labelLg.variant),
             ),
           ]),
@@ -693,7 +727,7 @@ class ForgotPasswordScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => KsnPage(
         title: 'Reset password',
-        onBack: () => context.go('/auth/login'),
+        onBack: () => ksnPop(context, fallback: kLoginRoute),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 16),
           Text('Recover your KSN account', style: KsnText.headlineMd),
@@ -736,7 +770,7 @@ class _ResetOtpScreenState extends State<ResetOtpScreen> {
                   ]),
                 ),
                 GestureDetector(
-                  onTap: () => context.pop(),
+                  onTap: () => ksnPop(context),
                   child: Text('Change', style: KsnText.labelMd.colored(KsnColors.primary)),
                 ),
               ]),
@@ -785,7 +819,7 @@ class PasswordUpdatedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => KsnOverlay(
-        onDismiss: () => context.go('/auth/login'),
+        onDismiss: () => context.go(kLoginRoute),
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -796,7 +830,7 @@ class PasswordUpdatedScreen extends StatelessWidget {
             Text('Your KSN password has been reset. You can now sign in with your new password.',
                 textAlign: TextAlign.center, style: KsnText.bodyMd.variant),
             const SizedBox(height: 24),
-            KsnButton(label: 'Continue to Log In', onPressed: () => context.go('/auth/login')),
+            KsnButton(label: 'Continue to Log In', onPressed: () => context.go(kLoginRoute)),
           ]),
         ),
       );

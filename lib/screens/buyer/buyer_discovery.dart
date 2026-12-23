@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/mock_data.dart';
 import '../../models/models.dart';
+import '../../router/navigation.dart';
 import '../../state/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_map.dart';
@@ -150,10 +151,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
                 for (var i = 0; i < 4; i++) ...[
                   KsnChip(
@@ -198,10 +198,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const SizedBox(height: 24),
           Text('Browse by city', style: KsnText.headlineSm),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+          // Chips size to their own height, so scaled text is never clipped.
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
                 for (final c in cityChips) ...[
                   KsnChip(
@@ -443,7 +443,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: const EdgeInsets.fromLTRB(12, 8, 20, 8),
             child: Row(
               children: [
-                KsnIconButton(Icons.arrow_back, onTap: () => context.pop()),
+                // Results can be the entry point (deep link or --route), so a
+                // bare pop would throw there.
+                KsnIconButton(
+                  Icons.arrow_back,
+                  onTap: () => ksnPop(context),
+                ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: TextField(
@@ -623,7 +628,7 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
           child: Row(
             children: [
               Expanded(child: Text('Filters', style: KsnText.headlineSm)),
-              KsnIconButton(Icons.close, onTap: () => context.pop()),
+              KsnIconButton(Icons.close, onTap: () => ksnPop(context)),
             ],
           ),
         ),
@@ -792,7 +797,7 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
                             titleTypes: _title,
                           ),
                         );
-                    context.pop();
+                    ksnPop(context);
                     context.push('/results');
                   },
                 ),
@@ -851,7 +856,7 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
     return KsnPage(
       title: 'Silay & Bacolod',
       subtitle: '86 verified lots',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       scroll: false,
       padding: EdgeInsets.zero,
       trailing: Row(
@@ -1007,7 +1012,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       '“I attached the certified TCT copy and barangay road map.”',
       '2 days ago',
       0,
-      '/buyer/messages',
+      '/messages',
     ),
     (
       Icons.notifications_active_outlined,
@@ -1024,7 +1029,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final shown = _items.where((e) => _tab == 0 || e.$5 == _tab).toList();
     return KsnPage(
       title: 'Notifications',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       padding: EdgeInsets.zero,
       trailing: TextButton(
         onPressed: () => setState(() => _allRead = true),
@@ -1348,7 +1353,7 @@ class _MapFilterOverlayScreenState
                   ],
                 ),
               ),
-              KsnIconButton(Icons.close, onTap: () => context.pop()),
+              KsnIconButton(Icons.close, onTap: () => ksnPop(context)),
             ],
           ),
         ),
@@ -1496,7 +1501,7 @@ class _MapFilterOverlayScreenState
                   label: 'Apply map view',
                   onPressed: () {
                     ref.read(mapFilterProvider.notifier).apply(_s);
-                    context.pop();
+                    ksnPop(context);
                   },
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/mock_data.dart';
 import '../../models/models.dart';
+import '../../router/navigation.dart';
 import '../../state/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_widgets.dart';
@@ -46,7 +47,7 @@ class LotSummary extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     ),
   );
@@ -348,7 +349,7 @@ class _CompareLotsScreenState extends State<CompareLotsScreen> {
     return KsnPage(
       title: 'Compare lots',
       subtitle: '2 selected',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       bottom: Row(
         children: [
           Expanded(
@@ -586,8 +587,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
               children: [
                 InkWell(
                   customBorder: const CircleBorder(),
-                  onTap: () =>
-                      context.go(isAgent ? '/agent/dashboard' : '/buyer/home'),
+                  // Pushed chat: back returns to the listing or lead it was
+                  // opened from, and falls back to the role's home shell when
+                  // it is the first route (deep link or process restore).
+                  onTap: () => ksnPop(context),
                   child: Container(
                     width: 32,
                     height: 32,
@@ -1182,12 +1185,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) => KsnPage(
     title: 'Edit profile',
-    onBack: () => context.pop(),
+    onBack: () => ksnPop(context),
     bottom: KsnButton(
       label: 'Save changes',
       onPressed: () {
         showKsnToast(context, 'Profile & preferences updated!');
-        context.pop();
+        ksnPop(context);
       },
     ),
     child: Column(
@@ -1378,7 +1381,7 @@ class _SettingsAlertsScreenState extends State<SettingsAlertsScreen> {
   @override
   Widget build(BuildContext context) => KsnPage(
     title: 'Settings & alerts',
-    onBack: () => context.pop(),
+    onBack: () => ksnPop(context),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1509,7 +1512,7 @@ class _MySiteVisitsScreenState extends State<MySiteVisitsScreen> {
     final shown = _tab == 0 ? upcoming : past;
     return KsnPage(
       title: 'My site visits',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       trailing: TextButton(
         onPressed: () => context.go('/buyer/home'),
         child: Text(
@@ -1588,21 +1591,22 @@ class _MySiteVisitsScreenState extends State<MySiteVisitsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
             children: [
               done
                   ? KsnPill.sand('Completed')
                   : confirmed
                   ? const KsnPill('Confirmed', icon: Icons.check_circle)
                   : KsnPill.sand('Pending'),
-              const SizedBox(width: 8),
               Text('#${v.id}', style: KsnText.labelSm.variant),
-              const Spacer(),
-              Text(
-                _when(v.scheduledAt, day: !done),
-                style: KsnText.labelMd.tabular,
-              ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _when(v.scheduledAt, day: !done),
+            style: KsnText.labelMd.tabular,
           ),
           const SizedBox(height: 12),
           LotSummary(
@@ -1690,7 +1694,7 @@ class _MySiteVisitsScreenState extends State<MySiteVisitsScreen> {
                   label: done ? 'Send offer' : 'Message agent',
                   height: 44,
                   onPressed: () => context.push(
-                    done ? '/property/${lot.id}/inquiry' : '/buyer/messages',
+                    done ? '/property/${lot.id}/inquiry' : '/messages',
                   ),
                 ),
               ),
@@ -1724,7 +1728,7 @@ class _MyInquiriesScreenState extends State<MyInquiriesScreen> {
           'Latest reply',
           '"Yes, clean TCT is ready for viewing on Dec 9."',
           [
-            ('Chat', '/buyer/messages'),
+            ('Chat', '/messages'),
             ('Visit', '/property/silay-500/schedule-visit'),
             ('Reserve', '/property/silay-500/reserve'),
           ],
@@ -1738,20 +1742,20 @@ class _MyInquiriesScreenState extends State<MyInquiriesScreen> {
           'Your offer (Spot Cash)',
           '₱3,350,000',
           [
-            ('Message agent', '/buyer/messages'),
+            ('Message agent', '/messages'),
             ('Update offer', '/property/bago-2400/inquiry'),
           ],
           offer: true,
         ),
       if (_tab == 0)
         _card(lots[3], 'Sent', '3 days ago', null, 'Follow up in chat', [
-          ('Follow up in chat', '/buyer/messages'),
+          ('Follow up in chat', '/messages'),
         ], sent: true),
     ];
     return KsnPage(
       title: 'Inquiries & offers',
       subtitle: '3 active',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       child: Column(
         children: [
           KsnTabBarLite(
@@ -1875,7 +1879,7 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
     return KsnPage(
       title: 'My reservations',
       subtitle: '1 active hold',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1981,7 +1985,7 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
             label: 'Message Agent',
             icon: Icons.chat_bubble_outline,
             style: KsnButtonStyle.outlined,
-            onPressed: () => context.push('/buyer/messages'),
+            onPressed: () => context.push('/messages'),
           ),
           const SizedBox(height: 8),
           Center(
@@ -2071,11 +2075,11 @@ class _BuyingGuideScreenState extends State<BuyingGuideScreen> {
   @override
   Widget build(BuildContext context) => KsnPage(
     title: 'Land buying guide',
-    onBack: () => context.pop(),
+    onBack: () => ksnPop(context),
     bottom: KsnButton(
       label: 'Ask a verified KSN agent',
       icon: Icons.support_agent,
-      onPressed: () => context.go('/buyer/messages'),
+      onPressed: () => context.push('/messages'),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

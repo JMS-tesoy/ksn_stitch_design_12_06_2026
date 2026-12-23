@@ -1,18 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../models/models.dart';
 import '../screens/agent/agent_screens.dart';
 import '../screens/auth/auth_screens.dart';
 import '../screens/buyer/buyer_account.dart';
 import '../screens/buyer/buyer_discovery.dart';
 import '../screens/property/property_screens.dart';
+import '../state/providers.dart';
+import '../theme/app_theme.dart';
 import '../widgets/ksn_dock.dart';
 import '../widgets/ksn_overlay.dart';
+import '../widgets/ksn_widgets.dart';
+import 'navigation.dart';
 
-final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
-
-GoRoute _r(String path, Widget Function(BuildContext, GoRouterState) b) =>
-    GoRoute(path: path, builder: b);
+/// Full-screen push. Every route is built through this so a push uses the
+/// design's 250ms fade + rise instead of Material's 300ms platform zoom.
+GoRoute _r(
+  String path,
+  Widget Function(BuildContext, GoRouterState) b, {
+  List<RouteBase> routes = const [],
+}) => GoRoute(
+  path: path,
+  pageBuilder: (c, s) => CustomTransitionPage(
+    key: s.pageKey,
+    child: b(c, s),
+    transitionDuration: KsnMotion.surface,
+    reverseTransitionDuration: KsnMotion.surface,
+    transitionsBuilder: ksnSurfaceTransition,
+  ),
+  routes: routes,
+);
 
 GoRoute _overlay(String path, Widget child) => GoRoute(
   path: path,
@@ -21,15 +40,40 @@ GoRoute _overlay(String path, Widget child) => GoRoute(
 
 String _lot(GoRouterState s) => s.pathParameters['id']!;
 
-final GoRouter appRouter = GoRouter(
-  navigatorKey: _rootKey,
-  initialLocation: '/splash',
+final appRouterProvider = Provider<GoRouter>(
+  (ref) => createAppRouter(() => ref.read(roleProvider)),
+);
+
+GoRouter createAppRouter(
+  UserRole Function() readRole, {
+  String initialLocation = '/splash',
+}) => GoRouter(
+  navigatorKey: GlobalKey<NavigatorState>(debugLabel: 'root'),
+  initialLocation: initialLocation,
+  redirect: (c, s) {
+    final path = s.uri.path;
+    // Legacy URLs from before chat became one pushed route and auth one screen.
+    if (path == '/auth/login') return '/auth?mode=login';
+    if (path == '/buyer/messages' || path == '/agent/messages') {
+      return '/messages';
+    }
+    // Area guards: role comes from the session, never from the URL.
+    final agent = readRole() == UserRole.agent;
+    if (path.startsWith('/agent') && !agent) return kBuyerHome;
+    if (path.startsWith('/buyer') && agent) return kAgentHome;
+    return null;
+  },
+  errorBuilder: (c, s) => const _NotFoundScreen(),
   routes: [
     _r('/splash', (c, s) => const SplashScreen()),
     _r('/onboarding/browse', (c, s) => const OnboardingScreen(mapStep: false)),
     _r('/onboarding/map', (c, s) => const OnboardingScreen(mapStep: true)),
-    _r('/auth', (c, s) => const AuthScreen(login: false)),
-    _r('/auth/login', (c, s) => const AuthScreen(login: true)),
+    _r(
+      '/auth',
+      (c, s) => AuthScreen(
+        initialLogin: s.uri.queryParameters['mode'] == 'login',
+      ),
+    ),
     _overlay('/auth/google-picker', const GooglePickerScreen()),
     _r('/auth/verify-email', (c, s) => const VerifyEmailScreen()),
     _overlay('/auth/resend-email', const ResendEmailScreen()),
@@ -51,12 +95,22 @@ final GoRouter appRouter = GoRouter(
           routes: [_r('/buyer/saved', (c, s) => const SavedLotsScreen())],
         ),
         StatefulShellBranch(
-          routes: [_r('/buyer/messages', (c, s) => const MessagesScreen())],
-        ),
-        StatefulShellBranch(
           routes: [_r('/buyer/profile', (c, s) => const ProfileScreen())],
         ),
       ],
+    ),
+
+    // Chat is a pushed full-screen route, not a shell branch: it carries no
+    // dock, and pushing keeps the listing or lead the user came from on the
+    // stack so back returns there instead of resetting to Home. The screen
+    // renders no Scaffold of its own (it used to sit inside a shell), so this
+    // route supplies the Material ancestor its InkWells need.
+    _r(
+      '/messages',
+      (c, s) => Scaffold(
+        backgroundColor: KsnColors.surface,
+        body: MessagesScreen(isAgent: readRole() == UserRole.agent),
+      ),
     ),
 
     _r('/search', (c, s) => const SearchScreen()),
@@ -78,9 +132,9 @@ final GoRouter appRouter = GoRouter(
     _r('/buyer/inquiries', (c, s) => const MyInquiriesScreen()),
     _r('/buyer/reservations', (c, s) => const MyReservationsScreen()),
 
-    GoRoute(
-      path: '/property/:id',
-      builder: (c, s) => PropertyDetailsScreen(lotId: _lot(s)),
+    _r(
+      '/property/:id',
+      (c, s) => PropertyDetailsScreen(lotId: _lot(s)),
       routes: [
         _r('gallery', (c, s) => PhotoGalleryScreen(lotId: _lot(s))),
         _r('inquiry', (c, s) => SendInquiryScreen(lotId: _lot(s))),
@@ -119,14 +173,6 @@ final GoRouter appRouter = GoRouter(
             _r('/agent/listings', (c, s) => const ManageListingsScreen()),
           ],
         ),
-        StatefulShellBranch(
-          routes: [
-            _r(
-              '/agent/messages',
-              (c, s) => const MessagesScreen(isAgent: true),
-            ),
-          ],
-        ),
       ],
     ),
     _r('/agent/post-listing', (c, s) => const PostListingDetailsScreen()),
@@ -145,3 +191,43 @@ final GoRouter appRouter = GoRouter(
     _r('/agent/billing', (c, s) => const AgentBillingScreen()),
   ],
 );
+
+/// Themed fallback for unmatched locations, so a bad deep link does not land on
+/// go_router's raw error page. The unmatched URI is deliberately not echoed:
+/// it is attacker-controlled input and may carry tokens in its query/fragment.
+class _NotFoundScreen extends StatelessWidget {
+  const _NotFoundScreen();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: KsnSpace.pageH),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Spacer(),
+            const Icon(
+              Icons.explore_off_outlined,
+              size: 40,
+              color: KsnColors.outline,
+            ),
+            const SizedBox(height: KsnSpace.lg),
+            Text('We could not find that page', style: KsnText.headlineSm),
+            const SizedBox(height: KsnSpace.sm),
+            Text(
+              'The link may be out of date.',
+              style: KsnText.bodyMd.variant,
+            ),
+            const SizedBox(height: KsnSpace.x2),
+            KsnButton(
+              label: 'Back to home',
+              onPressed: () => context.go(homeFor(roleOf(context))),
+            ),
+            const Spacer(flex: 2),
+          ],
+        ),
+      ),
+    ),
+  );
+}

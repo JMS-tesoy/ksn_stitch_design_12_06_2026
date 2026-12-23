@@ -6,14 +6,17 @@ import 'theme/app_theme.dart';
 
 void main() => runApp(const ProviderScope(child: KsnApp()));
 
-class KsnApp extends StatelessWidget {
+class KsnApp extends ConsumerWidget {
   const KsnApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
         title: 'Kogihan Sa Negros',
         debugShowCheckedModeBanner: false,
         theme: buildKsnTheme(),
-        routerConfig: appRouter,
+        // The design system is one light palette; pin it so a dark-mode device
+        // cannot hand a different brightness to the widget tree.
+        themeMode: ThemeMode.light,
+        routerConfig: ref.watch(appRouterProvider),
       );
 }

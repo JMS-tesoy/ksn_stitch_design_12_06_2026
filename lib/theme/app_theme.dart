@@ -1,4 +1,3 @@
-import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -53,17 +52,19 @@ class KsnText {
         color: KsnColors.onSurface,
       );
 
-  static TextStyle get displayLg => _s(36, FontWeight.w700, 44, -0.5);
-  static TextStyle get displayMobile => _s(28, FontWeight.w700, 34, -0.4);
-  static TextStyle get headlineLg => _s(32, FontWeight.w700, 40, -0.4);
-  static TextStyle get headlineMd => _s(24, FontWeight.w700, 30, -0.3);
-  static TextStyle get headlineSm => _s(20, FontWeight.w600, 26, -0.2);
-  static TextStyle get titleMd => _s(16, FontWeight.w600, 22);
-  static TextStyle get bodyLg => _s(16, FontWeight.w400, 24);
-  static TextStyle get bodyMd => _s(14, FontWeight.w400, 20);
-  static TextStyle get labelLg => _s(15, FontWeight.w600, 20);
-  static TextStyle get labelMd => _s(13, FontWeight.w500, 18, 0.1);
-  static TextStyle get labelSm => _s(12, FontWeight.w500, 16, 0.2);
+  // Resolved once: these were getters, so every KsnText access re-ran the
+  // Google Fonts lookup and allocated a fresh TextStyle during build.
+  static final TextStyle displayLg = _s(36, FontWeight.w700, 44, -0.5);
+  static final TextStyle displayMobile = _s(28, FontWeight.w700, 34, -0.4);
+  static final TextStyle headlineLg = _s(32, FontWeight.w700, 40, -0.4);
+  static final TextStyle headlineMd = _s(24, FontWeight.w700, 30, -0.3);
+  static final TextStyle headlineSm = _s(20, FontWeight.w600, 26, -0.2);
+  static final TextStyle titleMd = _s(16, FontWeight.w600, 22);
+  static final TextStyle bodyLg = _s(16, FontWeight.w400, 24);
+  static final TextStyle bodyMd = _s(14, FontWeight.w400, 20);
+  static final TextStyle labelLg = _s(15, FontWeight.w600, 20);
+  static final TextStyle labelMd = _s(13, FontWeight.w500, 18, 0.1);
+  static final TextStyle labelSm = _s(12, FontWeight.w500, 16, 0.2);
 }
 
 extension KsnTextStyleX on TextStyle {
@@ -128,6 +129,36 @@ ThemeData buildKsnTheme() {
     textTheme: textTheme,
     splashFactory: NoSplash.splashFactory,
     dividerColor: KsnColors.outlineVariant,
+    // Component defaults so callers cannot drift off the contract: sheets use
+    // the 24 top radius and white surface instead of Material's 28, toasts use
+    // the onSurface ground, and bare TextButtons sit on the label grid.
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: KsnColors.surface,
+      modalBackgroundColor: KsnColors.surface,
+      modalBarrierColor: Colors.black54,
+      elevation: 0,
+      modalElevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(KsnRadius.xl)),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: KsnColors.onSurface,
+      contentTextStyle: KsnText.labelMd.colored(Colors.white),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(KsnRadius.md),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: KsnColors.primary,
+        textStyle: KsnText.labelMd,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(0, 40),
+      ),
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: KsnColors.surfaceContainer,

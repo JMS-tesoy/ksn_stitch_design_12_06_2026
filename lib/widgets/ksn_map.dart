@@ -78,7 +78,7 @@ class KsnMapCanvas extends StatelessWidget {
                 top: lotPinPositions[id]!.dy * c.maxHeight - 16,
                 child: GestureDetector(
                   onTap: onPinTap == null ? null : () => onPinTap!(id),
-                  child: KsnPricePin(label: '${phpShort(lotById(id).pricePhp)}', selected: id == selectedId),
+                  child: KsnPricePin(label: phpShort(lotById(id).pricePhp), selected: id == selectedId),
                 ),
               )
           else ...[

@@ -2,7 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../router/navigation.dart';
 import '../theme/app_theme.dart';
+
+/// Shared surface motion: 250ms fade with a short rise, on the design curve.
+/// Full-screen pushes and modal overlays both go through this so the app has a
+/// single transition language instead of Material's 300ms zoom.
+Widget ksnSurfaceTransition(
+  BuildContext context,
+  Animation<double> animation,
+  Animation<double> secondaryAnimation,
+  Widget child, {
+  double slide = .04,
+}) {
+  // transitionsBuilder runs every frame; CurveTween adds no status listener to
+  // the route controller (unlike CurvedAnimation) and needs no dispose().
+  final curved = animation.drive(
+    CurveTween(curve: KsnMotion.surfaceCurve),
+  );
+  return FadeTransition(
+    opacity: curved,
+    child: SlideTransition(
+      position: curved.drive(Tween(begin: Offset(0, slide), end: Offset.zero)),
+      child: child,
+    ),
+  );
+}
 
 /// Page for pop-out overlays (modal over the previous screen).
 class KsnOverlayPage<T> extends CustomTransitionPage<T> {
@@ -13,16 +38,8 @@ class KsnOverlayPage<T> extends CustomTransitionPage<T> {
           barrierColor: Colors.black54,
           transitionDuration: KsnMotion.surface,
           reverseTransitionDuration: KsnMotion.surface,
-          transitionsBuilder: (context, animation, secondary, child) {
-            final curved = CurvedAnimation(parent: animation, curve: KsnMotion.surfaceCurve);
-            return FadeTransition(
-              opacity: curved,
-              child: SlideTransition(
-                position: Tween(begin: const Offset(0, .08), end: Offset.zero).animate(curved),
-                child: child,
-              ),
-            );
-          },
+          transitionsBuilder: (context, animation, secondary, child) =>
+              ksnSurfaceTransition(context, animation, secondary, child, slide: .08),
         );
 }
 
@@ -37,7 +54,9 @@ class KsnOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final h = MediaQuery.of(context).size.height;
-    final dismiss = onDismiss ?? () => Navigator.of(context).maybePop();
+    // A deep link or process restore can land straight on an overlay with no
+    // page underneath; ksnPop falls back to the role's home shell instead.
+    final dismiss = onDismiss ?? () => ksnPop(context);
     final card = Container(
       constraints: BoxConstraints(maxHeight: h * maxHeightFactor),
       decoration: BoxDecoration(

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/mock_data.dart';
 import '../../models/models.dart';
+import '../../router/navigation.dart';
 import '../../state/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_map.dart';
@@ -111,7 +112,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(children: [
-                  KsnIconButton(Icons.arrow_back, filled: true, onTap: () => context.pop()),
+                  KsnIconButton(Icons.arrow_back, filled: true, onTap: () => ksnPop(context)),
                   const Spacer(),
                   KsnIconButton(Icons.share_outlined, filled: true, onTap: () => showKsnToast(context, 'Link copied')),
                   const SizedBox(width: 8),
@@ -372,7 +373,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
           Row(children: [
             Expanded(child: KsnButton(label: 'Call', icon: Icons.call_outlined, style: KsnButtonStyle.outlined, height: 44, onPressed: () => showKsnToast(context, 'Calling Silay Realty Group…'))),
             const SizedBox(width: 8),
-            Expanded(child: KsnButton(label: 'Message', icon: Icons.chat_bubble_outline, style: KsnButtonStyle.outlined, height: 44, onPressed: () => context.go('/buyer/messages'))),
+            Expanded(child: KsnButton(label: 'Message', icon: Icons.chat_bubble_outline, style: KsnButtonStyle.outlined, height: 44, onPressed: () => context.push('/messages'))),
             const SizedBox(width: 8),
             Expanded(child: KsnButton(label: 'Viewing', icon: Icons.calendar_today_outlined, height: 44, onPressed: () => context.push('/property/${lot.id}/schedule-visit'))),
           ]),
@@ -436,7 +437,7 @@ class _PhotoGalleryScreenState extends State<PhotoGalleryScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(children: [
-              KsnIconButton(Icons.arrow_back, color: Colors.white, onTap: () => context.pop()),
+              KsnIconButton(Icons.arrow_back, color: Colors.white, onTap: () => ksnPop(context)),
               Expanded(child: Center(child: Text('${_i + 1} / ${photos.length}', style: KsnText.titleMd.colored(Colors.white)))),
               KsnIconButton(Icons.favorite_border, color: Colors.white, onTap: () => showKsnToast(context, 'Saved to your lots')),
             ]),
@@ -527,7 +528,7 @@ class _LoanCalculatorScreenState extends State<LoanCalculatorScreen> {
 
     return KsnPage(
       title: 'Loan calculator',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       bottom: Row(children: [
         Expanded(child: KsnButton(label: 'Schedule site visit', onPressed: () => context.push('/property/${lot.id}/schedule-visit'))),
         const SizedBox(width: 12),
@@ -606,10 +607,10 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
     final agent = agentById(lot.agentId);
     return KsnPage(
       title: 'Send inquiry',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       bottom: KsnButton(label: 'Send inquiry', onPressed: () {
         showKsnToast(context, 'Inquiry sent to ${agent.name.split(' ').first}');
-        context.go('/buyer/messages');
+        context.pushReplacement('/messages');
       }),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         KsnCard(
@@ -703,7 +704,7 @@ class _ScheduleVisitScreenState extends State<ScheduleVisitScreen> {
     final lead = first.weekday % 7;
     return KsnPage(
       title: 'Schedule site visit',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       bottom: KsnButton(label: 'Confirm site visit', onPressed: () {
         final d = '${_selected.year}-${_selected.month}-${_selected.day}';
         context.go('/booking-confirmation?lot=${lot.id}&date=$d&time=${Uri.encodeComponent(_slot)}');
@@ -805,7 +806,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                 ]),
               ),
             ),
-            KsnButton(label: 'Message Agent', icon: Icons.chat_bubble_outline, onPressed: () => context.go('/buyer/messages')),
+            KsnButton(label: 'Message Agent', icon: Icons.chat_bubble_outline, onPressed: () => context.push('/messages')),
             const SizedBox(height: 8),
             KsnButton(label: 'My Site Visits', icon: Icons.event_available_outlined, style: KsnButtonStyle.outlined, onPressed: () => context.go('/profile/visits')),
             TextButton(onPressed: () => context.go('/buyer/home'), child: Text('Back to home', style: KsnText.labelLg.variant)),
@@ -842,7 +843,7 @@ class _ReserveCheckoutScreenState extends State<ReserveCheckoutScreen> {
         );
     return KsnPage(
       title: 'Reserve lot',
-      onBack: () => context.pop(),
+      onBack: () => ksnPop(context),
       bottom: KsnButton(label: 'Pay ₱20,000 via ${_methods[_method].split(' ').first}', icon: Icons.lock_outline, onPressed: () => context.go('/reservation-confirmed?lot=${lot.id}')),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         KsnCard(
@@ -955,7 +956,7 @@ class ReservationConfirmedScreen extends StatelessWidget {
             ),
             KsnButton(label: 'Track My Reservation', onPressed: () => context.go('/buyer/reservations')),
             const SizedBox(height: 8),
-            KsnButton(label: 'Message ${agent.name.split(' ').first}', style: KsnButtonStyle.outlined, onPressed: () => context.go('/buyer/messages')),
+            KsnButton(label: 'Message ${agent.name.split(' ').first}', style: KsnButtonStyle.outlined, onPressed: () => context.push('/messages')),
           ]),
         ),
       ),
