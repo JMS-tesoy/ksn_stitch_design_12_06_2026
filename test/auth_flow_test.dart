@@ -261,6 +261,23 @@ void main() {
         expect(_location(router), '/buyer/home');
       },
     );
+
+    testWidgets(
+      'active agents are redirected away from the application route',
+      (tester) async {
+        final fake = FakeAuthService()
+          ..restoreProfile = testProfile(
+            id: 'agent-active',
+            role: UserRole.agent,
+            agentStatus: 'active',
+            email: 'agent@example.com',
+          );
+        final container = await _container(fake);
+        final router = await _pump(tester, container, '/become-agent');
+        expect(_location(router), '/agent/dashboard');
+        expect(find.text('Tell us about your practice'), findsNothing);
+      },
+    );
   });
 
   group('recovery and confirmation landings', () {

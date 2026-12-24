@@ -102,6 +102,17 @@ String relativeDayLabel(String dateKey, {DateTime? now}) {
   return '${diff.abs()} days ago';
 }
 
+/// Short date like "Dec 24, 2026" from a date key or ISO timestamp; "—" when
+/// missing. Shared by agent billing, boosts, and verification.
+String formatShortDate(String? raw) {
+  final trimmed = raw?.trim() ?? '';
+  if (trimmed.isEmpty) return '—';
+  final datePart = trimmed.length >= 10 ? trimmed.substring(0, 10) : trimmed;
+  final d = parseDateKey(datePart) ?? DateTime.tryParse(trimmed);
+  if (d == null) return trimmed;
+  return '${_monShort[d.month]} ${d.day}, ${d.year}';
+}
+
 String relativeTimeLabel(String isoStamp, {DateTime? now}) {
   final when = DateTime.tryParse(isoStamp);
   if (when == null) return '';

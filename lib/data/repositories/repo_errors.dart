@@ -25,6 +25,125 @@ const _messageCodes = {
   'UNAUTHENTICATED': 'Please sign in to send messages.',
 };
 
+const _offerCodes = {
+  'OFFER_ALREADY_ACTIVE':
+      'This parcel already has an active offer from another buyer.',
+  'OFFER_TOO_HIGH': 'Your offer cannot exceed 120% of the asking price.',
+  'CANNOT_OFFER_OWN_LISTING': 'You cannot make an offer on your own listing.',
+  'INVALID_AMOUNT': 'Enter an offer of at least ₱100,000.',
+  'INVALID_TERMS': 'Choose how you plan to pay.',
+  'INVALID_MESSAGE': 'Keep your note to the seller under 400 characters.',
+  'INVALID_NAME': 'Enter the name for this offer.',
+  'INVALID_EMAIL': 'Enter a valid email address.',
+  'INVALID_PHONE': 'Enter a valid phone number.',
+  'OFFER_NOT_FOUND': 'We could not find that offer.',
+  'OFFER_NOT_SUBMITTED': 'This offer has already been reviewed.',
+  'OFFER_NOT_COUNTERED': 'This offer is not awaiting a response.',
+  'OFFER_ALREADY_ACCEPTED':
+      'This offer was already accepted and cannot be withdrawn.',
+  'INVALID_RESPONSE': 'Choose whether to accept or decline the counteroffer.',
+  'LISTING_NOT_FOUND': 'This listing is no longer available.',
+  'UNAUTHENTICATED': 'Please sign in to manage offers.',
+};
+
+const _reservationCodes = {
+  'RESERVATION_ALREADY_ACTIVE':
+      'This parcel already has an active reservation.',
+  'CANNOT_RESERVE_OWN_LISTING': 'You cannot reserve your own listing.',
+  'INVALID_STATE': 'This reservation can no longer be changed.',
+  'INVALID_METHOD': 'Choose a payment method.',
+  'INVALID_NAME': 'Enter the name for this reservation.',
+  'INVALID_EMAIL': 'Enter a valid email address.',
+  'INVALID_PHONE': 'Enter a valid phone number.',
+  'RESERVATION_NOT_FOUND': 'We could not find that reservation.',
+  'LISTING_NOT_FOUND': 'This listing is no longer available.',
+  'UNAUTHENTICATED': 'Please sign in to manage reservations.',
+};
+
+const _agentListingCodes = {
+  'UNAUTHENTICATED': 'Please sign in to manage listings.',
+  'AGENT_ACCESS_REQUIRED': 'Only active KSN advisors can manage listings.',
+  'INVALID_TITLE': 'Titles must be 8 to 90 characters.',
+  'INVALID_CITY': 'Choose a city.',
+  'INVALID_BARANGAY': 'Enter a barangay between 2 and 40 characters.',
+  'INVALID_PROPERTY_TYPE': 'Choose a supported land type.',
+  'INVALID_PRICE': 'Enter an asking price of at least ₱500,000.',
+  'INVALID_AREA': 'Enter a lot area of at least 100 m².',
+  'INVALID_DESCRIPTION': 'Keep the description under 500 characters.',
+  'INVALID_TITLE_STATUS': 'Choose a valid title status.',
+  'INVALID_IMAGE': 'Choose a cover photo.',
+  'INVALID_STATUS_TRANSITION': 'That status change is not allowed.',
+  'INVALID_STATUS': 'That status is not allowed.',
+  'LISTING_NOT_FOUND': 'We could not find that listing.',
+  'LISTING_NOT_DRAFT':
+      'Only drafts can be deleted. Pause or mark the listing sold instead.',
+};
+
+const _leadCodes = {
+  'UNAUTHENTICATED': 'Please sign in to manage leads.',
+  'AGENT_ACCESS_REQUIRED': 'Only active KSN advisors can manage leads.',
+  'LEAD_NOT_FOUND': 'We could not find that lead.',
+  'LEAD_STATUS_REGRESSION': 'Leads move forward only — choose a later stage.',
+  'INVALID_LEAD_KEY': 'That lead status is not allowed.',
+  'INVALID_STATUS': 'That lead status is not allowed.',
+  'INVALID_NAME': 'Enter the lead’s name.',
+  'INVALID_EMAIL': 'Enter a valid email address.',
+  'INVALID_PHONE': 'Enter a valid phone number.',
+  'INVALID_SOURCE': 'Choose a lead source.',
+  'INVALID_NOTE': 'Keep the lead note under 500 characters.',
+  'LISTING_NOT_FOUND': 'That listing is not one of yours.',
+};
+
+const _agentServicesCodes = {
+  'UNAUTHENTICATED': 'Please sign in to manage agent services.',
+  'AGENT_ACCESS_REQUIRED':
+      'Only active KSN advisors have a services workspace.',
+  'ADMIN_REQUIRED': 'Only KSN admins can review verification.',
+  'VERIFICATION_LOCKED':
+      'Your verification is locked while it is under review.',
+  'VERIFICATION_INCOMPLETE':
+      'Mark all three documents as attached before submitting.',
+  'INVALID_DOCUMENT': 'That document type is not recognised.',
+  'INVALID_STATE': 'This item can no longer be changed in its current state.',
+  'INVALID_PLAN': 'Choose a valid plan.',
+  'INVALID_CYCLE': 'Choose monthly or annual billing.',
+  'INVALID_PAYMENT_KIND': 'Choose a payment method.',
+  'INVALID_REFERENCE': 'Enter a payment reference between 4 and 64 characters.',
+  'INVOICE_NOT_FOUND': 'We could not find that invoice.',
+  'INVALID_PACKAGE': 'Choose a valid boost package.',
+  'BOOST_ALREADY_ACTIVE': 'This listing already has an active boost.',
+  'BOOST_NOT_FOUND': 'We could not find that boost.',
+  'LISTING_NOT_FOUND': 'Choose one of your live listings to boost.',
+};
+
+const _agentApplicationCodes = {
+  'UNAUTHENTICATED': 'Please sign in to continue.',
+  'APPLICATION_PENDING': 'Your application is already under review.',
+  'ALREADY_AGENT': 'Your account already has agent access.',
+  'APPLICATION_LOCKED':
+      'This account cannot submit a new application. Contact the KSN review team.',
+  'INVALID_NAME': 'Enter your full legal name.',
+  'INVALID_PHONE': 'Enter a reachable mobile number.',
+  'INVALID_SERVICE_AREA': 'Tell us where you work.',
+  'INVALID_AGENCY': 'Keep the agency or brokerage name under 160 characters.',
+  'INVALID_LICENSE':
+      'Keep the licence or accreditation number under 80 characters.',
+  'INVALID_EXPERIENCE': 'Years of experience must be between 0 and 80.',
+  'INVALID_SPECIALTIES': 'Choose at least one valid property specialty.',
+  'INVALID_MOTIVATION': 'Write a little more about why you want to join KSN.',
+  'SELF_REVIEW_FORBIDDEN':
+      'You do not have permission to review this application.',
+  'FORBIDDEN': 'You do not have permission to review this application.',
+  'APPLICATION_NOT_FOUND':
+      'This application no longer exists. Refresh the list.',
+  'INVALID_ACTION': 'That review action is not supported.',
+  'NOTE_REQUIRED':
+      'Add a short note (at least 5 characters) for this decision.',
+  'NOTE_TOO_LONG': 'Keep the review note under 2,000 characters.',
+  'INVALID_STATE': 'This application changed state. Refresh and try again.',
+  'PROFILE_NOT_FOUND': 'We could not find the applicant profile.',
+};
+
 String _mapCodes(String message, Map<String, String> codes, String fallback) {
   for (final entry in codes.entries) {
     if (message.contains(entry.key)) return entry.value;
@@ -51,9 +170,46 @@ String messageErrorMessage(Object error) => _mapCodes(
   'Unable to send your message. Please try again.',
 );
 
+String offerErrorMessage(Object error) => _mapCodes(
+  _rawMessage(error),
+  _offerCodes,
+  'Something went wrong with your offer. Please try again.',
+);
+
+String reservationErrorMessage(Object error) => _mapCodes(
+  _rawMessage(error),
+  _reservationCodes,
+  'Something went wrong with your reservation. Please try again.',
+);
+
+String agentListingErrorMessage(Object error) => _mapCodes(
+  _rawMessage(error),
+  _agentListingCodes,
+  'Something went wrong with your listing. Please try again.',
+);
+
+String leadErrorMessage(Object error) => _mapCodes(
+  _rawMessage(error),
+  _leadCodes,
+  'Something went wrong with that lead. Please try again.',
+);
+
+String agentServicesErrorMessage(Object error) => _mapCodes(
+  _rawMessage(error),
+  _agentServicesCodes,
+  'Something went wrong with agent services. Please try again.',
+);
+
+String agentApplicationErrorMessage(Object error) => _mapCodes(
+  _rawMessage(error),
+  _agentApplicationCodes,
+  'Something went wrong. Please try again.',
+);
+
 String repositoryErrorMessage(
   Object? error, [
-  String fallback = 'Something went wrong. Please check your connection and try again.',
+  String fallback =
+      'Something went wrong. Please check your connection and try again.',
 ]) {
   final message = _rawMessage(error);
   if (message.contains('row-level security') ||

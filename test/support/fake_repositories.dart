@@ -1,13 +1,24 @@
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_applications_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_leads_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_listings_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_services_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/favorites_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/listings_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/messages_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/notifications_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/offers_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/reservations_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/viewings_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/agent_application.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/agent_services.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/listing.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/negotiation.dart';
 
 Listing testListing({
   String id = 'KSN01',
   String slug = 'ksn01',
+  String agentId = 'agent-1',
+  String status = 'active',
   String title = 'Bunga coastal lot',
   String city = 'Dauin',
   String province = 'Negros Oriental',
@@ -27,8 +38,8 @@ Listing testListing({
 }) => Listing(
   id: id,
   slug: slug,
-  agentId: 'agent-1',
-  status: 'active',
+  agentId: agentId,
+  status: status,
   title: title,
   city: city,
   province: province,
@@ -59,24 +70,32 @@ Viewing testViewing({
   String id = 'v1',
   String reference = 'KSN-V-1',
   String listingId = 'KSN01',
+  String buyerId = 'buyer-1',
+  String agentId = 'agent-1',
   String dateKey = '2027-01-06',
   String time = '09:00',
   String status = 'requested',
+  String contactName = 'Maria Santos',
+  String contactEmail = 'maria@example.com',
+  String contactPhone = '+639171234567',
   String note = '',
+  String createdAt = '2026-12-20T01:00:00Z',
+  String? rescheduledBy,
 }) => Viewing(
   id: id,
   reference: reference,
   listingId: listingId,
-  buyerId: 'buyer-1',
-  agentId: 'agent-1',
+  buyerId: buyerId,
+  agentId: agentId,
   dateKey: dateKey,
   time: time,
   status: status,
-  contactName: 'Maria Santos',
-  contactEmail: 'maria@example.com',
-  contactPhone: '+639171234567',
+  contactName: contactName,
+  contactEmail: contactEmail,
+  contactPhone: contactPhone,
   note: note,
-  createdAt: '2026-12-20T01:00:00Z',
+  createdAt: createdAt,
+  rescheduledBy: rescheduledBy,
 );
 
 InquiryThread testThread({
@@ -105,6 +124,74 @@ InquiryMessage testMessage({
   author: fromBuyer ? 'buyer' : 'advisor',
   body: body,
   sentAt: sentAt,
+);
+
+Offer testOffer({
+  String id = 'o1',
+  String reference = 'KSN-O-1',
+  String listingId = 'KSN01',
+  String buyerId = 'buyer-1',
+  String agentId = 'agent-1',
+  int amount = 2300000,
+  String terms = 'bank',
+  String message = '',
+  String status = 'submitted',
+  int? counterAmount,
+  String buyerName = 'Maria Santos',
+  String buyerEmail = 'maria@example.com',
+  String buyerPhone = '+639171234567',
+  String createdAt = '2026-12-22T01:00:00Z',
+  String? respondedAt,
+  List<OfferEvent> history = const [
+    OfferEvent(at: '2026-12-22T01:00:00Z', label: 'Offer submitted'),
+  ],
+}) => Offer(
+  id: id,
+  reference: reference,
+  listingId: listingId,
+  buyerId: buyerId,
+  agentId: agentId,
+  amount: amount,
+  terms: terms,
+  message: message,
+  status: status,
+  counterAmount: counterAmount,
+  buyerName: buyerName,
+  buyerEmail: buyerEmail,
+  buyerPhone: buyerPhone,
+  createdAt: createdAt,
+  respondedAt: respondedAt,
+  history: history,
+);
+
+Reservation testReservation({
+  String id = 'r1',
+  String reference = 'KSN-R-1',
+  String listingId = 'KSN01',
+  String buyerId = 'buyer-1',
+  String agentId = 'agent-1',
+  int fee = 50000,
+  String method = 'bank',
+  String status = 'reserved',
+  String contactName = 'Maria Santos',
+  String contactEmail = 'maria@example.com',
+  String contactPhone = '+639171234567',
+  String reservedAt = '2026-12-22T01:00:00Z',
+  String holdExpiresAt = '2027-01-21T01:00:00Z',
+}) => Reservation(
+  id: id,
+  reference: reference,
+  listingId: listingId,
+  buyerId: buyerId,
+  agentId: agentId,
+  fee: fee,
+  method: method,
+  status: status,
+  contactName: contactName,
+  contactEmail: contactEmail,
+  contactPhone: contactPhone,
+  reservedAt: reservedAt,
+  holdExpiresAt: holdExpiresAt,
 );
 
 class FakeListingsRepository extends ListingsRepository {
@@ -152,16 +239,16 @@ class FakeViewingsRepository extends ViewingsRepository {
   FakeViewingsRepository({
     List<Viewing> viewings = const [],
     Map<String, List<String>> slots = const {},
+    this.rescheduleActor = 'buyer',
   }) : viewings = List.of(viewings),
-       slots = {
-         for (final e in slots.entries) e.key: List.of(e.value),
-       },
+       slots = {for (final e in slots.entries) e.key: List.of(e.value)},
        super(null);
 
   List<Viewing> viewings;
   Map<String, List<String>> slots;
+  final String rescheduleActor;
   final List<String> log = [];
-  Object? requestError;
+  Object? requestError, rescheduleError, cancelError, updateError;
 
   @override
   Future<List<Viewing>> fetchMine() async => List.of(viewings);
@@ -171,9 +258,7 @@ class FakeViewingsRepository extends ViewingsRepository {
     required String listingId,
     required String from,
     required String to,
-  }) async => {
-    for (final e in slots.entries) e.key: List.of(e.value),
-  };
+  }) async => {for (final e in slots.entries) e.key: List.of(e.value)};
 
   @override
   Future<Viewing> request({
@@ -204,6 +289,9 @@ class FakeViewingsRepository extends ViewingsRepository {
     required ViewingRequest request,
   }) async {
     log.add('reschedule:$reference:${request.dateKey}:${request.time}');
+    final error = rescheduleError;
+    if (error != null) throw error;
+    final advisor = rescheduleActor == 'advisor' || rescheduleActor == 'agent';
     Viewing? updated;
     viewings = [
       for (final v in viewings)
@@ -216,13 +304,19 @@ class FakeViewingsRepository extends ViewingsRepository {
             agentId: v.agentId,
             dateKey: request.dateKey,
             time: request.time,
-            status: 'requested',
-            contactName: request.contactName,
-            contactEmail: request.contactEmail,
-            contactPhone: request.contactPhone,
-            note: request.note,
+            status: advisor ? v.status : 'requested',
+            contactName: request.contactName.trim().isEmpty
+                ? v.contactName
+                : request.contactName,
+            contactEmail: request.contactEmail.trim().isEmpty
+                ? v.contactEmail
+                : request.contactEmail,
+            contactPhone: request.contactPhone.trim().isEmpty
+                ? v.contactPhone
+                : request.contactPhone,
+            note: request.note.trim().isEmpty ? v.note : request.note,
             createdAt: v.createdAt,
-            rescheduledBy: 'buyer',
+            rescheduledBy: advisor ? 'advisor' : 'buyer',
           )
         else
           v,
@@ -234,6 +328,8 @@ class FakeViewingsRepository extends ViewingsRepository {
   @override
   Future<Viewing> cancel(String reference) async {
     log.add('cancel:$reference');
+    final error = cancelError;
+    if (error != null) throw error;
     Viewing? updated;
     viewings = [
       for (final v in viewings)
@@ -252,7 +348,49 @@ class FakeViewingsRepository extends ViewingsRepository {
             contactPhone: v.contactPhone,
             note: v.note,
             createdAt: v.createdAt,
+            rescheduledBy: v.rescheduledBy,
           )
+        else
+          v,
+    ];
+    if (updated == null) throw StateError('VIEWING_NOT_FOUND');
+    return updated;
+  }
+
+  @override
+  Future<Viewing> updateStatus({
+    required String reference,
+    required String status,
+  }) async {
+    log.add('status:$reference:$status');
+    final error = updateError;
+    if (error != null) throw error;
+    Viewing? updated;
+    viewings = [
+      for (final v in viewings)
+        if (v.reference == reference)
+          updated = switch ((v.status, status)) {
+            ('requested', 'confirmed') ||
+            ('confirmed', 'completed') ||
+            ('requested', 'cancelled') ||
+            ('confirmed', 'cancelled') => Viewing(
+              id: v.id,
+              reference: v.reference,
+              listingId: v.listingId,
+              buyerId: v.buyerId,
+              agentId: v.agentId,
+              dateKey: v.dateKey,
+              time: v.time,
+              status: status,
+              contactName: v.contactName,
+              contactEmail: v.contactEmail,
+              contactPhone: v.contactPhone,
+              note: v.note,
+              createdAt: v.createdAt,
+              rescheduledBy: v.rescheduledBy,
+            ),
+            _ => throw StateError('INVALID_STATE'),
+          }
         else
           v,
     ];
@@ -343,6 +481,743 @@ class FakeMessagesRepository extends MessagesRepository {
   }
 }
 
+class FakeOffersRepository extends OffersRepository {
+  FakeOffersRepository([List<Offer> offers = const []])
+    : offers = List.of(offers),
+      super(null);
+  List<Offer> offers;
+  final List<String> log = [];
+  Object? submitError;
+  Object? withdrawError;
+  Object? simulateError;
+  Object? respondError;
+  int counterAmount = 2600000;
+
+  @override
+  Future<List<Offer>> fetchMine(String userId) async => List.of(offers);
+
+  @override
+  Future<List<Offer>> fetchForAgent(String userId) async => [
+    for (final offer in offers)
+      if (offer.agentId == userId) offer,
+  ];
+
+  @override
+  Future<Offer> submit({
+    required String listingId,
+    required int amount,
+    required String terms,
+    required String message,
+    required String name,
+    required String email,
+    required String phone,
+  }) async {
+    log.add('submit:$listingId:$amount:$terms');
+    final error = submitError;
+    if (error != null) throw error;
+    final offer = testOffer(
+      id: 'o${offers.length + 1}',
+      reference: 'KSN-O-${offers.length + 1}',
+      listingId: listingId,
+      amount: amount,
+      terms: terms,
+      message: message,
+      buyerName: name,
+      buyerEmail: email,
+      buyerPhone: phone,
+    );
+    offers = [offer, ...offers];
+    return offer;
+  }
+
+  @override
+  Future<Offer> withdraw(String reference) async {
+    log.add('withdraw:$reference');
+    final error = withdrawError;
+    if (error != null) throw error;
+    return _update(
+      reference,
+      status: 'withdrawn',
+      event: const OfferEvent(
+        at: '2026-12-23T02:00:00Z',
+        label: 'Offer withdrawn',
+      ),
+    );
+  }
+
+  @override
+  Future<Offer> simulateReview(String reference) async {
+    log.add('simulate:$reference');
+    final error = simulateError;
+    if (error != null) throw error;
+    return _update(
+      reference,
+      status: 'countered',
+      counterAmount: counterAmount,
+      event: OfferEvent(
+        at: '2026-12-23T02:00:00Z',
+        label: 'Seller countered',
+        note: 'Counter at \u20b1$counterAmount',
+      ),
+    );
+  }
+
+  @override
+  Future<Offer> respond(String reference, {required bool accept}) async {
+    log.add('respond:$reference:$accept');
+    final error = respondError;
+    if (error != null) throw error;
+    return _update(
+      reference,
+      status: accept ? 'accepted' : 'declined',
+      event: OfferEvent(
+        at: '2026-12-23T03:00:00Z',
+        label: accept ? 'Counteroffer accepted' : 'Counteroffer declined',
+      ),
+    );
+  }
+
+  Offer _update(
+    String reference, {
+    required String status,
+    int? counterAmount,
+    required OfferEvent event,
+  }) {
+    Offer? updated;
+    offers = [
+      for (final offer in offers)
+        if (offer.reference == reference)
+          updated = Offer(
+            id: offer.id,
+            reference: offer.reference,
+            listingId: offer.listingId,
+            buyerId: offer.buyerId,
+            agentId: offer.agentId,
+            amount: offer.amount,
+            terms: offer.terms,
+            message: offer.message,
+            status: status,
+            counterAmount: counterAmount ?? offer.counterAmount,
+            buyerName: offer.buyerName,
+            buyerEmail: offer.buyerEmail,
+            buyerPhone: offer.buyerPhone,
+            createdAt: offer.createdAt,
+            respondedAt: '2026-12-23T03:00:00Z',
+            history: [...offer.history, event],
+          )
+        else
+          offer,
+    ];
+    if (updated == null) throw StateError('OFFER_NOT_FOUND');
+    return updated;
+  }
+}
+
+class FakeReservationsRepository extends ReservationsRepository {
+  FakeReservationsRepository({List<Reservation> reservations = const []})
+    : reservations = List.of(reservations),
+      super(null);
+  List<Reservation> reservations;
+  final List<String> log = [];
+  Object? createError;
+  Object? advanceError;
+  Object? cancelError;
+
+  @override
+  Future<List<Reservation>> fetchMine(String userId) async =>
+      List.of(reservations);
+
+  @override
+  Future<Reservation> create({
+    required String listingId,
+    required String method,
+    required String name,
+    required String email,
+    required String phone,
+  }) async {
+    log.add('create:$listingId:$method');
+    final error = createError;
+    if (error != null) throw error;
+    final reservation = testReservation(
+      id: 'r${reservations.length + 1}',
+      reference: 'KSN-R-${reservations.length + 1}',
+      listingId: listingId,
+      method: method,
+      contactName: name,
+      contactEmail: email,
+      contactPhone: phone,
+    );
+    reservations = [reservation, ...reservations];
+    return reservation;
+  }
+
+  @override
+  Future<Reservation> advance(String reference) async {
+    log.add('advance:$reference');
+    final error = advanceError;
+    if (error != null) throw error;
+    final current = _find(reference);
+    final index = reservationStageIndex(current.status);
+    if (index < 0 || index >= kReservationStages.length - 1) {
+      throw StateError('RESERVATION_STAGE_LIMIT');
+    }
+    return _update(reference, status: kReservationStages[index + 1].value);
+  }
+
+  @override
+  Future<Reservation> cancel(String reference) async {
+    log.add('cancel:$reference');
+    final error = cancelError;
+    if (error != null) throw error;
+    return _update(reference, status: 'cancelled');
+  }
+
+  Reservation _find(String reference) {
+    for (final reservation in reservations) {
+      if (reservation.reference == reference) return reservation;
+    }
+    throw StateError('RESERVATION_NOT_FOUND');
+  }
+
+  Reservation _update(String reference, {required String status}) {
+    Reservation? updated;
+    reservations = [
+      for (final reservation in reservations)
+        if (reservation.reference == reference)
+          updated = Reservation(
+            id: reservation.id,
+            reference: reservation.reference,
+            listingId: reservation.listingId,
+            buyerId: reservation.buyerId,
+            agentId: reservation.agentId,
+            fee: reservation.fee,
+            method: reservation.method,
+            status: status,
+            contactName: reservation.contactName,
+            contactEmail: reservation.contactEmail,
+            contactPhone: reservation.contactPhone,
+            reservedAt: reservation.reservedAt,
+            holdExpiresAt: reservation.holdExpiresAt,
+          )
+        else
+          reservation,
+    ];
+    if (updated == null) throw StateError('RESERVATION_NOT_FOUND');
+    return updated;
+  }
+}
+
+AgentLead testAgentLead({
+  String id = '11111111-1111-4111-8111-111111111111',
+  String name = 'Paolo Benitez',
+  String email = 'paolo@example.com',
+  String phone = '+639171234567',
+  String listingId = 'KSN01',
+  String source = 'direct',
+  String status = 'new',
+  String note = 'Asked for the survey plan.',
+  String createdAt = '2026-12-22T01:00:00Z',
+  String reference = 'KSN-L-1',
+  String? lastTouchAt,
+}) => AgentLead(
+  id: id,
+  name: name,
+  email: email,
+  phone: phone,
+  listingId: listingId,
+  source: source,
+  status: status,
+  note: note,
+  createdAt: createdAt,
+  reference: reference,
+  lastTouchAt: lastTouchAt,
+);
+
+AgentVerification testVerification({
+  String status = 'action_required',
+  Map<String, bool> documents = const {
+    'identity': false,
+    'license': false,
+    'authority': false,
+  },
+  String? submittedAt,
+  String? reviewedAt,
+}) => AgentVerification(
+  status: status,
+  documents: documents,
+  submittedAt: submittedAt,
+  reviewedAt: reviewedAt,
+);
+
+AgentBilling testBilling({
+  String planId = 'pro',
+  String cycle = 'monthly',
+  String renewalOn = '2027-01-07',
+  String paymentKind = 'gcash',
+  String paymentDetail = '•••• 0142',
+  String updatedAt = '2026-12-23T00:00:00Z',
+}) => AgentBilling(
+  planId: planId,
+  cycle: cycle,
+  renewalOn: renewalOn,
+  paymentKind: paymentKind,
+  paymentDetail: paymentDetail,
+  updatedAt: updatedAt,
+);
+
+AgentBillingInvoice testInvoice({
+  String id = 'INV-3001',
+  String issuedAt = '2026-12-20T00:00:00Z',
+  String description = 'Pro plan · December 2026',
+  int amount = 1499,
+  String status = 'due',
+  String? paidAt,
+}) => AgentBillingInvoice(
+  id: id,
+  issuedAt: issuedAt,
+  description: description,
+  amount: amount,
+  status: status,
+  paidAt: paidAt,
+);
+
+AgentBoost testBoost({
+  String id = 'BST-2001',
+  String listingId = 'KSN01',
+  String packageId = 'featured',
+  String startedAt = '2026-12-22',
+  String expiresAt = '2026-12-29',
+  String status = 'active',
+  int impressions = 1200,
+  int clicks = 36,
+}) => AgentBoost(
+  id: id,
+  listingId: listingId,
+  packageId: packageId,
+  startedAt: startedAt,
+  expiresAt: expiresAt,
+  status: status,
+  impressions: impressions,
+  clicks: clicks,
+);
+
+class FakeAgentListingsRepository extends AgentListingsRepository {
+  FakeAgentListingsRepository([List<Listing> listings = const []])
+    : listings = List.of(listings),
+      super(null);
+
+  List<Listing> listings;
+  final List<String> log = [];
+  Object? createError;
+  Object? updateError;
+  Object? statusError;
+  Object? removeError;
+  String? latestId;
+
+  Listing _find(String id) {
+    for (final listing in listings) {
+      if (listing.id == id) return listing;
+    }
+    throw StateError('LISTING_NOT_FOUND');
+  }
+
+  @override
+  Future<List<Listing>> fetchMine(String userId) async => List.of(listings);
+
+  @override
+  Future<String> latestListingId(String userId) async =>
+      latestId ?? (listings.isEmpty ? '' : listings.first.id);
+
+  @override
+  Future<Listing> create(
+    AgentListingInput input, {
+    required String status,
+  }) async {
+    log.add('create:${input.title}:$status');
+    final error = createError;
+    if (error != null) throw error;
+    final id = 'KSN${100 + listings.length}';
+    final listing = testListing(
+      id: id,
+      slug: id.toLowerCase(),
+      title: input.title,
+      city: input.city,
+      barangay: input.barangay,
+      propertyType: input.propertyType,
+      price: input.price,
+      areaSqm: input.areaSqm,
+      description: input.description,
+      images: [input.image],
+      status: status,
+    );
+    listings = [listing, ...listings];
+    return listing;
+  }
+
+  @override
+  Future<Listing> update(String id, AgentListingInput input) async {
+    log.add('update:$id:${input.title}');
+    final error = updateError;
+    if (error != null) throw error;
+    final existing = _find(id);
+    final updated = testListing(
+      id: existing.id,
+      slug: existing.slug,
+      agentId: existing.agentId,
+      status: existing.status,
+      title: input.title,
+      city: input.city,
+      barangay: input.barangay,
+      propertyType: input.propertyType,
+      price: input.price,
+      areaSqm: input.areaSqm,
+      description: input.description,
+      images: [input.image],
+    );
+    listings = [
+      for (final listing in listings)
+        if (listing.id == id) updated else listing,
+    ];
+    return updated;
+  }
+
+  @override
+  Future<Listing> setStatus(String id, String status) async {
+    log.add('status:$id:$status');
+    final error = statusError;
+    if (error != null) throw error;
+    final existing = _find(id);
+    final updated = Listing(
+      id: existing.id,
+      slug: existing.slug,
+      agentId: existing.agentId,
+      status: status,
+      title: existing.title,
+      city: existing.city,
+      province: existing.province,
+      barangay: existing.barangay,
+      propertyType: existing.propertyType,
+      description: existing.description,
+      price: existing.price,
+      pricePerSqm: existing.pricePerSqm,
+      areaSqm: existing.areaSqm,
+      images: existing.images,
+      features: existing.features,
+      featured: existing.featured,
+      isNew: existing.isNew,
+      titleStatus: existing.titleStatus,
+      accessibility: existing.accessibility,
+      legalDetails: existing.legalDetails,
+      financialDetails: existing.financialDetails,
+      paymentTerms: existing.paymentTerms,
+      amenities: existing.amenities,
+      alternativeReportedValues: existing.alternativeReportedValues,
+      verificationNotes: existing.verificationNotes,
+      verificationStatus: existing.verificationStatus,
+      listedAt: existing.listedAt,
+      latitude: existing.latitude,
+      longitude: existing.longitude,
+    );
+    listings = [
+      for (final listing in listings)
+        if (listing.id == id) updated else listing,
+    ];
+    return updated;
+  }
+
+  @override
+  Future<void> remove(String id) async {
+    log.add('remove:$id');
+    final error = removeError;
+    if (error != null) throw error;
+    listings = [
+      for (final listing in listings)
+        if (listing.id != id) listing,
+    ];
+  }
+}
+
+class FakeAgentLeadsRepository extends AgentLeadsRepository {
+  FakeAgentLeadsRepository({
+    List<AgentLead> stored = const [],
+    List<AgentLeadOverride> overrides = const [],
+  }) : stored = List.of(stored),
+       overrides = {for (final item in overrides) item.leadKey: item},
+       super(null);
+
+  List<AgentLead> stored;
+  Map<String, AgentLeadOverride> overrides;
+  final List<String> log = [];
+  Object? fetchError;
+  Object? addError;
+  Object? statusError;
+  Object? overrideError;
+  int _next = 100;
+
+  @override
+  Future<List<AgentLead>> fetchStored() async {
+    final error = fetchError;
+    if (error != null) throw error;
+    return List.of(stored);
+  }
+
+  @override
+  Future<List<AgentLeadOverride>> fetchOverrides() async =>
+      overrides.values.toList();
+
+  @override
+  Future<AgentLead> addLead({
+    required String listingId,
+    required String name,
+    required String email,
+    required String phone,
+    required String source,
+    required String note,
+  }) async {
+    log.add('add:$listingId:$name:$source');
+    final error = addError;
+    if (error != null) throw error;
+    final lead = testAgentLead(
+      id: '22222222-2222-4222-8222-${(_next++).toString().padLeft(12, '0')}',
+      name: name,
+      email: email,
+      phone: phone,
+      listingId: listingId,
+      source: source,
+      note: note,
+      createdAt: '2026-12-23T04:00:00Z',
+      reference: '',
+    );
+    stored = [lead, ...stored];
+    return lead;
+  }
+
+  @override
+  Future<AgentLead> updateLeadStatus(String id, String status) async {
+    log.add('status:$id:$status');
+    final error = statusError;
+    if (error != null) throw error;
+    AgentLead? updated;
+    stored = [
+      for (final lead in stored)
+        if (lead.id == id)
+          updated = testAgentLead(
+            id: lead.id,
+            name: lead.name,
+            email: lead.email,
+            phone: lead.phone,
+            listingId: lead.listingId,
+            source: lead.source,
+            status: status,
+            note: lead.note,
+            createdAt: lead.createdAt,
+            reference: lead.reference,
+            lastTouchAt: '2026-12-23T05:00:00Z',
+          )
+        else
+          lead,
+    ];
+    if (updated == null) throw StateError('LEAD_NOT_FOUND');
+    return updated;
+  }
+
+  @override
+  Future<AgentLeadOverride> setOverride(String leadKey, String status) async {
+    log.add('override:$leadKey:$status');
+    final error = overrideError;
+    if (error != null) throw error;
+    final override = AgentLeadOverride(
+      leadKey: leadKey,
+      status: status,
+      lastTouchAt: '2026-12-23T05:00:00Z',
+    );
+    overrides = {...overrides, leadKey: override};
+    return override;
+  }
+}
+
+class FakeAgentServicesRepository extends AgentServicesRepository {
+  FakeAgentServicesRepository({
+    AgentVerification? verification,
+    AgentBilling? billing,
+    List<AgentBillingInvoice> invoices = const [],
+    List<AgentBoost> boosts = const [],
+  }) : verification = verification ?? testVerification(),
+       billing = billing ?? testBilling(),
+       invoices = List.of(invoices),
+       boosts = List.of(boosts),
+       super(null);
+
+  AgentVerification verification;
+  AgentBilling billing;
+  List<AgentBillingInvoice> invoices;
+  List<AgentBoost> boosts;
+  final List<String> log = [];
+  Object? ensureError;
+  Object? toggleError;
+  Object? submitError;
+  Object? planError;
+  Object? payError;
+  Object? paymentMethodError;
+  Object? startBoostError;
+  Object? endBoostError;
+
+  @override
+  Future<void> ensure() async {
+    log.add('ensure');
+    final error = ensureError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<AgentVerification?> fetchVerification() async => verification;
+
+  @override
+  Future<AgentBilling?> fetchBilling() async => billing;
+
+  @override
+  Future<List<AgentBillingInvoice>> fetchInvoices() async => List.of(invoices);
+
+  @override
+  Future<List<AgentBoost>> fetchBoosts() async => List.of(boosts);
+
+  @override
+  Future<AgentVerification> toggleDocument(String docId) async {
+    log.add('toggle:$docId');
+    final error = toggleError;
+    if (error != null) throw error;
+    final docs = {...verification.documents};
+    docs[docId] = !(docs[docId] ?? false);
+    verification = testVerification(
+      status: verification.status,
+      documents: docs,
+      submittedAt: verification.submittedAt,
+      reviewedAt: verification.reviewedAt,
+    );
+    return verification;
+  }
+
+  @override
+  Future<AgentVerification> submitVerification() async {
+    log.add('submit');
+    final error = submitError;
+    if (error != null) throw error;
+    final allAttached = kVerificationDocs.every(
+      (doc) => verification.attached(doc.id),
+    );
+    if (!allAttached) throw StateError('VERIFICATION_INCOMPLETE');
+    verification = testVerification(
+      status: 'in_review',
+      documents: verification.documents,
+      submittedAt: '2026-12-23T06:00:00Z',
+    );
+    return verification;
+  }
+
+  @override
+  Future<AgentBilling> changePlan(String planId, {String? cycle}) async {
+    log.add('plan:$planId:${cycle ?? ''}');
+    final error = planError;
+    if (error != null) throw error;
+    billing = AgentBilling(
+      planId: planId,
+      cycle: cycle ?? billing.cycle,
+      renewalOn: '2027-01-23',
+      paymentKind: billing.paymentKind,
+      paymentDetail: billing.paymentDetail,
+      updatedAt: '2026-12-23T06:00:00Z',
+    );
+    return billing;
+  }
+
+  @override
+  Future<AgentBilling> updatePaymentMethod(
+    String kind,
+    String reference,
+  ) async {
+    log.add('method:$kind:$reference');
+    final error = paymentMethodError;
+    if (error != null) throw error;
+    billing = AgentBilling(
+      planId: billing.planId,
+      cycle: billing.cycle,
+      renewalOn: billing.renewalOn,
+      paymentKind: kind,
+      paymentDetail: '•••• $reference',
+      updatedAt: '2026-12-23T06:00:00Z',
+    );
+    return billing;
+  }
+
+  @override
+  Future<AgentBillingInvoice> payInvoice(String invoiceId) async {
+    log.add('pay:$invoiceId');
+    final error = payError;
+    if (error != null) throw error;
+    AgentBillingInvoice? updated;
+    invoices = [
+      for (final invoice in invoices)
+        if (invoice.id == invoiceId)
+          updated = AgentBillingInvoice(
+            id: invoice.id,
+            issuedAt: invoice.issuedAt,
+            description: invoice.description,
+            amount: invoice.amount,
+            status: 'paid',
+            paidAt: '2026-12-23T06:00:00Z',
+          )
+        else
+          invoice,
+    ];
+    if (updated == null) throw StateError('INVOICE_NOT_FOUND');
+    return updated;
+  }
+
+  @override
+  Future<AgentBoost> startBoost(String listingId, String packageId) async {
+    log.add('boost:$listingId:$packageId');
+    final error = startBoostError;
+    if (error != null) throw error;
+    final boost = testBoost(
+      id: 'BST-${2000 + boosts.length + 1}',
+      listingId: listingId,
+      packageId: packageId,
+      startedAt: '2026-12-23',
+      expiresAt: '2026-12-30',
+      impressions: 0,
+      clicks: 0,
+    );
+    boosts = [boost, ...boosts];
+    return boost;
+  }
+
+  @override
+  Future<AgentBoost> endBoost(String boostId) async {
+    log.add('endBoost:$boostId');
+    final error = endBoostError;
+    if (error != null) throw error;
+    AgentBoost? updated;
+    boosts = [
+      for (final boost in boosts)
+        if (boost.id == boostId)
+          updated = testBoost(
+            id: boost.id,
+            listingId: boost.listingId,
+            packageId: boost.packageId,
+            startedAt: boost.startedAt,
+            expiresAt: boost.expiresAt,
+            status: 'ended',
+            impressions: boost.impressions,
+            clicks: boost.clicks,
+          )
+        else
+          boost,
+    ];
+    if (updated == null) throw StateError('BOOST_NOT_FOUND');
+    return updated;
+  }
+}
+
 class FakeNotificationsRepository extends NotificationsRepository {
   FakeNotificationsRepository([List<AppNotification> items = const []])
     : items = List.of(items),
@@ -372,5 +1247,122 @@ class FakeNotificationsRepository extends NotificationsRepository {
   Future<void> dismiss(String id, String userId) async {
     log.add('dismiss:$id:$userId');
     items = items.where((n) => n.id != id).toList();
+  }
+}
+
+AgentApplication testAgentApplication({
+  String id = 'app-1',
+  String userId = 'buyer-1',
+  String fullName = 'Maria Santos',
+  String email = 'buyer@example.com',
+  String phone = '+639171234567',
+  String serviceArea = 'Bacolod City',
+  String agencyName = '',
+  String licenseNumber = '',
+  int experienceYears = 3,
+  List<String> specialties = const ['Residential Lot'],
+  String motivation =
+      'I have helped buyers find land across Negros for many years.',
+  String status = 'pending',
+  String decisionNote = '',
+  String submittedAt = '2026-12-23T01:00:00Z',
+  String updatedAt = '2026-12-23T01:00:00Z',
+  List<AgentApplicationEvent> events = const [],
+}) => AgentApplication(
+  id: id,
+  userId: userId,
+  fullName: fullName,
+  email: email,
+  phone: phone,
+  serviceArea: serviceArea,
+  agencyName: agencyName,
+  licenseNumber: licenseNumber,
+  experienceYears: experienceYears,
+  specialties: specialties,
+  motivation: motivation,
+  status: status,
+  decisionNote: decisionNote,
+  submittedAt: submittedAt,
+  createdAt: submittedAt,
+  updatedAt: updatedAt,
+  events: events.isEmpty
+      ? [
+          AgentApplicationEvent(
+            id: 'e1',
+            action: 'submitted',
+            note: '',
+            createdAt: submittedAt,
+          ),
+        ]
+      : events,
+);
+
+class FakeAgentApplicationsRepository extends AgentApplicationsRepository {
+  FakeAgentApplicationsRepository({this.application}) : super(null);
+
+  AgentApplication? application;
+  final List<Map<String, Object?>> log = [];
+  Object? fetchError;
+  Object? submitError;
+
+  @override
+  Future<AgentApplication?> fetchMine(String userId) async {
+    final error = fetchError;
+    if (error != null) throw error;
+    return application;
+  }
+
+  @override
+  Future<AgentApplication> submit({
+    required String fullName,
+    required String phone,
+    required String serviceArea,
+    required String agencyName,
+    required String licenseNumber,
+    required int experienceYears,
+    required List<String> specialties,
+    required String motivation,
+  }) async {
+    log.add({
+      'fullName': fullName,
+      'phone': phone,
+      'serviceArea': serviceArea,
+      'agencyName': agencyName,
+      'licenseNumber': licenseNumber,
+      'experienceYears': experienceYears,
+      'specialties': specialties,
+      'motivation': motivation,
+    });
+    final error = submitError;
+    if (error != null) throw error;
+    final existing = application;
+    final reapply = existing?.status == 'rejected';
+    final now = '2026-12-23T02:00:00Z';
+    final priorEvents = existing?.events ?? const <AgentApplicationEvent>[];
+    final next = testAgentApplication(
+      id: existing?.id ?? 'app-1',
+      email: existing?.email ?? 'buyer@example.com',
+      fullName: fullName,
+      phone: phone,
+      serviceArea: serviceArea,
+      agencyName: agencyName,
+      licenseNumber: licenseNumber,
+      experienceYears: experienceYears,
+      specialties: specialties,
+      motivation: motivation,
+      submittedAt: now,
+      updatedAt: now,
+      events: [
+        ...priorEvents,
+        AgentApplicationEvent(
+          id: 'e${priorEvents.length + 1}',
+          action: reapply ? 'resubmitted' : 'submitted',
+          note: '',
+          createdAt: now,
+        ),
+      ],
+    );
+    application = next;
+    return next;
   }
 }

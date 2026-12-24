@@ -4,10 +4,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../auth/auth_controller.dart';
 import '../config/supabase_config.dart';
 import '../data/listing_filters.dart';
+import '../data/repositories/agent_applications_repository.dart';
+import '../data/repositories/agent_leads_repository.dart';
+import '../data/repositories/agent_listings_repository.dart';
+import '../data/repositories/agent_services_repository.dart';
 import '../data/repositories/favorites_repository.dart';
 import '../data/repositories/listings_repository.dart';
 import '../data/repositories/messages_repository.dart';
 import '../data/repositories/notifications_repository.dart';
+import '../data/repositories/offers_repository.dart';
+import '../data/repositories/reservations_repository.dart';
 import '../data/repositories/viewings_repository.dart';
 import '../models/models.dart';
 
@@ -19,6 +25,10 @@ final authUserIdProvider = Provider<String?>(
   (ref) => ref.watch(
     authProvider.select((s) => s.isSignedIn ? s.profile?.id : null),
   ),
+);
+
+final isActiveAgentProvider = Provider<bool>(
+  (ref) => ref.watch(authProvider.select((s) => s.isActiveAgent)),
 );
 
 final supabaseClientProvider = Provider<SupabaseClient?>((ref) {
@@ -51,14 +61,40 @@ final notificationsRepositoryProvider = Provider<NotificationsRepository>(
   (ref) => NotificationsRepository(ref.watch(supabaseClientProvider)),
 );
 
+final offersRepositoryProvider = Provider<OffersRepository>(
+  (ref) => OffersRepository(ref.watch(supabaseClientProvider)),
+);
+
+final reservationsRepositoryProvider = Provider<ReservationsRepository>(
+  (ref) => ReservationsRepository(ref.watch(supabaseClientProvider)),
+);
+
+final agentListingsRepositoryProvider = Provider<AgentListingsRepository>(
+  (ref) => AgentListingsRepository(ref.watch(supabaseClientProvider)),
+);
+
+final agentLeadsRepositoryProvider = Provider<AgentLeadsRepository>(
+  (ref) => AgentLeadsRepository(ref.watch(supabaseClientProvider)),
+);
+
+final agentServicesRepositoryProvider = Provider<AgentServicesRepository>(
+  (ref) => AgentServicesRepository(ref.watch(supabaseClientProvider)),
+);
+
+final agentApplicationsRepositoryProvider =
+    Provider<AgentApplicationsRepository>(
+      (ref) => AgentApplicationsRepository(ref.watch(supabaseClientProvider)),
+    );
+
 class MapFilterNotifier extends Notifier<MapFilterState> {
   @override
   MapFilterState build() => const MapFilterState();
   void apply(MapFilterState next) => state = next;
 }
 
-final mapFilterProvider =
-    NotifierProvider<MapFilterNotifier, MapFilterState>(MapFilterNotifier.new);
+final mapFilterProvider = NotifierProvider<MapFilterNotifier, MapFilterState>(
+  MapFilterNotifier.new,
+);
 
 /// Filters shared by the filter sheet, search and results list (parity with
 /// the web `ListingFilters`).

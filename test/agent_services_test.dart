@@ -1,0 +1,958 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ksn_stitch_design_12_06_2026/auth/auth_controller.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_listings_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/repo_errors.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/schedule.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/agent_services.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/listing.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/models.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/negotiation.dart';
+import 'package:ksn_stitch_design_12_06_2026/router/navigation.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/agent_leads_providers.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/agent_listings_providers.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/agent_services_providers.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/providers.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/visits_providers.dart';
+
+import 'support/fake_auth_service.dart';
+import 'support/fake_repositories.dart';
+
+typedef _Setup = ({
+  ProviderContainer container,
+  FakeAuthService auth,
+  FakeAgentListingsRepository listings,
+  FakeAgentLeadsRepository leads,
+  FakeAgentServicesRepository services,
+});
+
+Future<_Setup> _setup({
+  bool signedIn = true,
+  bool agent = true,
+  List<Listing> listings = const [],
+  List<AgentLead> storedLeads = const [],
+  List<AgentLeadOverride> overrides = const [],
+  AgentVerification? verification,
+  AgentBilling? billing,
+  List<AgentBillingInvoice> invoices = const [],
+  List<AgentBoost> boosts = const [],
+  List<Viewing> viewings = const [],
+  List<Offer> offers = const [],
+}) async {
+  final auth = FakeAuthService();
+  if (signedIn) {
+    auth.restoreProfile = testProfile(
+      id: agent ? 'agent-1' : 'buyer-1',
+      role: agent ? UserRole.agent : UserRole.buyer,
+      agentStatus: agent ? 'active' : 'none',
+    );
+  }
+  final listingsRepo = FakeAgentListingsRepository(listings);
+  final leadsRepo = FakeAgentLeadsRepository(
+    stored: storedLeads,
+    overrides: overrides,
+  );
+  final servicesRepo = FakeAgentServicesRepository(
+    verification: verification,
+    billing: billing,
+    invoices: invoices,
+    boosts: boosts,
+  );
+  final container = ProviderContainer(
+    overrides: [
+      authServiceProvider.overrideWithValue(auth),
+      listingsRepositoryProvider.overrideWithValue(
+        FakeListingsRepository(listings),
+      ),
+      favoritesRepositoryProvider.overrideWithValue(FakeFavoritesRepository()),
+      viewingsRepositoryProvider.overrideWithValue(
+        FakeViewingsRepository(viewings: viewings),
+      ),
+      messagesRepositoryProvider.overrideWithValue(FakeMessagesRepository()),
+      notificationsRepositoryProvider.overrideWithValue(
+        FakeNotificationsRepository(),
+      ),
+      offersRepositoryProvider.overrideWithValue(FakeOffersRepository(offers)),
+      reservationsRepositoryProvider.overrideWithValue(
+        FakeReservationsRepository(),
+      ),
+      agentListingsRepositoryProvider.overrideWithValue(listingsRepo),
+      agentLeadsRepositoryProvider.overrideWithValue(leadsRepo),
+      agentServicesRepositoryProvider.overrideWithValue(servicesRepo),
+    ],
+  );
+  addTearDown(container.dispose);
+  addTearDown(auth.dispose);
+  container.read(authProvider);
+  for (var i = 0; i < 5; i++) {
+    await Future<void>.microtask(() {});
+  }
+  return (
+    container: container,
+    auth: auth,
+    listings: listingsRepo,
+    leads: leadsRepo,
+    services: servicesRepo,
+  );
+}
+
+void main() {
+  group('agent lead models', () {
+    test('AgentLead.fromRow parses fields and defaults', () {
+      final lead = AgentLead.fromRow({
+        'id': 'lead-1',
+        'name': 'Paolo Benitez',
+        'email': 'paolo@example.com',
+        'phone': '+639171234567',
+        'listing_id': 'KSN01',
+        'created_at': '2026-12-22T01:00:00Z',
+        'updated_at': '2026-12-23T02:00:00Z',
+        'reference': 'KSN-L-1',
+      });
+      expect(lead.source, 'direct');
+      expect(lead.status, 'new');
+      expect(lead.nextStatus, 'contacted');
+      expect(lead.canAdvance, isTrue);
+      expect(lead.lastTouchAt, '2026-12-23T02:00:00Z');
+
+      final fresh = AgentLead.fromRow({
+        'id': 'lead-2',
+        'status': 'closed',
+        'created_at': '2026-12-22T01:00:00Z',
+        'updated_at': '2026-12-22T01:00:00Z',
+      });
+      expect(fresh.lastTouchAt, isNull);
+      expect(fresh.nextStatus, isNull);
+      expect(fresh.canAdvance, isFalse);
+      expect(leadStatusLabel('qualified'), 'Qualified');
+      expect(leadStatusLabel('unknown'), 'unknown');
+      expect(leadSourceLabel('offer'), 'Offer');
+      expect(leadSourceLabel('other'), 'other');
+    });
+
+    test('viewings and offers derive leads with web copy', () {
+      final requested = leadFromViewing(
+        testViewing(id: 'v1', reference: 'KSN-V-1', status: 'requested'),
+      );
+      expect(requested.id, 'lead-v1');
+      expect(requested.source, 'viewing');
+      expect(requested.status, 'new');
+      expect(requested.reference, 'KSN-V-1');
+      expect(requested.note, startsWith('Requested a walk-through on '));
+
+      final confirmed = leadFromViewing(
+        testViewing(
+          id: 'v2',
+          status: 'confirmed',
+          note: 'Bring the survey plan.',
+        ),
+      );
+      expect(confirmed.status, 'contacted');
+      expect(confirmed.note, 'Bring the survey plan.');
+
+      final completed = leadFromViewing(
+        testViewing(id: 'v3', status: 'completed'),
+      );
+      expect(completed.status, 'qualified');
+
+      final submitted = leadFromOffer(
+        testOffer(id: 'o1', reference: 'KSN-O-1', amount: 2300000),
+      );
+      expect(submitted.id, 'lead-o1');
+      expect(submitted.source, 'offer');
+      expect(submitted.status, 'new');
+      expect(submitted.note, contains('\u20b12,300,000'));
+
+      final countered = leadFromOffer(
+        testOffer(status: 'countered', counterAmount: 2600000),
+      );
+      expect(countered.status, 'new');
+      expect(countered.note, contains('seller countered at \u20b12,600,000'));
+
+      final accepted = leadFromOffer(testOffer(status: 'accepted'));
+      expect(accepted.status, 'qualified');
+      expect(accepted.note, contains('Offer accepted'));
+
+      final declined = leadFromOffer(testOffer(status: 'declined'));
+      expect(declined.status, 'closed');
+      expect(declined.note, contains('declined'));
+    });
+
+    test(
+      'derive skips cancelled viewings, withdrawn offers and other agents',
+      () {
+        final derived = deriveAgentLeads(
+          userId: 'agent-1',
+          viewings: [
+            testViewing(id: 'v1', listingId: 'KSN01'),
+            testViewing(id: 'v2', listingId: 'KSN01', status: 'cancelled'),
+            Viewing(
+              id: 'v3',
+              reference: 'KSN-V-3',
+              listingId: 'KSN01',
+              buyerId: 'buyer-2',
+              agentId: 'agent-2',
+              dateKey: '2027-01-06',
+              time: '09:00',
+              status: 'requested',
+              contactName: 'Other Buyer',
+              contactEmail: 'other@example.com',
+              contactPhone: '+639171234567',
+              note: '',
+              createdAt: '2026-12-20T01:00:00Z',
+            ),
+          ],
+          offers: [
+            testOffer(id: 'o1', listingId: 'KSN01'),
+            testOffer(id: 'o2', listingId: 'KSN02', status: 'withdrawn'),
+            testOffer(id: 'o3', listingId: 'KSN03', agentId: 'agent-2'),
+          ],
+        );
+        expect(derived.map((lead) => lead.id), ['lead-v1', 'lead-o1']);
+      },
+    );
+
+    test('merge applies overrides forward only and counts stages', () {
+      final stored = [
+        testAgentLead(id: 's1', status: 'new'),
+        testAgentLead(id: 's2', status: 'qualified'),
+      ];
+      final derived = [
+        testAgentLead(
+          id: 'lead-o1',
+          status: 'new',
+          reference: 'KSN-O-1',
+          source: 'offer',
+        ),
+      ];
+      final merged = mergeLeads(
+        stored: stored,
+        derived: derived,
+        overrides: {
+          's1': AgentLeadOverride(
+            leadKey: 's1',
+            status: 'closed',
+            lastTouchAt: '2026-12-23T05:00:00Z',
+          ),
+          's2': AgentLeadOverride(
+            leadKey: 's2',
+            status: 'contacted',
+            lastTouchAt: '2026-12-23T05:00:00Z',
+          ),
+          'lead-o1': AgentLeadOverride(
+            leadKey: 'lead-o1',
+            status: 'contacted',
+            lastTouchAt: '2026-12-23T05:00:00Z',
+          ),
+        },
+      );
+      expect(merged.firstWhere((l) => l.id == 's1').status, 'closed');
+      expect(merged.firstWhere((l) => l.id == 's1').lastTouchAt, isNotNull);
+      expect(merged.firstWhere((l) => l.id == 's2').status, 'qualified');
+      expect(merged.last.status, 'contacted');
+
+      final counts = leadStatusCounts(merged);
+      expect(counts, {'new': 0, 'contacted': 1, 'qualified': 1, 'closed': 1});
+
+      final override = AgentLeadOverride.fromRow({
+        'lead_key': 'lead-o1',
+        'status': 'qualified',
+        'last_touch_at': '2026-12-23T05:00:00Z',
+      });
+      expect(override.leadKey, 'lead-o1');
+      expect(AgentLeadOverride.fromRow({}).status, 'new');
+    });
+
+    test('sample leads and status flow stay aligned', () {
+      expect(kSampleLeads, isNotEmpty);
+      expect(kLeadStatusFlow.keys, ['new', 'contacted', 'qualified', 'closed']);
+      expect(kLeadStatusFlow['closed'], isNull);
+    });
+  });
+
+  group('verification, billing and boost models', () {
+    test('verification defaults, parsing and metadata', () {
+      final initial = AgentVerification.initial();
+      expect(initial.status, 'action_required');
+      expect(initial.attached('identity'), isFalse);
+      expect(
+        kVerificationDocs.every((doc) => initial.attached(doc.id)),
+        isFalse,
+      );
+
+      final row = AgentVerification.fromRow({
+        'status': 'in_review',
+        'doc_identity': true,
+        'doc_license': 'true',
+        'doc_authority': true,
+        'submitted_at': '2026-12-23T06:00:00Z',
+        'reviewed_at': '  ',
+      });
+      expect(row.attached('identity'), isTrue);
+      expect(row.attached('license'), isFalse);
+      expect(row.attached('authority'), isTrue);
+      expect(row.submittedAt, '2026-12-23T06:00:00Z');
+      expect(row.reviewedAt, isNull);
+
+      expect(
+        kVerificationStatusMeta['action_required']!.label,
+        'Action needed',
+      );
+      expect(kVerificationStatusMeta['in_review']!.label, 'In review');
+      expect(kVerificationStatusMeta['verified']!.label, 'Verified');
+    });
+
+    test('billing plans price monthly and annual (10 months)', () {
+      final starter = planById('starter');
+      final pro = planById('pro');
+      final brokerage = planById('brokerage');
+      expect(starter.priceMonthly, 0);
+      expect(planPrice(pro, 'monthly'), 1499);
+      expect(planPrice(pro, 'annual'), 14990);
+      expect(planPrice(brokerage, 'annual'), 39990);
+      expect(planById('missing').id, 'pro');
+      expect(billingCycleLabel('monthly'), 'Monthly');
+      expect(billingCycleLabel('annual'), 'Annual');
+      expect(paymentMethodLabel('gcash'), 'GCash');
+      expect(paymentMethodLabel('card'), 'Card');
+      expect(paymentMethodLabel('bank'), 'Bank transfer');
+      expect(paymentMethodLabel('crypto'), 'Payment method');
+    });
+
+    test(
+      'SavedPaymentMethod masks the reference and billing parses defaults',
+      () {
+        final method = SavedPaymentMethod.fromBilling(
+          testBilling(
+            paymentKind: 'gcash',
+            paymentDetail: 'GCash 0917 123 0142',
+          ),
+        );
+        expect(method.id, 'pm-gcash-0142');
+        expect(method.label, 'GCash');
+        expect(method.detail, 'GCash 0917 123 0142');
+
+        final blank = SavedPaymentMethod.fromBilling(
+          testBilling(paymentDetail: ''),
+        );
+        expect(blank.detail, '');
+        expect(blank.id, 'pm-gcash-0000');
+
+        final defaults = AgentBilling.fromRow({});
+        expect(defaults.planId, 'pro');
+        expect(defaults.cycle, 'monthly');
+        expect(defaults.paymentKind, 'gcash');
+        expect(defaults.paymentDetail, '•••• 0142');
+
+        final parsed = AgentBilling.fromRow({
+          'plan_id': 'brokerage',
+          'billing_cycle': 'annual',
+          'renewal_on': '2027-01-23',
+          'payment_kind': 'bank',
+          'payment_detail': '•••• 8888',
+        });
+        expect(parsed.planId, 'brokerage');
+        expect(parsed.cycle, 'annual');
+      },
+    );
+
+    test('invoices, boosts and packages parse and classify', () {
+      final due = AgentBillingInvoice.fromRow({
+        'id': 'INV-1',
+        'issued_at': '2026-12-20T00:00:00Z',
+        'description': 'Pro plan',
+        'amount': '1499',
+      });
+      expect(due.amount, 1499);
+      expect(due.status, 'due');
+      expect(due.isPaid, isFalse);
+      expect(due.paidAt, isNull);
+
+      final paid = AgentBillingInvoice.fromRow({
+        'id': 'INV-2',
+        'amount': 2499,
+        'status': 'paid',
+        'paid_at': '2026-12-21T00:00:00Z',
+      });
+      expect(paid.amount, 2499);
+      expect(paid.isPaid, isTrue);
+      expect(paid.paidAt, '2026-12-21T00:00:00Z');
+
+      final boost = AgentBoost.fromRow({
+        'id': 'BST-1',
+        'listing_id': 'KSN01',
+        'expires_at': '2026-12-30',
+        'impressions': '1200',
+        'clicks': 36,
+      });
+      expect(boost.packageId, 'spotlight');
+      expect(boost.status, 'active');
+      expect(boost.isActive, isTrue);
+      expect(boost.impressions, 1200);
+      expect(boost.clicks, 36);
+      expect(AgentBoost.fromRow({'status': 'ended'}).isActive, isFalse);
+
+      expect(boostPackageById('top').days, 14);
+      expect(boostPackageById('unknown').id, 'spotlight');
+      expect(kBoostPackages.map((p) => p.id), ['spotlight', 'featured', 'top']);
+    });
+
+    test('AgentServicesState derives counts and active boosts', () {
+      final state = AgentServicesState.initial();
+      expect(state.plan.id, 'pro');
+      expect(state.cycle, 'monthly');
+      expect(state.missingDocCount, 3);
+      expect(state.activeBoostCount, 0);
+      expect(state.dueInvoiceCount, 0);
+
+      final next = state.copyWith(
+        verification: testVerification(
+          documents: const {
+            'identity': true,
+            'license': true,
+            'authority': false,
+          },
+        ),
+        boosts: [
+          testBoost(id: 'BST-2001', listingId: 'KSN01', status: 'active'),
+          testBoost(id: 'BST-2002', listingId: 'KSN02', status: 'ended'),
+          testBoost(id: 'BST-2003', listingId: 'KSN03', status: 'active'),
+        ],
+        invoices: [
+          testInvoice(id: 'INV-1', status: 'due'),
+          testInvoice(id: 'INV-2', status: 'paid', paidAt: '2026-12-21'),
+        ],
+      );
+      expect(next.missingDocCount, 1);
+      expect(next.activeBoostCount, 2);
+      expect(next.boostedListingIds, {'KSN01', 'KSN03'});
+      expect(next.isListingBoosted('KSN01'), isTrue);
+      expect(next.isListingBoosted('KSN02'), isFalse);
+      expect(next.activeBoostFor('KSN03')?.id, 'BST-2003');
+      expect(next.activeBoostFor('KSN02'), isNull);
+      expect(next.dueInvoiceCount, 1);
+    });
+  });
+
+  group('agent error mapping, dates and notification routing', () {
+    test('agent error codes map to readable copy', () {
+      expect(
+        agentListingErrorMessage(StateError('INVALID_PRICE')),
+        'Enter an asking price of at least ₱500,000.',
+      );
+      expect(
+        agentListingErrorMessage(StateError('INVALID_STATUS_TRANSITION')),
+        'That status change is not allowed.',
+      );
+      expect(
+        agentListingErrorMessage(StateError('something odd')),
+        'Bad state: something odd',
+      );
+      expect(
+        agentListingErrorMessage(StateError('row-level security violates')),
+        'Something went wrong with your listing. Please try again.',
+      );
+      expect(
+        leadErrorMessage(StateError('LEAD_STATUS_REGRESSION')),
+        'Leads move forward only — choose a later stage.',
+      );
+      expect(
+        agentServicesErrorMessage(StateError('VERIFICATION_INCOMPLETE')),
+        'Mark all three documents as attached before submitting.',
+      );
+      expect(
+        agentServicesErrorMessage(const KsnActionException('shown as is')),
+        'shown as is',
+      );
+      expect(
+        agentServicesErrorMessage(StateError('row-level security violates')),
+        'Something went wrong with agent services. Please try again.',
+      );
+    });
+
+    test('formatShortDate handles dates, timestamps and blanks', () {
+      expect(formatShortDate('2026-12-24'), 'Dec 24, 2026');
+      expect(formatShortDate('2026-12-24T10:00:00Z'), 'Dec 24, 2026');
+      expect(formatShortDate('  '), '—');
+      expect(formatShortDate(null), '—');
+      expect(formatShortDate('not-a-date'), 'not-a-date');
+    });
+
+    test('notificationRoute maps web hrefs onto Flutter routes', () {
+      expect(notificationRoute('/offers/KSN-O-1'), '/buyer/offers/KSN-O-1');
+      expect(notificationRoute('/offers'), '/buyer/offers');
+      expect(
+        notificationRoute('/reservations/KSN-R-1'),
+        '/buyer/reservations/KSN-R-1',
+      );
+      expect(notificationRoute('/reservations'), '/buyer/reservations');
+      expect(notificationRoute('/visits'), '/profile/visits');
+      expect(notificationRoute('/messages'), '/messages');
+      expect(notificationRoute('/messages?thread=t1'), '/messages?thread=t1');
+      expect(
+        notificationRoute('/agent/messages?thread=t1'),
+        '/messages?thread=t1',
+      );
+      expect(notificationRoute('/agent/leads'), '/agent/leads');
+      expect(notificationRoute('/agent/dashboard'), '/agent/dashboard');
+      expect(notificationRoute('/agent'), '/agent/dashboard');
+      expect(notificationRoute('/agent/verification'), '/agent/verification');
+      expect(notificationRoute('/agent/listings'), '/agent/listings');
+      expect(notificationRoute('/agent/billing'), '/agent/billing');
+      expect(notificationRoute('/agent/profile'), '/agent/profile');
+      expect(notificationRoute('/become-agent'), '/become-agent');
+      expect(notificationRoute('/agent/visits'), '/agent/visits');
+      expect(notificationRoute('/agent/leads/'), '/agent/leads');
+    });
+
+    test('notificationRoute ignores foreign or unknown targets', () {
+      expect(notificationRoute(null), isNull);
+      expect(notificationRoute(''), isNull);
+      expect(notificationRoute('https://evil.example/agent/leads'), isNull);
+      expect(notificationRoute('//evil.example/agent/leads'), isNull);
+      expect(notificationRoute('javascript:alert(1)'), isNull);
+      expect(notificationRoute('/become-agent/extra'), isNull);
+      expect(notificationRoute('/listings/KSN01'), isNull);
+      expect(notificationRoute('/agent/leads/extra'), isNull);
+      expect(notificationRoute('/agent/visits/extra'), isNull);
+      expect(notificationRoute('/offers/a/b'), isNull);
+      expect(notificationRoute('/'), isNull);
+    });
+  });
+
+  group('agent listings provider', () {
+    test('signed-out or non-agent users get an empty list', () async {
+      final out = await _setup(signedIn: false, listings: [testListing()]);
+      expect(await out.container.read(agentListingsProvider.future), isEmpty);
+      expect(out.listings.log, isEmpty);
+
+      final buyer = await _setup(agent: false, listings: [testListing()]);
+      expect(await buyer.container.read(agentListingsProvider.future), isEmpty);
+      expect(buyer.container.read(liveAgentListingsCountProvider), 0);
+    });
+
+    test('loads listings and exposes live counts', () async {
+      final s = await _setup(
+        listings: [
+          testListing(id: 'KSN01', status: 'active'),
+          testListing(id: 'KSN02', status: 'draft'),
+          testListing(id: 'KSN03', status: 'paused'),
+        ],
+      );
+      final items = await s.container.read(agentListingsProvider.future);
+      expect(items.length, 3);
+      expect(s.container.read(liveAgentListingsCountProvider), 1);
+      expect(s.container.read(liveAgentListingsProvider).first.id, 'KSN01');
+      expect(
+        s.container.read(agentListingByIdProvider('KSN02'))?.status,
+        'draft',
+      );
+      expect(s.container.read(agentListingByIdProvider('missing')), isNull);
+    });
+
+    test('create, update, status changes and remove mutate state', () async {
+      final s = await _setup();
+      await s.container.read(agentListingsProvider.future);
+      final notifier = s.container.read(agentListingsProvider.notifier);
+      final input = AgentListingInput(
+        title: 'Sunrise Ridge Estate Lot',
+        city: 'Dumaguete City',
+        barangay: 'Alangilan',
+        propertyType: 'Residential Lot',
+        price: 4200000,
+        areaSqm: 1050,
+        description: 'Quiet corner lot.',
+        titleStatus: 'Clean title · TCT',
+        image: 'https://example.test/cover.jpg',
+      );
+
+      final draft = await notifier.create(input, status: 'draft');
+      expect(draft.status, 'draft');
+      expect(s.listings.log, ['create:Sunrise Ridge Estate Lot:draft']);
+      expect(s.container.read(liveAgentListingsCountProvider), 0);
+
+      final published = await notifier.setStatus(draft.id, 'active');
+      expect(published.status, 'active');
+      expect(s.container.read(liveAgentListingsCountProvider), 1);
+
+      final renamed = await notifier.updateListing(
+        draft.id,
+        AgentListingInput(
+          title: 'Sunrise Ridge Corner Lot',
+          city: input.city,
+          barangay: input.barangay,
+          propertyType: input.propertyType,
+          price: input.price,
+          areaSqm: input.areaSqm,
+          description: input.description,
+          titleStatus: input.titleStatus,
+          image: input.image,
+        ),
+      );
+      expect(renamed.title, 'Sunrise Ridge Corner Lot');
+      expect(
+        s.container.read(agentListingByIdProvider(draft.id))?.title,
+        'Sunrise Ridge Corner Lot',
+      );
+
+      await notifier.remove(draft.id);
+      expect(s.listings.log.last, 'remove:${draft.id}');
+      expect(s.container.read(agentListingsProvider).valueOrNull, isEmpty);
+    });
+
+    test('maps repository failures to KsnActionException', () async {
+      final s = await _setup(listings: [testListing()]);
+      await s.container.read(agentListingsProvider.future);
+      final notifier = s.container.read(agentListingsProvider.notifier);
+      final input = AgentListingInput(
+        title: 'Sunrise Ridge Estate Lot',
+        city: 'Dumaguete City',
+        barangay: 'Alangilan',
+        propertyType: 'Residential Lot',
+        price: 4200000,
+        areaSqm: 1050,
+        description: '',
+        titleStatus: 'Clean title · TCT',
+        image: 'https://example.test/cover.jpg',
+      );
+
+      s.listings.createError = StateError('INVALID_PRICE');
+      await expectLater(
+        notifier.create(input),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Enter an asking price of at least ₱500,000.',
+          ),
+        ),
+      );
+
+      s.listings.statusError = StateError('INVALID_STATUS_TRANSITION');
+      await expectLater(
+        notifier.setStatus('KSN01', 'sold'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'That status change is not allowed.',
+          ),
+        ),
+      );
+
+      s.listings.removeError = StateError('LISTING_NOT_DRAFT');
+      await expectLater(
+        notifier.remove('KSN01'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Only drafts can be deleted. Pause or mark the listing sold instead.',
+          ),
+        ),
+      );
+      expect(s.listings.listings.length, 1);
+    });
+  });
+
+  group('agent leads provider', () {
+    test('signed-out users get an empty inbox', () async {
+      final s = await _setup(signedIn: false, storedLeads: [testAgentLead()]);
+      expect(
+        (await s.container.read(agentLeadsStoreProvider.future)).stored,
+        isEmpty,
+      );
+      expect(s.container.read(agentLeadsProvider), isEmpty);
+      expect(s.leads.log, isEmpty);
+    });
+
+    test(
+      'merges stored and derived leads with forward-only overrides',
+      () async {
+        final s = await _setup(
+          storedLeads: [
+            testAgentLead(id: '11111111-1111-4111-8111-111111111111'),
+          ],
+          overrides: [
+            AgentLeadOverride(
+              leadKey: 'lead-v1',
+              status: 'qualified',
+              lastTouchAt: '2026-12-23T05:00:00Z',
+            ),
+          ],
+          viewings: [testViewing(id: 'v1', reference: 'KSN-V-1')],
+          offers: [
+            testOffer(id: 'o1', reference: 'KSN-O-1', status: 'submitted'),
+          ],
+        );
+        await s.container.read(agentLeadsStoreProvider.future);
+        await s.container.read(visitsProvider.future);
+        await s.container.read(agentOffersProvider.future);
+        final leads = s.container.read(agentLeadsProvider);
+        expect(leads.map((lead) => lead.id).toSet(), {
+          '11111111-1111-4111-8111-111111111111',
+          'lead-v1',
+          'lead-o1',
+        });
+        expect(leads.firstWhere((l) => l.id == 'lead-v1').status, 'qualified');
+        expect(s.container.read(leadStatusCountsProvider), {
+          'new': 2,
+          'contacted': 0,
+          'qualified': 1,
+          'closed': 0,
+        });
+        expect(s.container.read(newLeadsCountProvider), 2);
+      },
+    );
+
+    test('updates stored UUID leads and overrides derived leads', () async {
+      final s = await _setup(
+        storedLeads: [
+          testAgentLead(id: '11111111-1111-4111-8111-111111111111'),
+        ],
+        viewings: [testViewing(id: 'v1', reference: 'KSN-V-1')],
+      );
+      await s.container.read(agentLeadsStoreProvider.future);
+      await s.container.read(visitsProvider.future);
+      await s.container.read(agentOffersProvider.future);
+      final notifier = s.container.read(agentLeadsStoreProvider.notifier);
+
+      await notifier.updateStatus(
+        '11111111-1111-4111-8111-111111111111',
+        'contacted',
+      );
+      expect(s.leads.log, [
+        'status:11111111-1111-4111-8111-111111111111:contacted',
+      ]);
+      expect(
+        s.container
+            .read(agentLeadsStoreProvider)
+            .valueOrNull!
+            .stored
+            .first
+            .status,
+        'contacted',
+      );
+
+      await notifier.updateStatus('lead-v1', 'contacted');
+      expect(s.leads.log.last, 'override:lead-v1:contacted');
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.microtask(() {});
+      }
+      expect(
+        s.container
+            .read(agentLeadsProvider)
+            .firstWhere((l) => l.id == 'lead-v1')
+            .status,
+        'contacted',
+      );
+    });
+
+    test('simulate adds a stored lead and maps failures', () async {
+      final s = await _setup(listings: [testListing(id: 'KSN01')]);
+      await s.container.read(agentLeadsStoreProvider.future);
+      final notifier = s.container.read(agentLeadsStoreProvider.notifier);
+
+      final lead = await notifier.simulate();
+      expect(lead.name, kSampleLeads.first.name);
+      expect(lead.email, 'paolo.benitez@example.com');
+      expect(lead.listingId, 'KSN01');
+      expect(s.leads.log, ['add:KSN01:Paolo Benitez:direct']);
+      expect(
+        s.container.read(agentLeadsStoreProvider).valueOrNull!.stored.first.id,
+        lead.id,
+      );
+
+      s.leads.addError = StateError('LISTING_NOT_FOUND');
+      await expectLater(
+        notifier.simulate(),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'That listing is not one of yours.',
+          ),
+        ),
+      );
+
+      s.leads.statusError = StateError('LEAD_STATUS_REGRESSION');
+      await expectLater(
+        notifier.updateStatus('11111111-1111-4111-8111-111111111111', 'new'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Leads move forward only — choose a later stage.',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('agent services provider', () {
+    test('signed-out users get the initial services state', () async {
+      final s = await _setup(signedIn: false);
+      final state = await s.container.read(agentServicesProvider.future);
+      expect(state.verification.status, 'action_required');
+      expect(state.planId, 'pro');
+      expect(s.services.log, isEmpty);
+    });
+
+    test('loads verification, billing, invoices and boosts', () async {
+      final s = await _setup(
+        verification: testVerification(
+          status: 'in_review',
+          documents: const {
+            'identity': true,
+            'license': true,
+            'authority': true,
+          },
+          submittedAt: '2026-12-23T06:00:00Z',
+        ),
+        billing: testBilling(planId: 'brokerage', cycle: 'annual'),
+        invoices: [testInvoice(id: 'INV-1')],
+        boosts: [testBoost(id: 'BST-2001')],
+      );
+      final state = await s.container.read(agentServicesProvider.future);
+      expect(s.services.log, ['ensure']);
+      expect(state.verification.status, 'in_review');
+      expect(state.plan.id, 'brokerage');
+      expect(state.cycle, 'annual');
+      expect(state.invoices.single.id, 'INV-1');
+      expect(state.activeBoostCount, 1);
+      expect(state.missingDocCount, 0);
+    });
+
+    test('ensure failure falls back to the initial state', () async {
+      final s = await _setup();
+      s.services.ensureError = StateError('offline');
+      final state = await s.container.read(agentServicesProvider.future);
+      expect(state.verification.status, 'action_required');
+      expect(state.planId, 'pro');
+    });
+
+    test('toggles documents and submits complete verification', () async {
+      final s = await _setup();
+      await s.container.read(agentServicesProvider.future);
+      final notifier = s.container.read(agentServicesProvider.notifier);
+
+      await expectLater(
+        notifier.submitVerification(),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Mark all three documents as attached before submitting.',
+          ),
+        ),
+      );
+
+      for (final doc in kVerificationDocs) {
+        await notifier.toggleDocument(doc.id);
+      }
+      expect(
+        s.container.read(agentServicesProvider).valueOrNull!.missingDocCount,
+        0,
+      );
+      final submitted = await notifier.submitVerification();
+      expect(submitted.status, 'in_review');
+      expect(submitted.submittedAt, isNotNull);
+      expect(s.services.log, [
+        'ensure',
+        'submit',
+        'toggle:identity',
+        'toggle:license',
+        'toggle:authority',
+        'submit',
+      ]);
+    });
+
+    test(
+      'changes plan and cycle, pays invoices, updates payment method',
+      () async {
+        final s = await _setup(invoices: [testInvoice(id: 'INV-1')]);
+        await s.container.read(agentServicesProvider.future);
+        final notifier = s.container.read(agentServicesProvider.notifier);
+
+        await notifier.changePlan('brokerage');
+        var state = s.container.read(agentServicesProvider).valueOrNull!;
+        expect(state.planId, 'brokerage');
+        expect(state.cycle, 'monthly');
+
+        await notifier.changeCycle('annual');
+        state = s.container.read(agentServicesProvider).valueOrNull!;
+        expect(state.planId, 'brokerage');
+        expect(state.cycle, 'annual');
+        expect(s.services.log, [
+          'ensure',
+          'plan:brokerage:',
+          'plan:brokerage:annual',
+        ]);
+
+        final paid = await notifier.payInvoice('INV-1');
+        expect(paid.isPaid, isTrue);
+        expect(
+          s.container.read(agentServicesProvider).valueOrNull!.dueInvoiceCount,
+          0,
+        );
+
+        final method = await notifier.updatePaymentMethod('bank', '8888');
+        expect(method.kind, 'bank');
+        expect(method.detail, '•••• 8888');
+        expect(
+          s.container
+              .read(agentServicesProvider)
+              .valueOrNull!
+              .paymentMethod
+              .label,
+          'Bank transfer',
+        );
+      },
+    );
+
+    test('starts and ends boosts and maps failures', () async {
+      final s = await _setup(
+        boosts: [
+          testBoost(id: 'BST-2001', listingId: 'KSN01', status: 'active'),
+        ],
+      );
+      await s.container.read(agentServicesProvider.future);
+      final notifier = s.container.read(agentServicesProvider.notifier);
+      expect(
+        s.container.read(agentServicesProvider).valueOrNull!.activeBoostCount,
+        1,
+      );
+
+      final started = await notifier.startBoost('KSN02', 'top');
+      expect(started.listingId, 'KSN02');
+      expect(
+        s.container.read(agentServicesProvider).valueOrNull!.activeBoostCount,
+        2,
+      );
+
+      final ended = await notifier.endBoost('BST-2001');
+      expect(ended.isActive, isFalse);
+      expect(
+        s.container.read(agentServicesProvider).valueOrNull!.activeBoostCount,
+        1,
+      );
+      expect(s.services.log, [
+        'ensure',
+        'boost:KSN02:top',
+        'endBoost:BST-2001',
+      ]);
+
+      s.services.startBoostError = StateError('BOOST_ALREADY_ACTIVE');
+      await expectLater(
+        notifier.startBoost('KSN01', 'spotlight'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'This listing already has an active boost.',
+          ),
+        ),
+      );
+    });
+  });
+}

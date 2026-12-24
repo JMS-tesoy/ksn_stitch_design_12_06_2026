@@ -1234,11 +1234,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   Future<void> _open(AppNotification n) async {
     await ref.read(notificationsProvider.notifier).markRead(n.id);
-    final href = n.href;
-    if (!mounted || href == null) return;
-    if (!href.startsWith('/')) return;
-    if (href.startsWith('/agent')) return;
-    context.push(href);
+    final route = notificationRoute(n.href);
+    if (!mounted || route == null) return;
+    context.push(route);
   }
 
   @override
@@ -1253,6 +1251,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     return KsnPage(
       title: 'Notifications',
       onBack: () => ksnPop(context),
+      scroll: false,
       padding: EdgeInsets.zero,
       trailing: TextButton(
         onPressed: unread == 0

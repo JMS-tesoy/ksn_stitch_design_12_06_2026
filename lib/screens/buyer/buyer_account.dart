@@ -14,12 +14,16 @@ import '../../data/mock_data.dart';
 import '../../data/repositories/repo_errors.dart';
 import '../../data/repositories/viewings_repository.dart';
 import '../../data/schedule.dart';
+import '../../models/agent_application.dart';
 import '../../models/listing.dart';
 import '../../models/models.dart';
 import '../../router/navigation.dart';
+import '../../state/agent_application_providers.dart';
 import '../../state/favorites_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/messages_providers.dart';
+import '../../state/offers_providers.dart';
+import '../../state/reservations_providers.dart';
 import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_widgets.dart';
@@ -151,7 +155,8 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
       body = const Padding(
         padding: EdgeInsets.symmetric(vertical: 48),
         child: KsnEmptyView(
-          message: 'No saved lots yet. Tap the heart on any listing to keep it here.',
+          message:
+              'No saved lots yet. Tap the heart on any listing to keep it here.',
           icon: Icons.favorite_border,
         ),
       );
@@ -306,10 +311,7 @@ class _SavedCard extends ConsumerWidget {
                   style: KsnText.bodyMd,
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  lot.locationLine,
-                  style: KsnText.labelMd.variant,
-                ),
+                Text(lot.locationLine, style: KsnText.labelMd.variant),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -516,11 +518,7 @@ class _CompareLotsScreenState extends State<CompareLotsScreen> {
 // ───────────────────────── Messages ─────────────────────────
 
 class MessagesScreen extends ConsumerStatefulWidget {
-  const MessagesScreen({
-    super.key,
-    this.isAgent = false,
-    this.initialThreadId,
-  });
+  const MessagesScreen({super.key, this.isAgent = false, this.initialThreadId});
   final bool isAgent;
   final String? initialThreadId;
 
@@ -667,9 +665,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        trailing: t.unread > 0
-                            ? KsnPill('${t.unread}')
-                            : null,
+                        trailing: t.unread > 0 ? KsnPill('${t.unread}') : null,
                         selected:
                             t.id == _selectedId ||
                             (t.id == widget.initialThreadId &&
@@ -720,60 +716,62 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: LayoutBuilder(
         builder: (context, constraints) => Row(
-        children: [
-          InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => ksnPop(context),
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: KsnColors.outlineVariant),
-              ),
-              child: const Icon(Icons.arrow_back, size: 18),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              'Messages',
-              style: KsnText.headlineSm,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (isAgent) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: KsnColors.secondaryContainer,
-                borderRadius: BorderRadius.circular(KsnRadius.full),
-              ),
-              child: Text(
-                'Agent',
-                style: KsnText.labelSm.colored(KsnColors.onSecondaryContainer),
+          children: [
+            InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => ksnPop(context),
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: KsnColors.outlineVariant),
+                ),
+                child: const Icon(Icons.arrow_back, size: 18),
               ),
             ),
             const SizedBox(width: 6),
-          ],
-          if (threads.isNotEmpty) ...[
-            _chatChip(
-              'Chats (${threads.length})',
-              selected: false,
-              onTap: () => _showChats(threads, catalog),
+            Expanded(
+              child: Text(
+                'Messages',
+                style: KsnText.headlineSm,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            if (constraints.maxWidth >= 360) ...[
-              const SizedBox(width: 4),
+            if (isAgent) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: KsnColors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(KsnRadius.full),
+                ),
+                child: Text(
+                  'Agent',
+                  style: KsnText.labelSm.colored(
+                    KsnColors.onSecondaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (threads.isNotEmpty) ...[
               _chatChip(
-                'KSN advisory desk',
-                selected: true,
+                'Chats (${threads.length})',
+                selected: false,
                 onTap: () => _showChats(threads, catalog),
               ),
+              if (constraints.maxWidth >= 360) ...[
+                const SizedBox(width: 4),
+                _chatChip(
+                  'KSN advisory desk',
+                  selected: true,
+                  onTap: () => _showChats(threads, catalog),
+                ),
+              ],
             ],
           ],
-        ],
-      ),
+        ),
       ),
     );
 
@@ -948,25 +946,19 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                               : 'Message the KSN advisory desk…',
                           fillColor: KsnColors.surfaceLow,
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              KsnRadius.full,
-                            ),
+                            borderRadius: BorderRadius.circular(KsnRadius.full),
                             borderSide: const BorderSide(
                               color: KsnColors.outlineVariant,
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              KsnRadius.full,
-                            ),
+                            borderRadius: BorderRadius.circular(KsnRadius.full),
                             borderSide: const BorderSide(
                               color: KsnColors.outlineVariant,
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              KsnRadius.full,
-                            ),
+                            borderRadius: BorderRadius.circular(KsnRadius.full),
                             borderSide: const BorderSide(
                               color: KsnColors.primary,
                             ),
@@ -1103,7 +1095,6 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   );
 }
 
-
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -1119,8 +1110,9 @@ class ProfileScreen extends ConsumerWidget {
         ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
     final recent = catalog.where((l) => saved.contains(l.id)).take(6).toList();
     final visits = ref.watch(visitsProvider).valueOrNull ?? const <Viewing>[];
-    final activeVisits =
-        ref.watch(activeVisitsProvider);
+    final activeVisits = ref.watch(activeVisitsProvider);
+    final activeOffers = ref.watch(activeOffersCountProvider);
+    final activeReservations = ref.watch(activeReservationsCountProvider);
     final nextVisit = ref.watch(nextVisitProvider);
     final threads =
         ref.watch(messagesProvider).valueOrNull ?? const <InquiryThread>[];
@@ -1137,12 +1129,16 @@ class ProfileScreen extends ConsumerWidget {
     final roleLabel = profile.role == UserRole.agent
         ? (profile.isActiveAgent ? 'Agent' : 'Agent (pending)')
         : 'Buyer';
-    final location =
-        profile.location.trim().isEmpty ? 'Negros Island' : profile.location;
+    final location = profile.location.trim().isEmpty
+        ? 'Negros Island'
+        : profile.location;
     final prefs = profile.preferences;
     final typesLabel = prefs.propertyTypes.isEmpty
         ? 'Any land type'
         : prefs.propertyTypes.join(', ');
+    final applicationStatus =
+        ref.watch(agentApplicationProvider).valueOrNull?.status ??
+        (profile.agentStatus == 'none' ? null : profile.agentStatus);
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -1175,9 +1171,7 @@ class ProfileScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      profile.name.trim().isEmpty
-                          ? 'KSN member'
-                          : profile.name,
+                      profile.name.trim().isEmpty ? 'KSN member' : profile.name,
                       style: KsnText.headlineSm,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1280,8 +1274,8 @@ class ProfileScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 24),
           if (recent.isNotEmpty) ...[
-            const SizedBox(height: 24),
             KsnSectionHeader(
               'Recently saved lots',
               action: 'View all (${saved.length})',
@@ -1312,9 +1306,7 @@ class ProfileScreen extends ConsumerWidget {
                         const SizedBox(height: 6),
                         Text(
                           listingPrice(recent[i]),
-                          style: KsnText.titleMd
-                              .copyWith(fontSize: 15)
-                              .tabular,
+                          style: KsnText.titleMd.copyWith(fontSize: 15).tabular,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1339,22 +1331,34 @@ class ProfileScreen extends ConsumerWidget {
               icon: Icons.calendar_today_outlined,
               title: 'Scheduled site visits',
               subtitle: nextVisit == null
-                  ? (activeVisits.isEmpty ? 'No upcoming visits' : 'Awaiting schedule')
+                  ? (activeVisits.isEmpty
+                        ? 'No upcoming visits'
+                        : 'Awaiting schedule')
                   : 'Next: ${formatVisitWhen(nextVisit.dateKey, nextVisit.time)}${nextCity.isEmpty ? '' : ' · $nextCity'}',
               onTap: () => context.push('/profile/visits'),
             ),
             KsnListRow(
               icon: Icons.forum_outlined,
-              title: 'Sent inquiries & offers',
+              title: 'Sent inquiries',
               subtitle: threads.isEmpty
                   ? 'No conversations yet'
                   : '${threads.length} active thread${threads.length == 1 ? '' : 's'}${unreadReplies > 0 ? ' · $unreadReplies new' : ''}',
               onTap: () => context.push('/buyer/inquiries'),
             ),
             KsnListRow(
+              icon: Icons.local_offer_outlined,
+              title: 'My offers',
+              subtitle: activeOffers == 0
+                  ? 'No active offers'
+                  : '$activeOffers active offer${activeOffers == 1 ? '' : 's'}',
+              onTap: () => context.push('/buyer/offers'),
+            ),
+            KsnListRow(
               icon: Icons.verified_user_outlined,
               title: 'My reservations',
-              subtitle: 'Managed by the advisory desk',
+              subtitle: activeReservations == 0
+                  ? 'No active holds'
+                  : '$activeReservations active hold${activeReservations == 1 ? '' : 's'}',
               onTap: () => context.push('/buyer/reservations'),
             ),
             KsnListRow(
@@ -1366,6 +1370,8 @@ class ProfileScreen extends ConsumerWidget {
               onTap: () => context.push('/profile/settings'),
             ),
           ]),
+          const SizedBox(height: 24),
+          _AdvisorApplicationCard(status: applicationStatus),
           const SizedBox(height: 24),
           Text('Preferences & guide', style: KsnText.headlineSm),
           const SizedBox(height: 8),
@@ -1474,6 +1480,105 @@ class ProfileScreen extends ConsumerWidget {
       ],
     ),
   );
+}
+
+class _AdvisorApplicationCard extends StatelessWidget {
+  const _AdvisorApplicationCard({required this.status});
+  final String? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = agentApplicationStatusMeta(status);
+    final String eyebrow;
+    final String heading;
+    final String description;
+    final String actionLabel;
+    final IconData icon;
+    final VoidCallback onTap;
+    if (status == 'active') {
+      eyebrow = 'Advisor account';
+      heading = 'Agent workspace active';
+      description =
+          'Manage your parcel portfolio, buyer inquiries, and visit requests.';
+      actionLabel = 'Open agent workspace';
+      icon = Icons.verified_outlined;
+      onTap = () => context.go('/agent/dashboard');
+    } else if (status != null && meta != null) {
+      eyebrow = 'Advisor application';
+      heading = meta.label;
+      description = meta.description;
+      actionLabel = status == 'rejected'
+          ? 'Review note and reapply'
+          : status == 'pending'
+          ? 'View application status'
+          : 'View application record';
+      icon = status == 'pending'
+          ? Icons.schedule_outlined
+          : status == 'rejected'
+          ? Icons.gpp_maybe_outlined
+          : Icons.shield_outlined;
+      onTap = () => context.push('/become-agent');
+    } else {
+      eyebrow = 'Advisor applications';
+      heading = 'Want to advise KSN buyers?';
+      description =
+          'Apply to become a KSN advisor. An administrator reviews every application before workspace access is activated.';
+      actionLabel = 'Become an agent';
+      icon = Icons.verified_outlined;
+      onTap = () => context.push('/become-agent');
+    }
+    return KsnCard(
+      color: KsnColors.surfaceLow,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  color: KsnColors.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 20, color: KsnColors.primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      eyebrow.toUpperCase(),
+                      style: KsnText.labelSm.variant.weight(FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      heading,
+                      style: KsnText.titleMd,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(description, style: KsnText.bodyMd.variant),
+          const SizedBox(height: 12),
+          KsnButton(
+            label: actionLabel,
+            style: KsnButtonStyle.outlined,
+            trailingIcon: Icons.arrow_forward,
+            height: 44,
+            onPressed: onTap,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SignedOutProfile extends StatelessWidget {
@@ -1634,7 +1739,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       picked = await ImagePicker().pickImage(source: ImageSource.gallery);
     } on MissingPluginException {
       if (mounted) {
-        setState(() => _error = 'Photo picker is not available on this device.');
+        setState(
+          () => _error = 'Photo picker is not available on this device.',
+        );
       }
       return;
     } catch (_) {
@@ -1696,7 +1803,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       return;
     }
     if (min > max) {
-      setState(() => _error = 'Set a minimum budget no higher than the maximum.');
+      setState(
+        () => _error = 'Set a minimum budget no higher than the maximum.',
+      );
       return;
     }
     setState(() {
@@ -1749,7 +1858,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           children: [
             const SizedBox(height: 16),
             const KsnNotice(
-              message: 'Your session ended. Sign in again to edit your profile.',
+              message:
+                  'Your session ended. Sign in again to edit your profile.',
               tone: KsnNoticeTone.error,
             ),
             const SizedBox(height: 16),
@@ -1800,9 +1910,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   TextButton(
                     onPressed: _pickPhoto,
                     child: Text(
-                      profile.avatarPath == null
-                          ? 'Add photo'
-                          : 'Change photo',
+                      profile.avatarPath == null ? 'Add photo' : 'Change photo',
                       style: KsnText.labelMd.colored(KsnColors.primary),
                     ),
                   ),
@@ -1988,20 +2096,16 @@ class _SettingsAlertsScreenState extends ConsumerState<SettingsAlertsScreen> {
     }
   }
 
-  Widget _switch(
-    String title,
-    String sub,
-    bool v,
-    ValueChanged<bool> on,
-  ) => SwitchListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-    value: v,
-    onChanged: _saving ? null : on,
-    activeThumbColor: KsnColors.onPrimary,
-    activeTrackColor: KsnColors.primary,
-    title: Text(title, style: KsnText.titleMd.copyWith(fontSize: 15)),
-    subtitle: Text(sub, style: KsnText.labelMd.variant),
-  );
+  Widget _switch(String title, String sub, bool v, ValueChanged<bool> on) =>
+      SwitchListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        value: v,
+        onChanged: _saving ? null : on,
+        activeThumbColor: KsnColors.onPrimary,
+        activeTrackColor: KsnColors.primary,
+        title: Text(title, style: KsnText.titleMd.copyWith(fontSize: 15)),
+        subtitle: Text(sub, style: KsnText.labelMd.variant),
+      );
 
   Widget _nav(String title, String? sub, VoidCallback onTap) => InkWell(
     onTap: onTap,
@@ -2366,10 +2470,7 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               statusPill,
-              Text(
-                '#${v.reference}',
-                style: KsnText.labelSm.variant,
-              ),
+              Text('#${v.reference}', style: KsnText.labelSm.variant),
             ],
           ),
           const SizedBox(height: 8),
@@ -2444,8 +2545,8 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
                       ? 'Confirmed — bring 1 valid ID; the advisory desk will meet you at the property.'
                       : cancelled
                       ? (v.rescheduledBy != null
-                          ? 'This visit was cancelled or replaced by a reschedule.'
-                          : 'This visit was cancelled.')
+                            ? 'This visit was cancelled or replaced by a reschedule.'
+                            : 'This visit was cancelled.')
                       : done
                       ? 'This visit is completed.'
                       : 'Awaiting advisory desk confirmation.',
@@ -2690,9 +2791,7 @@ class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
                       Icons.chevron_right,
                       filled: true,
                       size: 36,
-                      color: _month.isBefore(last)
-                          ? null
-                          : KsnColors.outline,
+                      color: _month.isBefore(last) ? null : KsnColors.outline,
                       onTap: _month.isBefore(last)
                           ? () => _changeMonth(1)
                           : null,
@@ -3047,100 +3146,6 @@ class _MyInquiriesScreenState extends ConsumerState<MyInquiriesScreen> {
     );
   }
 }
-
-// ───────────────────────── Reservations ─────────────────────────
-
-class MyReservationsScreen extends ConsumerWidget {
-  const MyReservationsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final signedIn = ref.watch(authProvider).isSignedIn;
-    return KsnPage(
-      title: 'My reservations',
-      subtitle: 'Managed by the advisory desk',
-      onBack: () => ksnPop(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KsnCard(
-            color: KsnColors.primaryContainer.withValues(alpha: .35),
-            borderColor: KsnColors.primaryContainer,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.verified_user_outlined,
-                  color: KsnColors.primary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'KSN Escrow Hold',
-                        style: KsnText.titleMd.copyWith(fontSize: 15),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '₱50,000 refundable reservation fee · 30-day hold. The fee is deducted from your downpayment when you sign, or returned if title verification fails.',
-                        style: KsnText.labelMd.variant,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          KsnCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.event_available_outlined,
-                      color: KsnColors.primary,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'No online reservations in the app yet',
-                        style: KsnText.titleMd.copyWith(fontSize: 15),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  signedIn
-                      ? 'Reservations are arranged with the KSN advisory desk while online checkout is being built. We will track any hold you open here once tracking is available.'
-                      : 'Sign in to message the advisory desk about reserving a lot.',
-                  style: KsnText.bodyMd.variant,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          KsnButton(
-            label: 'Message $_advisoryDesk',
-            icon: Icons.chat_bubble_outline,
-            onPressed: () => context.push('/messages'),
-          ),
-          const SizedBox(height: 8),
-          KsnButton(
-            label: 'Browse lots',
-            style: KsnButtonStyle.outlined,
-            onPressed: () => context.go('/buyer/home'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 
 // ----------------------------------------------------------- Land buying guide
 

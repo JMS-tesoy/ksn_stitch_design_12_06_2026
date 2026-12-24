@@ -1,8 +1,43 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val requiredReleaseDefines = listOf("SUPABASE_URL", "SUPABASE_ANON_KEY")
+val isReleaseBuild = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true)
+}
+if (isReleaseBuild) {
+    val decodedDefines = (project.findProperty("dart-defines") as? String)
+        ?.split(",")
+        .orEmpty()
+        .filter { it.isNotBlank() }
+        .mapNotNull { encoded ->
+            runCatching {
+                String(
+                    Base64.getDecoder().decode(encoded),
+                    Charsets.UTF_8,
+                )
+            }.getOrNull()
+        }
+        .toList()
+    val missingDefines = requiredReleaseDefines.filter { key ->
+        decodedDefines.none { define ->
+            define.startsWith("$key=") &&
+                define.substringAfter("=", "").isNotBlank()
+        }
+    }
+    if (missingDefines.isNotEmpty()) {
+        throw GradleException(
+            "Release builds require ${missingDefines.joinToString()} via " +
+                "--dart-define-from-file=supabase.local.json. " +
+                "Run: dart run tool/build_release.dart",
+        )
+    }
 }
 
 android {

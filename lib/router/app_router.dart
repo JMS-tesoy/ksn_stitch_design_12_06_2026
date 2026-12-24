@@ -7,11 +7,21 @@ import 'package:go_router/go_router.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_landing.dart';
 import '../config/supabase_config.dart';
+import '../screens/agent/agent_billing_screen.dart';
+import '../screens/agent/agent_boost_screen.dart';
+import '../screens/agent/agent_leads_screen.dart';
+import '../screens/agent/agent_profile_screen.dart';
 import '../screens/agent/agent_screens.dart';
+import '../screens/agent/agent_verification_screen.dart';
+import '../screens/agent/agent_visits_screen.dart';
+import '../screens/agent/listing_editor_screens.dart';
 import '../screens/auth/auth_screens.dart';
 import '../screens/buyer/account_security.dart';
+import '../screens/buyer/agent_application_screen.dart';
 import '../screens/buyer/buyer_account.dart';
 import '../screens/buyer/buyer_discovery.dart';
+import '../screens/buyer/offers_screens.dart';
+import '../screens/buyer/reservation_screens.dart';
 import '../screens/property/property_screens.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ksn_dock.dart';
@@ -65,7 +75,10 @@ bool _isProtectedPath(String path) =>
     path == '/messages' ||
     path.startsWith('/profile/') ||
     path == '/buyer/inquiries' ||
-    path == '/buyer/reservations';
+    path.startsWith('/buyer/offers') ||
+    path.startsWith('/buyer/reservations') ||
+    path == '/become-agent' ||
+    path == '/booking-confirmation';
 
 bool _isGuestOnlyAuthPath(String path) =>
     path == '/auth' ||
@@ -129,8 +142,14 @@ GoRouter createAppRouter(
       return Uri(path: '/auth', queryParameters: params).toString();
     }
     if (path == '/buyer/messages' || path == '/agent/messages') {
-      return '/messages';
+      return uri.hasQuery
+          ? Uri(
+              path: '/messages',
+              queryParameters: uri.queryParametersAll,
+            ).toString()
+          : '/messages';
     }
+    if (path == '/reservation-confirmed') return '/buyer/reservations';
 
     final notice = auth.linkNotice;
     if (notice != null) {
@@ -169,6 +188,7 @@ GoRouter createAppRouter(
 
     // Area guards: role comes from the session, never from the URL.
     final activeAgent = auth.isActiveAgent;
+    if (path == '/become-agent' && activeAgent) return kAgentHome;
     if (path.startsWith('/agent') && !activeAgent) return kBuyerHome;
     if ((path.startsWith('/buyer') ||
             (path.startsWith('/profile/') && path != '/profile/security')) &&
@@ -259,8 +279,19 @@ GoRouter createAppRouter(
     _r('/profile/settings', (c, s) => const SettingsAlertsScreen()),
     _r('/profile/security', (c, s) => const AccountSecurityScreen()),
     _r('/profile/visits', (c, s) => const MySiteVisitsScreen()),
+    _r('/become-agent', (c, s) => const AgentApplicationScreen()),
     _r('/buyer/inquiries', (c, s) => const MyInquiriesScreen()),
+    _r('/buyer/offers', (c, s) => const MyOffersScreen()),
+    _r(
+      '/buyer/offers/:reference',
+      (c, s) => OfferDetailScreen(reference: s.pathParameters['reference']!),
+    ),
     _r('/buyer/reservations', (c, s) => const MyReservationsScreen()),
+    _r(
+      '/buyer/reservations/:reference',
+      (c, s) =>
+          ReservationDetailScreen(reference: s.pathParameters['reference']!),
+    ),
 
     _r(
       '/property/:id',
@@ -269,25 +300,13 @@ GoRouter createAppRouter(
         _r('gallery', (c, s) => PhotoGalleryScreen(lotId: _lot(s))),
         _r('inquiry', (c, s) => SendInquiryScreen(lotId: _lot(s))),
         _r('schedule-visit', (c, s) => ScheduleVisitScreen(lotId: _lot(s))),
+        _r('offer', (c, s) => MakeOfferScreen(lotId: _lot(s))),
         _r('reserve', (c, s) => ReserveCheckoutScreen(lotId: _lot(s))),
       ],
     ),
     _r('/booking-confirmation', (c, s) {
-      final q = s.uri.queryParameters;
-      return BookingConfirmationScreen(
-        reference: q['ref'],
-        lotId: q['lot'],
-        date: q['date'],
-        time: q['time'],
-      );
+      return BookingConfirmationScreen(reference: s.uri.queryParameters['ref']);
     }),
-    _r(
-      '/reservation-confirmed',
-      (c, s) => ReservationConfirmedScreen(
-        lotId: s.uri.queryParameters['lot'],
-      ),
-    ),
-
     StatefulShellRoute.indexedStack(
       builder: (c, s, shell) => AgentShell(navigationShell: shell),
       branches: [
@@ -306,18 +325,23 @@ GoRouter createAppRouter(
         ),
       ],
     ),
-    _r('/agent/post-listing', (c, s) => const PostListingDetailsScreen()),
-    _r('/agent/post-listing/media', (c, s) => const PostListingMediaScreen()),
-    _overlay(
-      '/agent/listing-published',
-      const KsnOverlay(child: ListingPublishedScreen()),
+    _r(
+      '/agent/post-listing',
+      (c, s) => ListingEditorScreen(listingId: s.uri.queryParameters['id']),
+    ),
+    GoRoute(
+      path: '/agent/listing-published',
+      pageBuilder: (c, s) => KsnOverlayPage(
+        key: s.pageKey,
+        child: ListingPublishedScreen(lotId: s.uri.queryParameters['lot']),
+      ),
     ),
     _r(
       '/agent/boost-listing',
-      (c, s) => BoostListingScreen(
-        lotId: s.uri.queryParameters['lot'] ?? 'silay-500',
-      ),
+      (c, s) => BoostListingScreen(lotId: s.uri.queryParameters['lot'] ?? ''),
     ),
+    _r('/agent/verification', (c, s) => const AgentVerificationScreen()),
+    _r('/agent/visits', (c, s) => const AgentVisitsScreen()),
     _r('/agent/profile', (c, s) => const AgentProfileScreen()),
     _r('/agent/billing', (c, s) => const AgentBillingScreen()),
   ],

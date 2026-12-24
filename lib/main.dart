@@ -12,8 +12,8 @@ Future<void> main() async {
   if (SupabaseConfig.isConfigured) {
     try {
       await Supabase.initialize(
-        url: SupabaseConfig.url,
-        publishableKey: SupabaseConfig.anonKey,
+        url: SupabaseConfig.trimmedUrl,
+        publishableKey: SupabaseConfig.trimmedAnonKey,
         authOptions: FlutterAuthClientOptions(
           authFlowType: AuthFlowType.pkce,
           detectSessionInUri: true,
@@ -23,6 +23,12 @@ Future<void> main() async {
     } catch (error) {
       debugPrint('Supabase initialization failed: $error');
     }
+  } else {
+    debugPrint(
+      'Supabase backend not configured: '
+      '${SupabaseConfig.configurationError ?? 'unknown error'} '
+      '${SupabaseConfig.setupHint}',
+    );
   }
   runApp(const ProviderScope(child: KsnApp()));
 }

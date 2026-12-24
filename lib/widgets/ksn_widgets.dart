@@ -132,9 +132,17 @@ class KsnErrorView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off_outlined, size: 36, color: KsnColors.outline),
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 36,
+            color: KsnColors.outline,
+          ),
           const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center, style: KsnText.bodyMd.variant),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: KsnText.bodyMd.variant,
+          ),
           if (onRetry != null) ...[
             const SizedBox(height: 16),
             KsnButton(
@@ -165,7 +173,11 @@ class KsnEmptyView extends StatelessWidget {
         children: [
           Icon(icon ?? Icons.search_off, size: 36, color: KsnColors.outline),
           const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center, style: KsnText.bodyMd.variant),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: KsnText.bodyMd.variant,
+          ),
         ],
       ),
     ),
@@ -364,54 +376,58 @@ class KsnChip extends StatelessWidget {
     this.onTap,
     this.icon,
     this.compact = false,
+    this.wrapLabel = false,
   });
   final String label;
-  final bool selected, compact;
+  final bool selected, compact, wrapLabel;
   final VoidCallback? onTap;
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: AnimatedContainer(
-      duration: KsnMotion.state,
-      curve: Curves.easeOut,
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 12 : 16,
-        // 8 (design `py-sm`) keeps the pill at 36px tall with the 18px label
-        // line and the 1px border; 9 made it 38px and clipped tight rows.
-        vertical: compact ? 6 : 8,
+  Widget build(BuildContext context) {
+    final labelText = Text(
+      label,
+      style: KsnText.labelMd.colored(
+        selected ? KsnColors.onPrimary : KsnColors.onSurface,
       ),
-      decoration: BoxDecoration(
-        color: selected ? KsnColors.primary : KsnColors.surface,
-        borderRadius: BorderRadius.circular(KsnRadius.full),
-        border: Border.all(
-          color: selected ? KsnColors.primary : KsnColors.outlineVariant,
+    );
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: KsnMotion.state,
+        curve: Curves.easeOut,
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 16,
+          // 8 (design `py-sm`) keeps the pill at 36px tall with the 18px label
+          // line and the 1px border; 9 made it 38px and clipped tight rows.
+          vertical: compact ? 6 : 8,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? KsnColors.primary : KsnColors.surface,
+          borderRadius: BorderRadius.circular(KsnRadius.full),
+          border: Border.all(
+            color: selected ? KsnColors.primary : KsnColors.outlineVariant,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 16,
+                color: selected
+                    ? KsnColors.onPrimary
+                    : KsnColors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (wrapLabel) Flexible(child: labelText) else labelText,
+          ],
         ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(
-              icon,
-              size: 16,
-              color: selected
-                  ? KsnColors.onPrimary
-                  : KsnColors.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-          ],
-          Text(
-            label,
-            style: KsnText.labelMd.colored(
-              selected ? KsnColors.onPrimary : KsnColors.onSurface,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+    );
+  }
 }
 
 class KsnPill extends StatelessWidget {
@@ -421,10 +437,12 @@ class KsnPill extends StatelessWidget {
     this.bg = KsnColors.primaryContainer,
     this.fg = KsnColors.onPrimaryContainer,
     this.icon,
+    this.wrapLabel = false,
   });
   final String label;
   final Color bg, fg;
   final IconData? icon;
+  final bool wrapLabel;
 
   factory KsnPill.sand(String label, {Key? key}) => KsnPill(
     label,
@@ -440,23 +458,26 @@ class KsnPill extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(KsnRadius.full),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 4),
+  Widget build(BuildContext context) {
+    final labelText = Text(label, style: KsnText.labelSm.colored(fg));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(KsnRadius.full),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: fg),
+            const SizedBox(width: 4),
+          ],
+          if (wrapLabel) Flexible(child: labelText) else labelText,
         ],
-        Text(label, style: KsnText.labelSm.colored(fg)),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// Underlined/segmented tab row such as "All (3) · Active (2)".
@@ -547,9 +568,9 @@ class KsnAvatar extends StatelessWidget {
   final Color bg, fg;
 
   Widget _fallback() => Text(
-        initials,
-        style: KsnText.labelLg.colored(fg).copyWith(fontSize: size * 0.36),
-      );
+    initials,
+    style: KsnText.labelLg.colored(fg).copyWith(fontSize: size * 0.36),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -563,14 +584,14 @@ class KsnAvatar extends StatelessWidget {
       child: asset != null
           ? Image.asset(asset!, fit: BoxFit.cover, width: size, height: size)
           : photo != null && photo.isNotEmpty
-              ? Image.network(
-                  photo,
-                  fit: BoxFit.cover,
-                  width: size,
-                  height: size,
-                  errorBuilder: (_, _, _) => _fallback(),
-                )
-              : _fallback(),
+          ? Image.network(
+              photo,
+              fit: BoxFit.cover,
+              width: size,
+              height: size,
+              errorBuilder: (_, _, _) => _fallback(),
+            )
+          : _fallback(),
     );
   }
 }
@@ -772,20 +793,20 @@ class KsnNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final (bg, fg, defaultIcon) = switch (tone) {
       KsnNoticeTone.error => (
-          KsnColors.errorContainer,
-          KsnColors.onErrorContainer,
-          Icons.error_outline,
-        ),
+        KsnColors.errorContainer,
+        KsnColors.onErrorContainer,
+        Icons.error_outline,
+      ),
       KsnNoticeTone.success => (
-          KsnColors.primaryContainer,
-          KsnColors.onPrimaryContainer,
-          Icons.check_circle_outline,
-        ),
+        KsnColors.primaryContainer,
+        KsnColors.onPrimaryContainer,
+        Icons.check_circle_outline,
+      ),
       KsnNoticeTone.info => (
-          KsnColors.surfaceContainer,
-          KsnColors.onSurfaceVariant,
-          Icons.info_outline,
-        ),
+        KsnColors.surfaceContainer,
+        KsnColors.onSurfaceVariant,
+        Icons.info_outline,
+      ),
     };
     return Container(
       width: double.infinity,
@@ -799,9 +820,7 @@ class KsnNotice extends StatelessWidget {
         children: [
           Icon(icon ?? defaultIcon, size: 18, color: fg),
           const SizedBox(width: 8),
-          Expanded(
-            child: Text(message, style: KsnText.labelMd.colored(fg)),
-          ),
+          Expanded(child: Text(message, style: KsnText.labelMd.colored(fg))),
         ],
       ),
     );

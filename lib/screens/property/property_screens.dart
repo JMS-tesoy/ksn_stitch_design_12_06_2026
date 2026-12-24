@@ -15,6 +15,8 @@ import '../../router/navigation.dart';
 import '../../state/favorites_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/messages_providers.dart';
+import '../../state/offers_providers.dart';
+import '../../state/reservations_providers.dart';
 import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_live_map.dart';
@@ -113,6 +115,10 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
     final saved =
         ref.watch(favoritesProvider).valueOrNull?.contains(listing.id) ?? false;
     final photos = listing.photoUrls;
+    final activeReservation = ref.watch(
+      activeReservationForListingProvider(listing.id),
+    );
+    final activeOffer = ref.watch(activeOfferForListingProvider(listing.id));
 
     return Scaffold(
       body: Column(
@@ -233,23 +239,65 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
               color: KsnColors.surface,
               border: Border(top: BorderSide(color: KsnColors.outlineVariant)),
             ),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: KsnButton(
-                    label: 'Schedule Site Visit',
-                    onPressed: () =>
-                        context.push('/property/${listing.id}/schedule-visit'),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: KsnButton(
+                        label: activeReservation == null
+                            ? 'Reserve this lot'
+                            : 'View reservation',
+                        height: 46,
+                        onPressed: () => context.push(
+                          activeReservation == null
+                              ? '/property/${listing.id}/reserve'
+                              : '/buyer/reservations/${activeReservation.reference}',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: KsnButton(
+                        label: activeOffer == null
+                            ? 'Make an offer'
+                            : 'View your offer',
+                        style: KsnButtonStyle.tonal,
+                        height: 46,
+                        onPressed: () => context.push(
+                          activeOffer == null
+                              ? '/property/${listing.id}/offer'
+                              : '/buyer/offers/${activeOffer.reference}',
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: KsnButton(
-                    label: 'Contact Agent',
-                    style: KsnButtonStyle.outlined,
-                    onPressed: () =>
-                        context.push('/property/${listing.id}/inquiry'),
-                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: KsnButton(
+                        label: 'Schedule Site Visit',
+                        style: KsnButtonStyle.outlined,
+                        height: 46,
+                        onPressed: () => context.push(
+                          '/property/${listing.id}/schedule-visit',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: KsnButton(
+                        label: 'Contact Agent',
+                        style: KsnButtonStyle.outlined,
+                        height: 46,
+                        onPressed: () =>
+                            context.push('/property/${listing.id}/inquiry'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -396,48 +444,45 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
     ],
   );
 
-  Widget _compactHeader(BuildContext context, Listing listing, bool saved) =>
-      SafeArea(
-        bottom: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-          child: Row(
-            children: [
-              KsnIconButton(
-                Icons.arrow_back,
-                onTap: () => setState(() => _tab = 0),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${listingPrice(listing)} · ${sqm(listing.areaSqm.round())}',
-                      style: KsnText.headlineSm.tabular,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      listing.locationLine,
-                      style: KsnText.labelMd.variant,
-                    ),
-                  ],
-                ),
-              ),
-              KsnIconButton(
-                Icons.share_outlined,
-                onTap: () => _share(listing),
-              ),
-              KsnIconButton(
-                saved ? Icons.favorite : Icons.favorite_border,
-                color: saved ? KsnColors.error : null,
-                onTap: () => toggleSavedLot(context, ref, listing.id),
-              ),
-            ],
+  Widget _compactHeader(
+    BuildContext context,
+    Listing listing,
+    bool saved,
+  ) => SafeArea(
+    bottom: false,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      child: Row(
+        children: [
+          KsnIconButton(
+            Icons.arrow_back,
+            onTap: () => setState(() => _tab = 0),
           ),
-        ),
-      );
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${listingPrice(listing)} · ${sqm(listing.areaSqm.round())}',
+                  style: KsnText.headlineSm.tabular,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(listing.locationLine, style: KsnText.labelMd.variant),
+              ],
+            ),
+          ),
+          KsnIconButton(Icons.share_outlined, onTap: () => _share(listing)),
+          KsnIconButton(
+            saved ? Icons.favorite : Icons.favorite_border,
+            color: saved ? KsnColors.error : null,
+            onTap: () => toggleSavedLot(context, ref, listing.id),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _overview(Listing listing, List<Listing> all) {
     final specs = <(IconData, String, String)>[
@@ -656,8 +701,9 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                       label: 'Viewing',
                       icon: Icons.calendar_today_outlined,
                       height: 44,
-                      onPressed: () =>
-                          context.push('/property/${listing.id}/schedule-visit'),
+                      onPressed: () => context.push(
+                        '/property/${listing.id}/schedule-visit',
+                      ),
                     ),
                   ),
                 ],
@@ -758,7 +804,10 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
           child: Column(
             children: [
               _kv('Barangay', listing.barangay ?? 'Not specified'),
-              _kv('City', listing.city.isEmpty ? 'Not specified' : listing.city),
+              _kv(
+                'City',
+                listing.city.isEmpty ? 'Not specified' : listing.city,
+              ),
               _kv(
                 'Province',
                 listing.province.isEmpty ? 'Not specified' : listing.province,
@@ -1088,8 +1137,7 @@ class _PhotoGalleryScreenState extends ConsumerState<PhotoGalleryScreen> {
               child: photos.isEmpty
                   ? const Center(
                       child: KsnEmptyView(
-                        message:
-                            'This listing does not have photos yet.',
+                        message: 'This listing does not have photos yet.',
                         icon: Icons.photo_outlined,
                       ),
                     )
@@ -1159,8 +1207,9 @@ class _PhotoGalleryScreenState extends ConsumerState<PhotoGalleryScreen> {
                     width: 160,
                     child: KsnButton(
                       label: 'Schedule Visit',
-                      onPressed: () =>
-                          context.push('/property/${listing.id}/schedule-visit'),
+                      onPressed: () => context.push(
+                        '/property/${listing.id}/schedule-visit',
+                      ),
                     ),
                   ),
                 ],
@@ -1200,9 +1249,7 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
     final monthly = canEstimate
         ? amortization(loan.toDouble(), _rate, _years)
         : 0.0;
-    final totalInterest = canEstimate
-        ? (monthly * _years * 12) - loan
-        : 0.0;
+    final totalInterest = canEstimate ? (monthly * _years * 12) - loan : 0.0;
 
     Widget group(String title, Widget child) => Padding(
       padding: const EdgeInsets.only(bottom: 20),
@@ -1256,7 +1303,12 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  KsnImage(listing.cover, radius: KsnRadius.md, width: 64, height: 64),
+                  KsnImage(
+                    listing.cover,
+                    radius: KsnRadius.md,
+                    width: 64,
+                    height: 64,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1312,10 +1364,7 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (canEstimate)
-                  Text(
-                    php(dpAmount),
-                    style: KsnText.headlineSm.tabular,
-                  ),
+                  Text(php(dpAmount), style: KsnText.headlineSm.tabular),
                 SliderTheme(
                   data: sliderTheme,
                   child: Slider(
@@ -1396,7 +1445,10 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
                   const SizedBox(height: 12),
                   _row('Loan amount', php(loan)),
                   _row('Total interest', php(totalInterest.round())),
-                  _row('Est. required income', '${php((monthly * 3).round())} / mo'),
+                  _row(
+                    'Est. required income',
+                    '${php((monthly * 3).round())} / mo',
+                  ),
                 ],
               ),
             ),
@@ -1536,10 +1588,7 @@ class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
           const SizedBox(height: 6),
           Row(
             children: [
-              Text(
-                'To $kAdvisoryDesk',
-                style: KsnText.labelSm.variant,
-              ),
+              Text('To $kAdvisoryDesk', style: KsnText.labelSm.variant),
               const Spacer(),
               Text(
                 '$len / 600',
@@ -1562,9 +1611,7 @@ class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
                   onTap: () {
                     if (p.length > 600) return;
                     _c.text = p;
-                    _c.selection = TextSelection.collapsed(
-                      offset: p.length,
-                    );
+                    _c.selection = TextSelection.collapsed(offset: p.length);
                     setState(() {});
                   },
                 ),
@@ -1692,7 +1739,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
       if (!mounted) return;
       ref.invalidate(availableSlotsProvider(widget.lotId));
       context.pushReplacement(
-        '/booking-confirmation?ref=${Uri.encodeQueryComponent(viewing.reference)}&lot=${Uri.encodeQueryComponent(listing.id)}',
+        '/booking-confirmation?ref=${Uri.encodeQueryComponent(viewing.reference)}',
       );
     } on KsnActionException catch (e) {
       if (mounted) {
@@ -1746,9 +1793,14 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
     final days = DateUtils.getDaysInMonth(_month.year, _month.month);
     final lead = first.weekday % 7;
     final selectedKey = _selected == null ? null : toDateKey(_selected!);
-    final daySlots = selectedKey == null ? const <String>[] : slots[selectedKey] ?? const <String>[];
+    final daySlots = selectedKey == null
+        ? const <String>[]
+        : slots[selectedKey] ?? const <String>[];
     final canConfirm =
-        !_submitting && _selected != null && _slot != null && daySlots.contains(_slot);
+        !_submitting &&
+        _selected != null &&
+        _slot != null &&
+        daySlots.contains(_slot);
 
     return KsnPage(
       title: 'Schedule site visit',
@@ -1783,7 +1835,9 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                 filled: true,
                 size: 36,
                 color: _month.isAfter(firstMonth) ? null : KsnColors.outline,
-                onTap: _month.isAfter(firstMonth) ? () => _changeMonth(-1) : null,
+                onTap: _month.isAfter(firstMonth)
+                    ? () => _changeMonth(-1)
+                    : null,
               ),
               const SizedBox(width: 8),
               KsnIconButton(
@@ -1791,7 +1845,9 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                 filled: true,
                 size: 36,
                 color: _month.isBefore(lastMonth) ? null : KsnColors.outline,
-                onTap: _month.isBefore(lastMonth) ? () => _changeMonth(1) : null,
+                onTap: _month.isBefore(lastMonth)
+                    ? () => _changeMonth(1)
+                    : null,
               ),
             ],
           ),
@@ -1800,9 +1856,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
             children: [
               for (final d in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
                 Expanded(
-                  child: Center(
-                    child: Text(d, style: KsnText.labelSm.variant),
-                  ),
+                  child: Center(child: Text(d, style: KsnText.labelSm.variant)),
                 ),
             ],
           ),
@@ -1932,8 +1986,9 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
           ? () => setState(() {
               _selected = d;
               final list =
-                  ref.read(availableSlotsProvider(widget.lotId)).valueOrNull?[
-                      toDateKey(d)] ??
+                  ref
+                      .read(availableSlotsProvider(widget.lotId))
+                      .valueOrNull?[toDateKey(d)] ??
                   const <String>[];
               if (_slot == null || !list.contains(_slot)) {
                 _slot = null;
@@ -1963,66 +2018,63 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
 }
 
 class BookingConfirmationScreen extends ConsumerWidget {
-  const BookingConfirmationScreen({
-    super.key,
-    this.reference,
-    this.lotId,
-    this.date,
-    this.time,
-  });
-  final String? reference, lotId, date, time;
+  const BookingConfirmationScreen({super.key, this.reference});
+  final String? reference;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final visitsAsync = ref.watch(visitsProvider);
-    final all = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
-    Viewing? viewing;
-    if (reference != null) {
-      final visits = visitsAsync.valueOrNull ?? const <Viewing>[];
-      for (final v in visits) {
-        if (v.reference == reference) viewing = v;
-      }
-    }
-    final effectiveLotId = viewing?.listingId ?? lotId;
-    final effectiveDate = viewing?.dateKey ?? date;
-    final effectiveTime = viewing?.time ?? time;
-    final listing = effectiveLotId == null ? null : _byId(all, effectiveLotId);
+    final listingsAsync = ref.watch(listingsProvider);
+    final userId = ref.watch(authProvider.select((s) => s.profile?.id));
+    final expected = reference?.trim() ?? '';
 
-    if (reference != null && viewing == null && visitsAsync.isLoading) {
-      return const Scaffold(body: SafeArea(child: KsnLoading()));
-    }
-    if (listing == null || effectiveDate == null || effectiveTime == null) {
-      return Scaffold(
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                const Spacer(),
-                const KsnEmptyView(
-                  message: 'We could not find that site visit booking.',
-                  icon: Icons.event_busy_outlined,
-                ),
-                KsnButton(
-                  label: 'My Site Visits',
-                  onPressed: () => context.go('/profile/visits'),
-                ),
-                TextButton(
-                  onPressed: () => context.go('/buyer/home'),
-                  child: Text(
-                    'Back to home',
-                    style: KsnText.labelLg.variant,
-                  ),
-                ),
-                const Spacer(),
-              ],
-            ),
+    Widget loading() => const Scaffold(body: SafeArea(child: KsnLoading()));
+    Widget notFound() => Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              const Spacer(),
+              const KsnEmptyView(
+                message: 'We could not find that site visit booking.',
+                icon: Icons.event_busy_outlined,
+              ),
+              KsnButton(
+                label: 'My Site Visits',
+                onPressed: () => context.go('/profile/visits'),
+              ),
+              TextButton(
+                onPressed: () => context.go('/buyer/home'),
+                child: Text('Back to home', style: KsnText.labelLg.variant),
+              ),
+              const Spacer(),
+            ],
           ),
         ),
-      );
+      ),
+    );
+
+    if (expected.isEmpty) return notFound();
+    if (!visitsAsync.hasValue && visitsAsync.isLoading) return loading();
+
+    Viewing? viewing;
+    for (final v in visitsAsync.valueOrNull ?? const <Viewing>[]) {
+      if (v.reference == expected && v.buyerId == userId) viewing = v;
+    }
+    if (viewing == null) return notFound();
+
+    final listing = _byId(
+      listingsAsync.valueOrNull ?? const <Listing>[],
+      viewing.listingId,
+    );
+    if (listing == null) {
+      return listingsAsync.isLoading ? loading() : notFound();
     }
 
-    final confirmed = viewing?.isConfirmed ?? false;
+    final effectiveDate = viewing.dateKey;
+    final effectiveTime = viewing.time;
+    final confirmed = viewing.isConfirmed;
     Widget kv(String k, String v) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -2030,11 +2082,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
         children: [
           Text(k, style: KsnText.bodyMd.variant),
           Flexible(
-            child: Text(
-              v,
-              textAlign: TextAlign.end,
-              style: KsnText.labelLg,
-            ),
+            child: Text(v, textAlign: TextAlign.end, style: KsnText.labelLg),
           ),
         ],
       ),
@@ -2095,8 +2143,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
                             kv('Date', formatViewingDate(effectiveDate)),
                             kv('Time', formatViewingTime(effectiveTime)),
                             kv('Status', confirmed ? 'Confirmed' : 'Pending'),
-                            if (viewing != null)
-                              kv('Reference', '#${viewing.reference}'),
+                            kv('Reference', '#${viewing.reference}'),
                             kv('Advisor', kAdvisoryDesk),
                           ],
                         ),
@@ -2120,169 +2167,6 @@ class BookingConfirmationScreen extends ConsumerWidget {
               TextButton(
                 onPressed: () => context.go('/buyer/home'),
                 child: Text('Back to home', style: KsnText.labelLg.variant),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ───────────────────────── Reserve lot ─────────────────────────
-
-class ReserveCheckoutScreen extends ConsumerWidget {
-  const ReserveCheckoutScreen({super.key, required this.lotId});
-  final String lotId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(listingsProvider);
-    final all = async.valueOrNull ?? const <Listing>[];
-    final listing = _byId(all, lotId);
-    if (listing == null) {
-      return Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              KsnHeader(title: 'Reserve lot', onBack: () => ksnPop(context)),
-              Expanded(
-                child: async.isLoading
-                    ? const KsnLoading()
-                    : const KsnEmptyView(
-                        message: 'This listing is no longer available.',
-                        icon: Icons.landscape_outlined,
-                      ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    Widget kv(String k, String v, {bool bold = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(k, style: bold ? KsnText.titleMd : KsnText.bodyMd.variant),
-          Text(v, style: (bold ? KsnText.headlineSm : KsnText.labelLg).tabular),
-        ],
-      ),
-    );
-    return KsnPage(
-      title: 'Reserve lot',
-      onBack: () => ksnPop(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KsnCard(
-            padding: const EdgeInsets.all(12),
-            child: LotSummary(lot: listing),
-          ),
-          const SizedBox(height: 16),
-          KsnCard(
-            color: KsnColors.primaryContainer.withValues(alpha: .35),
-            borderColor: KsnColors.primaryContainer,
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.verified_user_outlined,
-                  color: KsnColors.primary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: Text('KSN Escrow Hold', style: KsnText.titleMd)),
-                const KsnPill('30-Day Hold'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          kv('Refundable reservation fee', '₱50,000'),
-          kv('Hold period', '30 days'),
-          const KsnDivider(),
-          kv('Total due now', '₱50,000', bold: true),
-          const SizedBox(height: 8),
-          Text(
-            'Your reservation fee is held in escrow and deducted from the downpayment when you sign. Online reservations are not available in the app yet.',
-            style: KsnText.labelMd.variant,
-          ),
-          const SizedBox(height: 24),
-          const KsnNotice(
-            message:
-                'To reserve this lot today, message the KSN advisory desk and we will send secure payment instructions.',
-            icon: Icons.support_agent,
-          ),
-          const SizedBox(height: 12),
-          KsnButton(
-            label: 'Message $kAdvisoryDesk',
-            icon: Icons.chat_bubble_outline,
-            onPressed: () => context.push('/property/${listing.id}/inquiry'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class ReservationConfirmedScreen extends ConsumerWidget {
-  const ReservationConfirmedScreen({super.key, this.lotId});
-  final String? lotId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
-    final listing = lotId == null ? null : _byId(all, lotId!);
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 24),
-                      Container(
-                        width: 72,
-                        height: 72,
-                        decoration: const BoxDecoration(
-                          color: KsnColors.primaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.verified_user,
-                          size: 36,
-                          color: KsnColors.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text('Reservation tracking', style: KsnText.headlineMd),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Online reservations are not processed in the app yet. Any hold you arrange with the KSN advisory desk appears here once tracking is available.',
-                        textAlign: TextAlign.center,
-                        style: KsnText.bodyMd.variant,
-                      ),
-                      if (listing != null) ...[
-                        const SizedBox(height: 24),
-                        KsnCard(
-                          color: KsnColors.surfaceLow,
-                          child: LotSummary(lot: listing),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              KsnButton(
-                label: 'Message $kAdvisoryDesk',
-                onPressed: () => context.push('/messages'),
-              ),
-              const SizedBox(height: 8),
-              KsnButton(
-                label: 'Back to home',
-                style: KsnButtonStyle.outlined,
-                onPressed: () => context.go('/buyer/home'),
               ),
             ],
           ),

@@ -41,11 +41,7 @@ class ViewingsRepository {
     if (c == null) return const {};
     final rows = await c.rpc(
       'available_slots',
-      params: {
-        'p_listing_id': listingId,
-        'p_from': from,
-        'p_to': to,
-      },
+      params: {'p_listing_id': listingId, 'p_from': from, 'p_to': to},
     );
     final grouped = <String, List<String>>{};
     for (final row in (rows as List)) {
@@ -106,6 +102,19 @@ class ViewingsRepository {
     final data = await c.rpc(
       'cancel_viewing',
       params: {'p_reference': reference},
+    );
+    return Viewing.fromRow(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Viewing> updateStatus({
+    required String reference,
+    required String status,
+  }) async {
+    final c = client;
+    if (c == null) throw StateError('Supabase is not configured.');
+    final data = await c.rpc(
+      'update_viewing_status',
+      params: {'p_reference': reference, 'p_status': status},
     );
     return Viewing.fromRow(Map<String, dynamic>.from(data as Map));
   }

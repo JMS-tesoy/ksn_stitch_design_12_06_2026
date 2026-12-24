@@ -131,22 +131,6 @@ class SiteVisit {
   final DateTime scheduledAt;
 }
 
-class Reservation {
-  const Reservation({
-    required this.id,
-    required this.lotId,
-    required this.buyerId,
-    required this.agentId,
-    required this.status,
-    required this.scheduledAt,
-    required this.depositPhp,
-  });
-  final String id, lotId, buyerId, agentId;
-  final RequestStatus status;
-  final DateTime scheduledAt;
-  final int depositPhp;
-}
-
 class MessageThread {
   const MessageThread({
     required this.id,

@@ -9,7 +9,9 @@ import 'package:ksn_stitch_design_12_06_2026/router/app_router.dart';
 import 'package:ksn_stitch_design_12_06_2026/router/navigation.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_account.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_discovery.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/listings_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/providers.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/visits_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/theme/app_theme.dart';
 import 'package:ksn_stitch_design_12_06_2026/widgets/ksn_widgets.dart';
 
@@ -24,10 +26,7 @@ Future<void> _pumpRouter(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [roleProvider.overrideWithValue(role)],
-      child: MaterialApp.router(
-        theme: buildKsnTheme(),
-        routerConfig: router,
-      ),
+      child: MaterialApp.router(theme: buildKsnTheme(), routerConfig: router),
     ),
   );
   await tester.pump();
@@ -40,6 +39,11 @@ Future<ProviderContainer> _container({
   FakeViewingsRepository? viewings,
   FakeMessagesRepository? messages,
   FakeNotificationsRepository? notifications,
+  FakeOffersRepository? offers,
+  FakeReservationsRepository? reservations,
+  FakeAgentListingsRepository? agentListings,
+  FakeAgentLeadsRepository? agentLeads,
+  FakeAgentServicesRepository? agentServices,
 }) async {
   final fakeAuth = auth ?? FakeAuthService();
   final container = ProviderContainer(
@@ -59,6 +63,21 @@ Future<ProviderContainer> _container({
       ),
       notificationsRepositoryProvider.overrideWithValue(
         notifications ?? FakeNotificationsRepository(),
+      ),
+      offersRepositoryProvider.overrideWithValue(
+        offers ?? FakeOffersRepository(),
+      ),
+      reservationsRepositoryProvider.overrideWithValue(
+        reservations ?? FakeReservationsRepository(),
+      ),
+      agentListingsRepositoryProvider.overrideWithValue(
+        agentListings ?? FakeAgentListingsRepository(),
+      ),
+      agentLeadsRepositoryProvider.overrideWithValue(
+        agentLeads ?? FakeAgentLeadsRepository(),
+      ),
+      agentServicesRepositoryProvider.overrideWithValue(
+        agentServices ?? FakeAgentServicesRepository(),
       ),
     ],
   );
@@ -117,10 +136,7 @@ Future<GoRouter> _pumpApp(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp.router(
-        theme: buildKsnTheme(),
-        routerConfig: router,
-      ),
+      child: MaterialApp.router(theme: buildKsnTheme(), routerConfig: router),
     ),
   );
   await tester.pump();
@@ -302,7 +318,11 @@ void main() {
       listings: FakeListingsRepository([testListing()]),
       viewings: FakeViewingsRepository(
         viewings: [
-          testViewing(id: 'v1', reference: 'KSN-V-1', note: 'Bring the survey plan copy.'),
+          testViewing(
+            id: 'v1',
+            reference: 'KSN-V-1',
+            note: 'Bring the survey plan copy.',
+          ),
           testViewing(
             id: 'v2',
             reference: 'KSN-V-2',
@@ -440,10 +460,131 @@ void main() {
         ),
       ]),
     );
-    final router = await _pumpApp(tester, container, '/agent/messages');
+    final router = await _pumpApp(
+      tester,
+      container,
+      '/agent/messages?thread=t1',
+    );
     await tester.pump(const Duration(milliseconds: 50));
-    expect(_location(router), '/messages');
+    expect(_location(router), '/messages?thread=t1');
     expect(find.text('Agent'), findsOneWidget);
+  });
+
+  testWidgets('signed-out booking confirmation asks for sign in', (
+    tester,
+  ) async {
+    final container = await _container();
+    final router = await _pumpApp(
+      tester,
+      container,
+      '/booking-confirmation?ref=KSN-V-1',
+    );
+    final uri = router.state.uri;
+    expect(uri.path, '/auth');
+    expect(uri.queryParameters['mode'], 'login');
+    expect(
+      uri.queryParameters['redirect'],
+      '/booking-confirmation?ref=KSN-V-1',
+    );
+  });
+
+  testWidgets('booking confirmation uses the owned viewing data, not the URL', (
+    tester,
+  ) async {
+    final auth = FakeAuthService()..restoreProfile = testProfile(id: 'buyer-1');
+    final container = await _container(
+      auth: auth,
+      listings: FakeListingsRepository([
+        testListing(id: 'KSN01', title: 'Bunga coastal lot'),
+        testListing(
+          id: 'KSN99',
+          slug: 'ksn99',
+          title: 'Tampered lot',
+          barangay: 'Tampered area',
+          city: 'Elsewhere',
+        ),
+      ]),
+      viewings: FakeViewingsRepository(
+        viewings: [
+          testViewing(
+            reference: 'KSN-V-1',
+            listingId: 'KSN01',
+            buyerId: 'buyer-1',
+            dateKey: '2027-01-06',
+            time: '09:00',
+          ),
+        ],
+      ),
+    );
+    await container.read(listingsProvider.future);
+    await container.read(visitsProvider.future);
+    await _pumpApp(
+      tester,
+      container,
+      '/booking-confirmation?ref=KSN-V-1&lot=KSN99&date=2030-12-31&time=23:59',
+    );
+
+    expect(find.text('Site visit requested'), findsOneWidget);
+    expect(find.textContaining('Bunga'), findsOneWidget);
+    expect(find.textContaining('Tampered'), findsNothing);
+    expect(find.text('Wed, Jan 6, 2027'), findsOneWidget);
+    expect(find.text('#KSN-V-1'), findsOneWidget);
+    expect(find.textContaining('2030'), findsNothing);
+    expect(find.textContaining('23:59'), findsNothing);
+  });
+
+  testWidgets('booking confirmation without a reference shows not found', (
+    tester,
+  ) async {
+    final auth = FakeAuthService()..restoreProfile = testProfile(id: 'buyer-1');
+    final container = await _container(
+      auth: auth,
+      listings: FakeListingsRepository([testListing()]),
+      viewings: FakeViewingsRepository(viewings: [testViewing()]),
+    );
+    await container.read(listingsProvider.future);
+    await container.read(visitsProvider.future);
+    await _pumpApp(
+      tester,
+      container,
+      '/booking-confirmation?lot=KSN01&date=2027-01-06&time=09:00',
+    );
+
+    expect(
+      find.text('We could not find that site visit booking.'),
+      findsOneWidget,
+    );
+    expect(find.text('Site visit requested'), findsNothing);
+  });
+
+  testWidgets('booking confirmation rejects an unowned reference', (
+    tester,
+  ) async {
+    final auth = FakeAuthService()..restoreProfile = testProfile(id: 'buyer-1');
+    final container = await _container(
+      auth: auth,
+      listings: FakeListingsRepository([testListing()]),
+      viewings: FakeViewingsRepository(
+        viewings: [
+          testViewing(reference: 'KSN-V-1', buyerId: 'buyer-1'),
+          testViewing(reference: 'KSN-V-2', buyerId: 'buyer-2'),
+        ],
+      ),
+    );
+    await container.read(listingsProvider.future);
+    await container.read(visitsProvider.future);
+    await _pumpApp(
+      tester,
+      container,
+      '/booking-confirmation?ref=KSN-V-2&lot=KSN01&date=2027-01-06&time=09:00',
+    );
+
+    expect(
+      find.text('We could not find that site visit booking.'),
+      findsOneWidget,
+    );
+    expect(find.text('Site visit requested'), findsNothing);
+    expect(find.text('#KSN-V-2'), findsNothing);
   });
 
   testWidgets('buyers deep-linking the agent area land on buyer home', (
@@ -456,10 +597,7 @@ void main() {
       listings: FakeListingsRepository([testListing(featured: true)]),
     );
     final router = await _pumpApp(tester, container, '/agent/dashboard');
-    expect(
-      router.routerDelegate.currentConfiguration.uri.path,
-      '/buyer/home',
-    );
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/buyer/home');
   });
 
   testWidgets('unknown routes show NotFound without echoing the URL', (

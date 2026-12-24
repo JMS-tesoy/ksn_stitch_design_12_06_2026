@@ -75,12 +75,31 @@ class VisitsNotifier extends AsyncNotifier<List<Viewing>> {
       throw KsnActionException(viewingErrorMessage(error));
     }
   }
+
+  Future<Viewing> confirm(String reference) =>
+      _updateStatus(reference, 'confirmed');
+
+  Future<Viewing> complete(String reference) =>
+      _updateStatus(reference, 'completed');
+
+  Future<Viewing> _updateStatus(String reference, String status) async {
+    final repo = ref.read(viewingsRepositoryProvider);
+    try {
+      final viewing = await repo.updateStatus(
+        reference: reference,
+        status: status,
+      );
+      await refresh();
+      return viewing;
+    } catch (error) {
+      throw KsnActionException(viewingErrorMessage(error));
+    }
+  }
 }
 
-final visitsProvider =
-    AsyncNotifierProvider<VisitsNotifier, List<Viewing>>(
-      VisitsNotifier.new,
-    );
+final visitsProvider = AsyncNotifierProvider<VisitsNotifier, List<Viewing>>(
+  VisitsNotifier.new,
+);
 
 /// Next active (requested or confirmed) visit, if any.
 final nextVisitProvider = Provider<Viewing?>((ref) {
@@ -99,11 +118,8 @@ final activeVisitsProvider = Provider<List<Viewing>>((ref) {
 });
 
 /// Slots open for a listing across the bookable window, keyed by date_key.
-final availableSlotsProvider =
-    FutureProvider.autoDispose.family<Map<String, List<String>>, String>((
-      ref,
-      listingId,
-    ) async {
+final availableSlotsProvider = FutureProvider.autoDispose
+    .family<Map<String, List<String>>, String>((ref, listingId) async {
       final repo = ref.watch(viewingsRepositoryProvider);
       final today = startOfDay(DateTime.now());
       return repo.availableSlots(
