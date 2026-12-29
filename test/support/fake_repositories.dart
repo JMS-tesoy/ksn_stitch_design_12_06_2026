@@ -110,15 +110,20 @@ InquiryThread testThread({
   String listingId = 'KSN01',
   List<InquiryMessage> messages = const [],
   int unread = 0,
+  int advisorUnread = 0,
+  String buyerId = 'buyer-1',
+  String agentId = 'agent-1',
+  String buyerName = '',
 }) => InquiryThread(
   id: id,
   listingId: listingId,
-  buyerId: 'buyer-1',
-  agentId: 'agent-1',
+  buyerId: buyerId,
+  agentId: agentId,
+  buyerName: buyerName,
   createdAt: '2026-12-20T01:00:00Z',
   messages: messages,
   unread: unread,
-  advisorUnread: 0,
+  advisorUnread: advisorUnread,
 );
 
 InquiryMessage testMessage({
@@ -414,6 +419,10 @@ class FakeMessagesRepository extends MessagesRepository {
   final List<String> log = [];
   int _nextMessage = 100;
 
+  /// Author recorded for messages sent through [sendMessage]; tests switch
+  /// this to `advisor` when the signed-in user is the listing's agent.
+  String sendAs = 'buyer';
+
   @override
   Future<List<InquiryThread>> fetchThreads() async => List.of(threads);
 
@@ -465,7 +474,7 @@ class FakeMessagesRepository extends MessagesRepository {
     log.add('message:$threadId:$body');
     final message = InquiryMessage(
       id: 'm${_nextMessage++}',
-      author: 'buyer',
+      author: sendAs,
       body: body,
       sentAt: DateTime.now().toUtc().toIso8601String(),
     );
@@ -483,7 +492,10 @@ class FakeMessagesRepository extends MessagesRepository {
     log.add('read:$threadId');
     threads = [
       for (final t in threads)
-        if (t.id == threadId) t.copyWith(unread: 0) else t,
+        if (t.id == threadId)
+          t.copyWith(unread: 0, advisorUnread: 0)
+        else
+          t,
     ];
   }
 }

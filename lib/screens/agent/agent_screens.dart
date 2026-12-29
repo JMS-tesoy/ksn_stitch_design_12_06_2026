@@ -85,16 +85,8 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
     final services =
         ref.watch(agentServicesProvider).valueOrNull ??
         AgentServicesState.initial();
-    final allThreads =
-        ref.watch(messagesProvider).valueOrNull ?? const <InquiryThread>[];
-    final threads = [
-      for (final thread in allThreads)
-        if (thread.agentId == userId) thread,
-    ];
-    final advisorUnread = threads.fold<int>(
-      0,
-      (sum, thread) => sum + thread.advisorUnread,
-    );
+    final threads = ref.watch(agentThreadsProvider);
+    final advisorUnread = ref.watch(advisorUnreadMessagesProvider);
     final allVisits =
         ref.watch(visitsProvider).valueOrNull ?? const <Viewing>[];
     final agentVisits = [
@@ -195,7 +187,7 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
                 : '${threads.length} ${threads.length == 1 ? 'thread' : 'threads'}',
             note: 'Buyer conversations in KSN',
             icon: Icons.chat_bubble_outline,
-            onTap: () => context.push('/messages'),
+            onTap: () => context.push('/agent/inbox'),
           ),
           (
             label: 'Visit requests',
@@ -794,7 +786,7 @@ class _NextViewingCard extends StatelessWidget {
               child: KsnButton(
                 label: 'Message buyer',
                 height: 40,
-                onPressed: () => context.push('/messages'),
+                onPressed: () => context.push('/agent/inbox'),
               ),
             ),
             const SizedBox(width: 8),

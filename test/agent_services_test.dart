@@ -593,7 +593,12 @@ void main() {
       expect(notificationRoute('/messages?thread=t1'), '/messages?thread=t1');
       expect(
         notificationRoute('/agent/messages?thread=t1'),
-        '/messages?thread=t1',
+        '/agent/inbox?thread=t1',
+      );
+      expect(notificationRoute('/agent/inbox'), '/agent/inbox');
+      expect(
+        notificationRoute('/agent/inbox?thread=t1'),
+        '/agent/inbox?thread=t1',
       );
       expect(notificationRoute('/agent/leads'), '/agent/leads');
       expect(notificationRoute('/agent/dashboard'), '/agent/dashboard');

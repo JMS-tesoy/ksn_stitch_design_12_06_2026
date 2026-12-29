@@ -335,7 +335,11 @@ class InquiryThread {
     );
   }
 
-  InquiryThread copyWith({List<InquiryMessage>? messages, int? unread}) =>
+  InquiryThread copyWith({
+    List<InquiryMessage>? messages,
+    int? unread,
+    int? advisorUnread,
+  }) =>
       InquiryThread(
         id: id,
         listingId: listingId,
@@ -344,7 +348,7 @@ class InquiryThread {
         createdAt: createdAt,
         messages: messages ?? this.messages,
         unread: unread ?? this.unread,
-        advisorUnread: advisorUnread,
+        advisorUnread: advisorUnread ?? this.advisorUnread,
         buyerName: buyerName,
       );
 }

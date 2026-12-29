@@ -467,8 +467,9 @@ void main() {
       '/agent/messages?thread=t1',
     );
     await tester.pump(const Duration(milliseconds: 50));
-    expect(_location(router), '/messages?thread=t1');
-    expect(find.text('Agent'), findsOneWidget);
+    expect(_location(router), '/agent/inbox?thread=t1');
+    expect(find.text('Buyer inquiry'), findsOneWidget);
+    expect(find.text('Hello advisor'), findsOneWidget);
   });
 
   testWidgets('signed-out booking confirmation asks for sign in', (

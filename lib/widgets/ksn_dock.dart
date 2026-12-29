@@ -177,7 +177,6 @@ class AgentShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unread = ref.watch(unreadMessagesProvider) > 0;
     final branch = navigationShell.currentIndex;
     return Scaffold(
       extendBody: true,
@@ -199,7 +198,7 @@ class AgentShell extends ConsumerWidget {
                     DockItem(
                       Icons.chat_bubble_outline,
                       'Messages',
-                      badge: unread,
+                      badge: ref.watch(advisorUnreadMessagesProvider) > 0,
                     ),
                   ],
                   // Leads maps to dock index 2; listings has no tab of its own,
@@ -210,7 +209,7 @@ class AgentShell extends ConsumerWidget {
                     if (i == 1) {
                       context.push('/agent/post-listing');
                     } else if (i == 3) {
-                      context.push('/messages');
+                      context.push('/agent/inbox');
                     } else if (i == 2) {
                       navigationShell.goBranch(1, initialLocation: branch == 1);
                     } else {

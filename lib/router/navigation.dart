@@ -80,7 +80,9 @@ String? notificationRoute(String? href) {
         case 'reservations':
           return rest.length == 1 ? '/agent/reservations' : null;
         case 'messages':
-          return rest.length == 1 ? target('/messages') : null;
+          return rest.length == 1 ? target('/agent/inbox') : null;
+        case 'inbox':
+          return rest.length == 1 ? target('/agent/inbox') : null;
       }
       return null;
   }

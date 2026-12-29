@@ -9,6 +9,7 @@ import '../auth/auth_landing.dart';
 import '../config/supabase_config.dart';
 import '../screens/agent/agent_billing_screen.dart';
 import '../screens/agent/agent_boost_screen.dart';
+import '../screens/agent/agent_inbox_screen.dart';
 import '../screens/agent/agent_leads_screen.dart';
 import '../screens/agent/agent_offers_screen.dart';
 import '../screens/agent/agent_profile_screen.dart';
@@ -143,13 +144,23 @@ GoRouter createAppRouter(
         ..['mode'] = 'login';
       return Uri(path: '/auth', queryParameters: params).toString();
     }
-    if (path == '/buyer/messages' || path == '/agent/messages') {
+    if (path == '/buyer/messages') {
       return uri.hasQuery
           ? Uri(
               path: '/messages',
               queryParameters: uri.queryParametersAll,
             ).toString()
           : '/messages';
+    }
+    if (path == '/agent/messages' ||
+        (path == '/messages' && auth.isActiveAgent)) {
+      final target = auth.isActiveAgent ? '/agent/inbox' : '/messages';
+      return uri.hasQuery
+          ? Uri(
+              path: target,
+              queryParameters: uri.queryParametersAll,
+            ).toString()
+          : target;
     }
     if (path == '/reservation-confirmed') return '/buyer/reservations';
     if (path == '/compare') return '/compare-lots';
@@ -342,6 +353,12 @@ GoRouter createAppRouter(
     _r(
       '/agent/boost-listing',
       (c, s) => BoostListingScreen(lotId: s.uri.queryParameters['lot'] ?? ''),
+    ),
+    _r(
+      '/agent/inbox',
+      (c, s) => AgentInboxScreen(
+        initialThreadId: s.uri.queryParameters['thread'],
+      ),
     ),
     _r('/agent/verification', (c, s) => const AgentVerificationScreen()),
     _r('/agent/visits', (c, s) => const AgentVisitsScreen()),

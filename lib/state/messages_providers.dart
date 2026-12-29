@@ -94,14 +94,19 @@ class MessagesNotifier extends AsyncNotifier<List<InquiryThread>> {
     await _silentRefresh();
   }
 
-  Future<void> markRead(String threadId) async {
+  Future<void> markRead(String threadId, {bool advisor = false}) async {
     final threads = state.valueOrNull;
     if (threads == null) return;
     final matches = threads.where((t) => t.id == threadId).toList();
-    if (matches.isEmpty || matches.first.unread == 0) return;
+    if (matches.isEmpty) return;
+    final current = matches.first;
+    if (advisor ? current.advisorUnread == 0 : current.unread == 0) return;
     state = AsyncData([
       for (final t in threads)
-        if (t.id == threadId) t.copyWith(unread: 0) else t,
+        if (t.id == threadId)
+          advisor ? t.copyWith(advisorUnread: 0) : t.copyWith(unread: 0)
+        else
+          t,
     ]);
     try {
       await ref.read(messagesRepositoryProvider).markThreadRead(threadId);
@@ -119,6 +124,22 @@ final messagesProvider =
 final unreadMessagesProvider = Provider<int>((ref) {
   final threads = ref.watch(messagesProvider).valueOrNull ?? const <InquiryThread>[];
   return threads.fold<int>(0, (sum, t) => sum + t.unread);
+});
+
+/// Threads where the signed-in user is the listing's advisor.
+final agentThreadsProvider = Provider<List<InquiryThread>>((ref) {
+  final userId = ref.watch(authUserIdProvider);
+  final threads = ref.watch(messagesProvider).valueOrNull ?? const <InquiryThread>[];
+  if (userId == null) return const [];
+  return [
+    for (final t in threads)
+      if (t.agentId == userId) t,
+  ];
+});
+
+final advisorUnreadMessagesProvider = Provider<int>((ref) {
+  final threads = ref.watch(agentThreadsProvider);
+  return threads.fold<int>(0, (sum, t) => sum + t.advisorUnread);
 });
 
 final inquiriesCountProvider = Provider<int>((ref) {

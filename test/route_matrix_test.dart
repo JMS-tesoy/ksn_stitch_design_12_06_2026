@@ -21,7 +21,7 @@ void _ignoreOverflows() {
 
 enum _Persona { signedOut, buyer, pendingAgent, activeAgent }
 
-enum _Outcome { stay, login, buyerHome, agentHome }
+enum _Outcome { stay, login, buyerHome, agentHome, agentInbox }
 
 class _MatrixEntry {
   const _MatrixEntry(this.location, this.expected);
@@ -55,6 +55,12 @@ const _matrix = <_MatrixEntry>[
     _Persona.signedOut: _Outcome.login,
     _Persona.buyer: _Outcome.stay,
     _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentInbox,
+  }),
+  _MatrixEntry('/agent/inbox', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
     _Persona.activeAgent: _Outcome.stay,
   }),
   _MatrixEntry('/compare-lots', {
@@ -349,10 +355,42 @@ void main() {
               expect(uri.toString(), '/buyer/home');
             case _Outcome.agentHome:
               expect(uri.toString(), '/agent/dashboard');
+            case _Outcome.agentInbox:
+              expect(uri.toString(), '/agent/inbox');
           }
           expect(tester.takeException(), isNull);
         });
       }
     }
+  });
+
+  group('legacy agent chat links', () {
+    testWidgets('active agent lands on the agent inbox with its thread', (
+      tester,
+    ) async {
+      final container = await _container(_Persona.activeAgent);
+      final router = await _pump(tester, container, '/agent/messages?thread=t1');
+      expect(router.state.uri.toString(), '/agent/inbox?thread=t1');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('buyer falls back to buyer messages', (tester) async {
+      final container = await _container(_Persona.buyer);
+      final router = await _pump(tester, container, '/agent/messages?thread=t1');
+      expect(router.state.uri.toString(), '/messages?thread=t1');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('signed-out link keeps the thread through login', (
+      tester,
+    ) async {
+      final container = await _container(_Persona.signedOut);
+      final router = await _pump(tester, container, '/agent/messages?thread=t1');
+      final uri = router.state.uri;
+      expect(uri.path, '/auth');
+      expect(uri.queryParameters['mode'], 'login');
+      expect(uri.queryParameters['redirect'], '/messages?thread=t1');
+      expect(tester.takeException(), isNull);
+    });
   });
 }

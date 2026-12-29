@@ -333,7 +333,7 @@ void main() {
       await _tap(tester, find.text('New buyer inquiry'));
 
       expect(setup.notifications.log, contains('read:n4:agent-1'));
-      expect(router.state.uri.toString(), '/messages?thread=t1');
+      expect(router.state.uri.toString(), '/agent/inbox?thread=t1');
       expect(find.text('Is the title clean?'), findsOneWidget);
     });
   });
