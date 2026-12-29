@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../auth/auth_controller.dart';
 import '../../auth/auth_policy.dart';
 import '../../data/repositories/repo_errors.dart';
+import '../../data/verification_docs.dart';
 import '../../models/listing.dart';
 import '../../models/negotiation.dart';
 import '../../router/navigation.dart';
@@ -44,9 +47,16 @@ class ReservationStatusBadge extends StatelessWidget {
 
 IconData _methodIcon(String method) => switch (method) {
   'gcash' => Icons.smartphone_outlined,
+  'maya' => Icons.account_balance_wallet_outlined,
   'card' => Icons.credit_card_outlined,
   _ => Icons.account_balance_outlined,
 };
+
+typedef KycDocPicker = Future<VerificationDocPick?> Function();
+
+final kycDocPickerProvider = Provider<KycDocPicker>(
+  (ref) => pickVerificationDocument,
+);
 
 // ───────────────────────── Reserve checkout ─────────────────────────
 
@@ -66,7 +76,7 @@ class ReserveCheckoutScreen extends ConsumerWidget {
         redirectPath: '/property/$lotId/reserve',
         heading: 'Sign in to reserve this lot.',
         message:
-            'A reservation holds this parcel for 30 days and needs a signed-in account. Sign in, or create one in a few seconds, and we will bring you straight back to the reservation.',
+            'A reservation holds this parcel for 7 days and needs a signed-in account. Sign in, or create one in a few seconds, and we will bring you straight back to the reservation.',
         listing: listing,
         listingId: lotId,
       );
@@ -79,9 +89,7 @@ class ReserveCheckoutScreen extends ConsumerWidget {
               KsnHeader(title: 'Reserve lot', onBack: () => ksnPop(context)),
               Expanded(
                 child: switch (async) {
-                  AsyncLoading() => const KsnLoading(
-                    label: 'Loading listing…',
-                  ),
+                  AsyncLoading() => const KsnLoading(label: 'Loading listing…'),
                   AsyncError(:final error) => KsnErrorView(
                     message: repositoryErrorMessage(
                       error,
@@ -108,7 +116,10 @@ class ReserveCheckoutScreen extends ConsumerWidget {
         listing: listing,
       );
     }
-    return _ReservationCheckoutForm(key: ValueKey(listing.id), listing: listing);
+    return _ReservationCheckoutForm(
+      key: ValueKey(listing.id),
+      listing: listing,
+    );
   }
 }
 
@@ -189,12 +200,16 @@ class _ReservationCheckoutForm extends ConsumerStatefulWidget {
 
 class _ReservationCheckoutFormState
     extends ConsumerState<_ReservationCheckoutForm> {
-  static const _steps = ['Details', 'Payment', 'Review'];
+  static const _holdSeconds = 15 * 60;
 
-  int _step = 1;
-  String _method = 'bank';
+  String _method = 'gcash';
   bool _agreed = false;
   bool _submitting = false;
+  bool _pickingId = false;
+  bool _conflict = false;
+  String? _kycName;
+  int _secondsLeft = _holdSeconds;
+  Timer? _timer;
   late final TextEditingController _name;
   late final TextEditingController _email;
   late final TextEditingController _phone;
@@ -206,14 +221,43 @@ class _ReservationCheckoutFormState
     _name = TextEditingController(text: profile?.name ?? '');
     _email = TextEditingController(text: profile?.email ?? '');
     _phone = TextEditingController(text: profile?.phone ?? '');
+    _startCountdown();
+  }
+
+  void _startCountdown() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_conflict) return;
+      if (_secondsLeft <= 0) {
+        _timer?.cancel();
+        return;
+      }
+      setState(() => _secondsLeft -= 1);
+    });
+  }
+
+  void _resumeCheckout() {
+    setState(() {
+      _conflict = false;
+      if (_secondsLeft <= 0) _secondsLeft = _holdSeconds;
+    });
+    _startCountdown();
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _name.dispose();
     _email.dispose();
     _phone.dispose();
     super.dispose();
+  }
+
+  String get _clock {
+    final minutes = (_secondsLeft ~/ 60).toString().padLeft(2, '0');
+    final seconds = (_secondsLeft % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
   }
 
   bool get _detailsReady =>
@@ -221,8 +265,38 @@ class _ReservationCheckoutFormState
       emailError(_email.text) == null &&
       phoneError(_phone.text) == null;
 
+  bool get _termsReady => _kycName != null && _agreed;
+
+  bool get _canPay =>
+      _detailsReady &&
+      _termsReady &&
+      _secondsLeft > 0 &&
+      !_conflict &&
+      !_submitting;
+
+  Future<void> _attachId() async {
+    if (_pickingId || _submitting) return;
+    setState(() => _pickingId = true);
+    try {
+      final picked = await ref.read(kycDocPickerProvider)();
+      if (!mounted || picked == null) return;
+      final problem = verificationDocPickError(picked);
+      if (problem != null) {
+        showKsnToast(context, problem);
+        return;
+      }
+      setState(() => _kycName = picked.name);
+    } catch (_) {
+      if (mounted) {
+        showKsnToast(context, 'We could not open your files. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _pickingId = false);
+    }
+  }
+
   Future<void> _confirm() async {
-    if (_submitting) return;
+    if (!_canPay) return;
     setState(() => _submitting = true);
     try {
       final reservation = await ref
@@ -235,12 +309,8 @@ class _ReservationCheckoutFormState
             phone: normalizePhone(_phone.text) ?? _phone.text.trim(),
           );
       if (!mounted) return;
-      showKsnToast(
-        context,
-        'Reservation ${reservation.reference} saved to your account.',
-      );
       context.pushReplacement(
-        '/buyer/reservations/${reservation.reference}',
+        '/reservation-confirmed?ref=${Uri.encodeQueryComponent(reservation.reference)}',
       );
     } on KsnActionException catch (e) {
       if (mounted) showKsnToast(context, e.message);
@@ -259,7 +329,6 @@ class _ReservationCheckoutFormState
   @override
   Widget build(BuildContext context) {
     final listing = widget.listing;
-    final price = listing.price;
     final nameProblem = _name.text.trim().isEmpty
         ? null
         : (_name.text.trim().length <= 1 ? 'Enter your full name.' : null);
@@ -269,145 +338,389 @@ class _ReservationCheckoutFormState
     final phoneProblem = _phone.text.trim().isEmpty
         ? null
         : phoneError(_phone.text);
-
-    Widget bottom = Row(
-      children: [
-        TextButton(
-          onPressed: _submitting
-              ? null
-              : () {
-                  if (_step > 1) {
-                    setState(() => _step -= 1);
-                  } else {
-                    ksnPop(context);
-                  }
-                },
-          child: Text(
-            _step > 1 ? 'Back' : 'Cancel',
-            style: KsnText.labelLg.colored(KsnColors.onSurfaceVariant),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _step < 3
-              ? KsnButton(
-                  label: 'Continue',
-                  trailingIcon: Icons.arrow_forward,
-                  onPressed: _step == 1
-                      ? (_detailsReady
-                            ? () => setState(() => _step = 2)
-                            : null)
-                      : () => setState(() => _step = 3),
-                )
-              : KsnButton(
-                  label: _submitting
-                      ? 'Creating reservation…'
-                      : 'Confirm reservation · ${php(kReservationFee)}',
-                  icon: Icons.verified_user_outlined,
-                  onPressed: (_agreed && !_submitting) ? _confirm : null,
-                ),
-        ),
-      ],
-    );
+    final methodLabel = reservationMethodLabel(_method);
 
     return KsnPage(
       title: 'Reserve lot',
       subtitle: listing.title,
       onBack: () => ksnPop(context),
-      bottom: bottom,
+      bottom: KsnButton(
+        label: _submitting
+            ? 'Creating reservation…'
+            : 'Pay ${php(kReservationFee)} via $methodLabel',
+        icon: Icons.verified_user_outlined,
+        onPressed: _canPay ? _confirm : null,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Hold ${listing.title} for 30 days.',
-            style: KsnText.headlineSm,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${listing.locationLine} · ${listingPrice(listing)}',
-            style: KsnText.bodyMd.variant,
-          ),
+          _holdRow(),
+          if (_conflict) ...[const SizedBox(height: 12), _conflictCard()],
+          if (_secondsLeft <= 0) ...[
+            const SizedBox(height: 12),
+            const KsnNotice(
+              message:
+                  'Your checkout hold expired. Resume to refresh the hold before paying.',
+              icon: Icons.timer_off_outlined,
+            ),
+            const SizedBox(height: 8),
+            KsnButton(
+              label: 'Resume checkout',
+              style: KsnButtonStyle.tonal,
+              height: 44,
+              onPressed: _submitting ? null : _resumeCheckout,
+            ),
+          ],
           const SizedBox(height: 16),
-          KsnCard(
-            padding: const EdgeInsets.all(12),
-            child: LotSummary(lot: listing),
-          ),
+          _lotSummaryCard(listing),
           const SizedBox(height: 20),
-          _stepIndicator(),
+          _escrowHoldCard(),
           const SizedBox(height: 20),
-          switch (_step) {
-            1 => _detailsStep(nameProblem, emailProblem, phoneProblem),
-            2 => _paymentStep(price),
-            _ => _reviewStep(price),
-          },
+          Text('Select payment method', style: KsnText.titleMd),
+          const SizedBox(height: 10),
+          for (final option in kReservationMethods) ...[
+            _MethodTile(
+              icon: _methodIcon(option.value),
+              label: option.label,
+              note: option.note,
+              selected: _method == option.value,
+              onTap: _submitting
+                  ? () {}
+                  : () => setState(() => _method = option.value),
+            ),
+            if (option != kReservationMethods.last) const SizedBox(height: 8),
+          ],
           const SizedBox(height: 20),
-          Center(
-            child: Text(
-              'Your reservation is saved to your account. Your advisor confirms the reservation fee and next steps.',
-              textAlign: TextAlign.center,
+          _kycCard(),
+          const SizedBox(height: 14),
+          _termsRow(),
+          if (!_termsReady) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Please attach your Gov’t ID and accept the escrow terms to proceed.',
               style: KsnText.labelSm.variant,
             ),
+          ],
+          if (!_detailsReady) ...[
+            const SizedBox(height: 20),
+            _contactDetailsSection(nameProblem, emailProblem, phoneProblem),
+          ],
+          const SizedBox(height: 16),
+          Text(
+            'Your reservation is held in KSN Escrow and saved to your account. KSN Property Finder confirms the next steps.',
+            textAlign: TextAlign.center,
+            style: KsnText.labelSm.variant,
           ),
         ],
       ),
     );
   }
 
-  Widget _stepIndicator() => Row(
+  Widget _holdRow() => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      for (var i = 0; i < _steps.length; i++)
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: KsnColors.secondaryContainer,
+          borderRadius: BorderRadius.circular(KsnRadius.full),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.timer_outlined,
+              size: 16,
+              color: KsnColors.onSecondaryContainer,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Lot held for you: $_clock',
+              style: KsnText.labelMd
+                  .colored(KsnColors.onSecondaryContainer)
+                  .tabular,
+            ),
+          ],
+        ),
+      ),
+      TextButton(
+        onPressed: _submitting || _conflict
+            ? null
+            : () => setState(() => _conflict = true),
+        child: Text(
+          'Simulate conflict',
+          style: KsnText.labelMd.colored(KsnColors.primary),
+        ),
+      ),
+    ],
+  );
+
+  Widget _conflictCard() => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: KsnColors.errorContainer,
+      borderRadius: BorderRadius.circular(KsnRadius.lg),
+      border: Border.all(color: KsnColors.error.withValues(alpha: .3)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.event_busy_outlined,
+              size: 20,
+              color: KsnColors.onErrorContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'This lot was just reserved',
+                style: KsnText.titleMd.colored(KsnColors.onErrorContainer),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Another buyer completed a reservation hold seconds ago. You have not been charged.',
+          style: KsnText.bodyMd.colored(KsnColors.onErrorContainer),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: KsnButton(
+                label: 'Browse similar lots',
+                style: KsnButtonStyle.outlined,
+                height: 42,
+                onPressed: () => context.push('/results'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: KsnButton(
+                label: 'Resume checkout',
+                height: 42,
+                onPressed: _resumeCheckout,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _lotSummaryCard(Listing listing) => KsnCard(
+    padding: const EdgeInsets.all(12),
+    child: Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(KsnRadius.md),
+          child: KsnImage(listing.cover, width: 72, height: 72),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _step >= i + 1
-                      ? KsnColors.primary
-                      : KsnColors.surfaceContainer,
-                ),
-                alignment: Alignment.center,
-                child: _step > i + 1
-                    ? const Icon(Icons.check, size: 14, color: KsnColors.onPrimary)
-                    : Text(
-                        '${i + 1}',
-                        style: KsnText.labelSm
-                            .colored(
-                              _step >= i + 1
-                                  ? KsnColors.onPrimary
-                                  : KsnColors.onSurfaceVariant,
-                            )
-                            .weight(FontWeight.w700),
-                      ),
-              ),
-              const SizedBox(height: 4),
               Text(
-                _steps[i].toUpperCase(),
+                '${sqm(listing.areaSqm.round())} · ${listing.propertyType}',
+                style: KsnText.labelMd.variant.tabular,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: KsnText.labelSm
-                    .colored(
-                      _step == i + 1
-                          ? KsnColors.primary
-                          : KsnColors.onSurfaceVariant,
-                    )
-                    .weight(FontWeight.w700),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                listingPrice(listing),
+                style: KsnText.titleMd.tabular.colored(KsnColors.primary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${listing.title} · ${listing.city}',
+                style: KsnText.labelSm.variant,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
         ),
+      ],
+    ),
+  );
+
+  Widget _escrowHoldCard() => KsnCard(
+    color: KsnColors.surfaceLow,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.verified_user_outlined,
+              size: 20,
+              color: KsnColors.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text('KSN Escrow Hold', style: KsnText.titleMd)),
+            const KsnPill('7-Day Hold'),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _amountRow('Refundable reservation fee', php(kReservationFee)),
+        const SizedBox(height: 8),
+        _amountRow('Platform escrow fee', '₱0 (Free)'),
+        const SizedBox(height: 10),
+        const KsnDivider(),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Total due now',
+                style: KsnText.bodyMd.weight(FontWeight.w700),
+              ),
+            ),
+            Text(
+              php(kReservationFee),
+              style: KsnText.headlineSm.tabular.colored(KsnColors.primary),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          '100% refundable within 7 days if TCT or tax clearance fails verification. Deducted from your downpayment upon signing.',
+          style: KsnText.labelSm.variant,
+        ),
+      ],
+    ),
+  );
+
+  Widget _kycCard() => KsnCard(
+    color: KsnColors.surfaceLow,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text("Buyer KYC (Gov't ID)", style: KsnText.titleMd),
+            ),
+            if (_kycName == null)
+              const KsnPill(
+                'Required',
+                bg: KsnColors.secondaryContainer,
+                fg: KsnColors.onSecondaryContainer,
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text('Required before escrow hold', style: KsnText.labelSm.variant),
+        const SizedBox(height: 12),
+        if (_kycName == null)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  'Attach a clear photo or scan of your government-issued ID.',
+                  style: KsnText.labelMd.variant,
+                ),
+              ),
+              const SizedBox(width: 8),
+              KsnButton(
+                label: _pickingId ? 'Opening…' : 'Attach ID',
+                icon: Icons.attach_file,
+                style: KsnButtonStyle.outlined,
+                height: 40,
+                expand: false,
+                onPressed: _pickingId || _submitting ? null : _attachId,
+              ),
+            ],
+          )
+        else
+          Row(
+            children: [
+              const Icon(
+                Icons.verified_outlined,
+                size: 20,
+                color: KsnColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _kycName!,
+                  style: KsnText.labelMd.weight(FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                onPressed: _submitting || _pickingId ? null : _attachId,
+                child: Text(
+                  'Replace',
+                  style: KsnText.labelMd.colored(KsnColors.primary),
+                ),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
+
+  Widget _termsRow() => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(
+        width: 24,
+        height: 24,
+        child: Checkbox(
+          value: _agreed,
+          onChanged: _submitting
+              ? null
+              : (value) => setState(() => _agreed = value ?? false),
+          activeColor: KsnColors.primary,
+          side: const BorderSide(color: KsnColors.outlineVariant, width: 1.5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _submitting ? null : () => setState(() => _agreed = !_agreed),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Text(
+              'I agree to the 7-day KSN Escrow Hold terms and 100% refundable verification policy.',
+              style: KsnText.labelMd.variant,
+            ),
+          ),
+        ),
+      ),
     ],
   );
 
-  Widget _detailsStep(
+  Widget _contactDetailsSection(
     String? nameProblem,
     String? emailProblem,
     String? phoneProblem,
   ) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      Text('Reservation contact', style: KsnText.titleMd),
+      const SizedBox(height: 4),
+      Text(
+        'These details are shared with KSN Property Finder for your escrow hold.',
+        style: KsnText.labelSm.variant,
+      ),
+      const SizedBox(height: 12),
       KsnTextField(
         label: 'Full name',
         hint: 'Juan Dela Cruz',
@@ -439,152 +752,16 @@ class _ReservationCheckoutFormState
     ],
   );
 
-  Widget _paymentStep(int? price) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      KsnCard(
-        color: KsnColors.surfaceLow,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _amountRow('Parcel price', price == null ? 'Price on request' : php(price)),
-            const SizedBox(height: 8),
-            _amountRow(
-              'Reservation fee',
-              php(kReservationFee),
-              valueColor: KsnColors.primary,
-              bold: true,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'The fee is credited toward the purchase price and refundable within 7 days.',
-              style: KsnText.labelSm.variant,
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 20),
-      Text('PAYMENT METHOD', style: KsnText.labelMd.variant),
-      const SizedBox(height: 8),
-      for (final option in kReservationMethods) ...[
-        _MethodTile(
-          icon: _methodIcon(option.value),
-          label: option.label,
-          note: option.note,
-          selected: _method == option.value,
-          onTap: () => setState(() => _method = option.value),
-        ),
-        if (option != kReservationMethods.last) const SizedBox(height: 8),
-      ],
-    ],
-  );
-
-  Widget _reviewStep(int? price) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      KsnCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        child: Column(
-          children: [
-            _reviewRow('Parcel', widget.listing.title),
-            const KsnDivider(),
-            _reviewRow('Buyer', _name.text.trim()),
-            const KsnDivider(),
-            _reviewRow('Email', _email.text.trim()),
-            const KsnDivider(),
-            _reviewRow('Mobile', _phone.text.trim()),
-            const KsnDivider(),
-            _reviewRow('Payment method', reservationMethodLabel(_method)),
-            const KsnDivider(),
-            _reviewRow(
-              'Reservation fee',
-              '${php(kReservationFee)} · payable now',
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 12),
-      const KsnNotice(
-        message: 'The parcel is held for 30 days while documents are checked.',
-        icon: Icons.calendar_month_outlined,
-      ),
-      const SizedBox(height: 12),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 24,
-            height: 24,
-            child: Checkbox(
-              value: _agreed,
-              onChanged: _submitting
-                  ? null
-                  : (value) => setState(() => _agreed = value ?? false),
-              activeColor: KsnColors.primary,
-              side: const BorderSide(
-                color: KsnColors.outlineVariant,
-                width: 1.5,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(4),
-              ),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _submitting
-                  ? null
-                  : () => setState(() => _agreed = !_agreed),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  'I understand the reservation fee is arranged with my advisor after confirmation.',
-                  style: KsnText.labelMd.variant,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
-
-  Widget _amountRow(
-    String label,
-    String value, {
-    Color? valueColor,
-    bool bold = false,
-  }) => Row(
+  Widget _amountRow(String label, String value) => Row(
     children: [
       Expanded(child: Text(label, style: KsnText.bodyMd.variant)),
       Text(
         value,
         style: KsnText.bodyMd
-            .colored(valueColor ?? KsnColors.onSurface)
-            .weight(bold ? FontWeight.w700 : FontWeight.w500),
+            .colored(KsnColors.onSurface)
+            .weight(FontWeight.w500),
       ),
     ],
-  );
-
-  Widget _reviewRow(String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: KsnText.bodyMd.variant),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: KsnText.bodyMd.weight(FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
   );
 }
 
@@ -598,74 +775,269 @@ class _MethodTile extends StatelessWidget {
   });
 
   final IconData icon;
-  final String label, note;
+  final String label;
+  final String note;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => KsnCard(
-    onTap: onTap,
-    padding: const EdgeInsets.all(12),
-    color: selected
-        ? KsnColors.primaryContainer.withValues(alpha: .55)
-        : KsnColors.surface,
-    borderColor: selected ? KsnColors.primary : KsnColors.outlineVariant,
-    radius: KsnRadius.lg,
-    child: Row(
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: selected
-                ? KsnColors.primary
-                : KsnColors.surfaceContainer,
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            icon,
-            size: 18,
-            color: selected
-                ? KsnColors.onPrimary
-                : KsnColors.onSurfaceVariant,
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(KsnRadius.lg),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: selected ? KsnColors.primaryContainer : KsnColors.surface,
+          borderRadius: BorderRadius.circular(KsnRadius.lg),
+          border: Border.all(
+            color: selected ? KsnColors.primary : KsnColors.outlineVariant,
+            width: selected ? 1.5 : 1,
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: KsnText.bodyMd.weight(FontWeight.w700),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: selected ? KsnColors.primary : KsnColors.onSurfaceVariant,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: KsnText.labelMd
+                        .weight(FontWeight.w600)
+                        .colored(
+                          selected
+                              ? KsnColors.onPrimaryContainer
+                              : KsnColors.onSurface,
+                        ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(note, style: KsnText.labelSm.variant),
+                ],
               ),
-              const SizedBox(height: 2),
-              Text(note, style: KsnText.labelSm.variant),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              size: 20,
+              color: selected ? KsnColors.primary : KsnColors.outline,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class ReservationConfirmedScreen extends ConsumerWidget {
+  const ReservationConfirmedScreen({super.key, this.reference});
+  final String? reference;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final expected = reference?.trim() ?? '';
+    final async = ref.watch(reservationsProvider);
+    final catalog =
+        ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    Reservation? reservation;
+    for (final item in async.valueOrNull ?? const <Reservation>[]) {
+      if (item.reference == expected) {
+        reservation = item;
+        break;
+      }
+    }
+
+    Widget notFound() => Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              const Spacer(),
+              const KsnEmptyView(
+                message: 'We could not find that reservation.',
+                icon: Icons.verified_user_outlined,
+              ),
+              KsnButton(
+                label: 'My reservations',
+                onPressed: () => context.go('/buyer/reservations'),
+              ),
+              TextButton(
+                onPressed: () => context.go('/buyer/home'),
+                child: Text('Back to home', style: KsnText.labelLg.variant),
+              ),
+              const Spacer(),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Container(
-          width: 20,
-          height: 20,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: selected ? KsnColors.primary : Colors.transparent,
-            border: Border.all(
-              color: selected
-                  ? KsnColors.primary
-                  : KsnColors.outlineVariant,
+      ),
+    );
+
+    if (expected.isEmpty) return notFound();
+    if (reservation == null && async.isLoading) {
+      return const Scaffold(body: SafeArea(child: KsnLoading()));
+    }
+    if (reservation == null) return notFound();
+
+    final current = reservation;
+    Listing? listing;
+    for (final item in catalog) {
+      if (item.id == current.listingId) {
+        listing = item;
+        break;
+      }
+    }
+    final holdUntil = current.holdUntil;
+    final holdLabel = holdUntil == null
+        ? '—'
+        : negotiationDateLabel(holdUntil.toIso8601String());
+    final agencyLocation = listing != null && listing.city.isNotEmpty
+        ? ' · ${listing.city}'
+        : '';
+
+    Widget receiptRow(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: KsnText.bodyMd.variant),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: KsnText.labelLg.tabular,
             ),
           ),
-          alignment: Alignment.center,
-          child: selected
-              ? const Icon(Icons.check, size: 13, color: KsnColors.onPrimary)
-              : null,
+        ],
+      ),
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          child: Column(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  color: KsnColors.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.verified_user,
+                  size: 30,
+                  color: KsnColors.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Lot reserved for 7 days',
+                textAlign: TextAlign.center,
+                style: KsnText.headlineMd,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Your ${php(current.fee)} reservation fee is safely held in KSN Escrow while KSN Property Finder prepares your lot & title documents.',
+                textAlign: TextAlign.center,
+                style: KsnText.bodyMd.variant,
+              ),
+              const SizedBox(height: 12),
+              KsnPill(
+                'Ref #${current.reference}',
+                bg: KsnColors.secondaryContainer,
+                fg: KsnColors.onSecondaryContainer,
+              ),
+              const SizedBox(height: 24),
+              KsnCard(
+                color: KsnColors.surfaceLow,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (listing != null) ...[
+                      Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(KsnRadius.md),
+                            child: KsnImage(
+                              listing.cover,
+                              width: 64,
+                              height: 64,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${listing.price == null ? listingPrice(listing) : php(listing.price!)} · ${sqm(listing.areaSqm.round())}',
+                                  style: KsnText.titleMd.tabular.colored(
+                                    KsnColors.primary,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${listing.title} · ${listing.city}',
+                                  style: KsnText.labelMd.variant,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const KsnDivider(),
+                      const SizedBox(height: 4),
+                    ],
+                    receiptRow(
+                      'Amount held',
+                      '${php(current.fee)} · ${reservationMethodLabel(current.method)}',
+                    ),
+                    receiptRow('Hold expires', holdLabel),
+                    receiptRow('Agency', 'KSN Property Finder$agencyLocation'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              KsnButton(
+                label: 'Track My Reservation',
+                icon: Icons.assignment_turned_in_outlined,
+                onPressed: () =>
+                    context.go('/buyer/reservations/${current.reference}'),
+              ),
+              const SizedBox(height: 10),
+              KsnButton(
+                label: 'Message KSN Property Finder',
+                icon: Icons.chat_bubble_outline,
+                style: KsnButtonStyle.outlined,
+                onPressed: () => context.push(
+                  listing == null
+                      ? '/messages'
+                      : '/property/${listing.id}/inquiry',
+                ),
+              ),
+            ],
+          ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 // ───────────────────────── My reservations ─────────────────────────
@@ -685,7 +1057,8 @@ class _MyReservationsScreenState extends ConsumerState<MyReservationsScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final async = ref.watch(reservationsProvider);
-    final catalog = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final catalog =
+        ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
     final items = async.valueOrNull ?? const <Reservation>[];
     final active = items.where((r) => r.isActive).toList();
     final history = items.where((r) => r.isClosed).toList();
@@ -733,10 +1106,7 @@ class _MyReservationsScreenState extends ConsumerState<MyReservationsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KsnTabBarLite(
-            tabs: [
-              'Active (${active.length})',
-              'History (${history.length})',
-            ],
+            tabs: ['Active (${active.length})', 'History (${history.length})'],
             index: tab,
             onChanged: (i) => setState(() => _tab = i),
           ),
@@ -783,8 +1153,7 @@ class _MyReservationsScreenState extends ConsumerState<MyReservationsScreen> {
     final closed = reservation.isClosed;
     final currentIndex = reservationStageIndex(reservation.status);
     return KsnCard(
-      onTap: () =>
-          context.push('/buyer/reservations/${reservation.reference}'),
+      onTap: () => context.push('/buyer/reservations/${reservation.reference}'),
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -831,9 +1200,7 @@ class _MyReservationsScreenState extends ConsumerState<MyReservationsScreen> {
               const SizedBox(width: 8),
               Text(
                 php(reservation.fee),
-                style: KsnText.labelLg
-                    .tabular
-                    .colored(KsnColors.primary),
+                style: KsnText.labelLg.tabular.colored(KsnColors.primary),
               ),
             ],
           ),
@@ -895,31 +1262,11 @@ const List<({String label, String note, int from})> _kDocuments = [
     note: 'Signed and countersigned during the sale',
     from: 0,
   ),
-  (
-    label: 'Certificate of title',
-    note: 'Registry copy checked',
-    from: 1,
-  ),
-  (
-    label: 'Approved survey plan',
-    note: 'Boundaries checked',
-    from: 1,
-  ),
-  (
-    label: 'Tax declaration',
-    note: 'Assessor records updated',
-    from: 2,
-  ),
-  (
-    label: 'Deed of sale draft',
-    note: 'Prepared for your review',
-    from: 2,
-  ),
-  (
-    label: 'Notarized deed & transfer',
-    note: 'Signed at turnover',
-    from: 3,
-  ),
+  (label: 'Certificate of title', note: 'Registry copy checked', from: 1),
+  (label: 'Approved survey plan', note: 'Boundaries checked', from: 1),
+  (label: 'Tax declaration', note: 'Assessor records updated', from: 2),
+  (label: 'Deed of sale draft', note: 'Prepared for your review', from: 2),
+  (label: 'Notarized deed & transfer', note: 'Signed at turnover', from: 3),
 ];
 
 class ReservationDetailScreen extends ConsumerStatefulWidget {
@@ -973,7 +1320,8 @@ class _ReservationDetailScreenState
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(reservationsProvider);
-    final catalog = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final catalog =
+        ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
     final items = async.valueOrNull ?? const <Reservation>[];
     Reservation? reservation;
     for (final item in items) {
@@ -1004,8 +1352,7 @@ class _ReservationDetailScreenState
                 async.error,
                 'Unable to load your reservation. Check your connection and try again.',
               ),
-              onRetry: () =>
-                  ref.read(reservationsProvider.notifier).refresh(),
+              onRetry: () => ref.read(reservationsProvider.notifier).refresh(),
             ),
           ),
         );
@@ -1038,9 +1385,7 @@ class _ReservationDetailScreenState
     final cancelled = current.isCancelled;
     final completed = current.isCompleted;
     final closed = current.isClosed;
-    final currentIndex = cancelled
-        ? 0
-        : reservationStageIndex(current.status);
+    final currentIndex = cancelled ? 0 : reservationStageIndex(current.status);
     final down = price == null ? null : downPaymentFor(price);
     final balance = price == null || down == null ? null : price - down;
     final holdDate = current.holdUntil == null
@@ -1108,11 +1453,7 @@ class _ReservationDetailScreenState
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.close,
-                    size: 18,
-                    color: KsnColors.tertiary,
-                  ),
+                  const Icon(Icons.close, size: 18, color: KsnColors.tertiary),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -1142,10 +1483,7 @@ class _ReservationDetailScreenState
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        'Purchase tracker',
-                        style: KsnText.titleMd,
-                      ),
+                      child: Text('Purchase tracker', style: KsnText.titleMd),
                     ),
                     Text(
                       'STEP ${currentIndex + 1} OF ${kReservationStages.length}',
@@ -1181,7 +1519,9 @@ class _ReservationDetailScreenState
                 const SizedBox(height: 12),
                 _scheduleRow(
                   'Reservation fee',
-                  cancelled ? 'Refund processing' : 'Paid · credited to purchase',
+                  cancelled
+                      ? 'Refund processing'
+                      : 'Paid · credited to purchase',
                   php(current.fee),
                 ),
                 const SizedBox(height: 10),
@@ -1258,9 +1598,7 @@ class _ReservationDetailScreenState
                 const SizedBox(height: 12),
                 Text(
                   price == null ? 'Price on request' : php(price),
-                  style: KsnText.headlineSm
-                      .tabular
-                      .colored(KsnColors.primary),
+                  style: KsnText.headlineSm.tabular.colored(KsnColors.primary),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1377,7 +1715,11 @@ class _ReservationDetailScreenState
   }) {
     final Widget marker = switch (state) {
       'done' => const Icon(Icons.check, size: 14, color: KsnColors.onPrimary),
-      'released' => const Icon(Icons.close, size: 14, color: KsnColors.tertiary),
+      'released' => const Icon(
+        Icons.close,
+        size: 14,
+        color: KsnColors.tertiary,
+      ),
       'current' => Container(
         width: 8,
         height: 8,
@@ -1497,10 +1839,7 @@ class _ReservationDetailScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              style: KsnText.bodyMd.weight(FontWeight.w600),
-            ),
+            Text(title, style: KsnText.bodyMd.weight(FontWeight.w600)),
             const SizedBox(height: 2),
             Text(subtitle, style: KsnText.labelSm.variant),
           ],
@@ -1509,8 +1848,7 @@ class _ReservationDetailScreenState
       const SizedBox(width: 8),
       Text(
         amount,
-        style: KsnText.bodyMd
-            .tabular
+        style: KsnText.bodyMd.tabular
             .weight(FontWeight.w700)
             .colored(muted ? KsnColors.onSurfaceVariant : KsnColors.onSurface),
       ),
@@ -1559,8 +1897,6 @@ class _ReservationDetailScreenState
     ],
   );
 
-  Widget _miniLabel(String text) => Text(
-    text,
-    style: KsnText.labelSm.variant.copyWith(letterSpacing: .8),
-  );
+  Widget _miniLabel(String text) =>
+      Text(text, style: KsnText.labelSm.variant.copyWith(letterSpacing: .8));
 }

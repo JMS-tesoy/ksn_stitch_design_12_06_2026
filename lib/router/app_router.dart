@@ -80,6 +80,7 @@ bool _isProtectedPath(String path) =>
     path == '/buyer/inquiries' ||
     path.startsWith('/buyer/offers') ||
     path.startsWith('/buyer/reservations') ||
+    path == '/reservation-confirmed' ||
     path == '/become-agent' ||
     path == '/booking-confirmation';
 
@@ -162,7 +163,6 @@ GoRouter createAppRouter(
             ).toString()
           : target;
     }
-    if (path == '/reservation-confirmed') return '/buyer/reservations';
     if (path == '/compare') return '/compare-lots';
 
     final notice = auth.linkNotice;
@@ -306,6 +306,11 @@ GoRouter createAppRouter(
       (c, s) =>
           ReservationDetailScreen(reference: s.pathParameters['reference']!),
     ),
+    _r(
+      '/reservation-confirmed',
+      (c, s) =>
+          ReservationConfirmedScreen(reference: s.uri.queryParameters['ref']),
+    ),
 
     _r(
       '/property/:id',
@@ -356,9 +361,8 @@ GoRouter createAppRouter(
     ),
     _r(
       '/agent/inbox',
-      (c, s) => AgentInboxScreen(
-        initialThreadId: s.uri.queryParameters['thread'],
-      ),
+      (c, s) =>
+          AgentInboxScreen(initialThreadId: s.uri.queryParameters['thread']),
     ),
     _r('/agent/verification', (c, s) => const AgentVerificationScreen()),
     _r('/agent/visits', (c, s) => const AgentVisitsScreen()),

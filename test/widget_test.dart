@@ -607,52 +607,50 @@ void main() {
     );
     await container.read(listingsProvider.future);
     await container.read(visitsProvider.future);
-    await _pumpApp(
-      tester,
-      container,
-      '/booking-confirmation?ref=KSN-V-1',
-    );
+    await _pumpApp(tester, container, '/booking-confirmation?ref=KSN-V-1');
 
     expect(find.text('Site visit confirmed!'), findsOneWidget);
     expect(find.text('Add to calendar'), findsOneWidget);
   });
 
-  testWidgets('active site visits offer a calendar invite but cancelled do not', (
-    tester,
-  ) async {
-    final auth = FakeAuthService()..restoreProfile = testProfile(id: 'buyer-1');
-    final container = await _container(
-      auth: auth,
-      listings: FakeListingsRepository([testListing(id: 'KSN01')]),
-      viewings: FakeViewingsRepository(
-        viewings: [
-          testViewing(
-            id: 'v1',
-            reference: 'KSN-V-1',
-            listingId: 'KSN01',
-            buyerId: 'buyer-1',
-            status: 'confirmed',
-          ),
-          testViewing(
-            id: 'v2',
-            reference: 'KSN-V-2',
-            listingId: 'KSN01',
-            buyerId: 'buyer-1',
-            status: 'cancelled',
-          ),
-        ],
-      ),
-    );
-    await container.read(listingsProvider.future);
-    await container.read(visitsProvider.future);
-    await _pumpApp(tester, container, '/profile/visits');
+  testWidgets(
+    'active site visits offer a calendar invite but cancelled do not',
+    (tester) async {
+      final auth = FakeAuthService()
+        ..restoreProfile = testProfile(id: 'buyer-1');
+      final container = await _container(
+        auth: auth,
+        listings: FakeListingsRepository([testListing(id: 'KSN01')]),
+        viewings: FakeViewingsRepository(
+          viewings: [
+            testViewing(
+              id: 'v1',
+              reference: 'KSN-V-1',
+              listingId: 'KSN01',
+              buyerId: 'buyer-1',
+              status: 'confirmed',
+            ),
+            testViewing(
+              id: 'v2',
+              reference: 'KSN-V-2',
+              listingId: 'KSN01',
+              buyerId: 'buyer-1',
+              status: 'cancelled',
+            ),
+          ],
+        ),
+      );
+      await container.read(listingsProvider.future);
+      await container.read(visitsProvider.future);
+      await _pumpApp(tester, container, '/profile/visits');
 
-    expect(find.text('Add to calendar'), findsOneWidget);
-    await tester.tap(find.text('Cancelled (1)'));
-    await tester.pumpAndSettle();
-    expect(find.text('#KSN-V-2'), findsOneWidget);
-    expect(find.text('Add to calendar'), findsNothing);
-  });
+      expect(find.text('Add to calendar'), findsOneWidget);
+      await tester.tap(find.text('Cancelled (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('#KSN-V-2'), findsOneWidget);
+      expect(find.text('Add to calendar'), findsNothing);
+    },
+  );
 
   testWidgets('buyers deep-linking the agent area land on buyer home', (
     tester,
@@ -925,12 +923,16 @@ void main() {
       await _pumpApp(tester, container, '/property/KSN01');
 
       expect(find.text('Compare'), findsOneWidget);
+      await tester.ensureVisible(find.text('Compare'));
+      await tester.pump();
       await tester.tap(find.text('Compare'));
       await tester.pump();
       expect(container.read(compareIdsProvider), ['KSN01']);
       expect(find.text('Comparing'), findsOneWidget);
       expect(find.text('1 of 4 selected'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Comparing'));
+      await tester.pump();
       await tester.tap(find.text('Comparing'));
       await tester.pump();
       expect(container.read(compareIdsProvider), isEmpty);
@@ -941,6 +943,8 @@ void main() {
       for (final id in ['a', 'b', 'c', 'd']) {
         notifier.toggle(id);
       }
+      await tester.pump();
+      await tester.ensureVisible(find.text('Compare'));
       await tester.pump();
       await tester.tap(find.text('Compare'));
       await tester.pump();

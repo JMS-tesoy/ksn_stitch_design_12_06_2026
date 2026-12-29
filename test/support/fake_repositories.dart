@@ -185,14 +185,14 @@ Reservation testReservation({
   String listingId = 'KSN01',
   String buyerId = 'buyer-1',
   String agentId = 'agent-1',
-  int fee = 50000,
-  String method = 'bank',
+  int fee = 20000,
+  String method = 'gcash',
   String status = 'reserved',
   String contactName = 'Maria Santos',
   String contactEmail = 'maria@example.com',
   String contactPhone = '+639171234567',
   String reservedAt = '2026-12-22T01:00:00Z',
-  String holdExpiresAt = '2027-01-21T01:00:00Z',
+  String holdExpiresAt = '2026-12-29T01:00:00Z',
 }) => Reservation(
   id: id,
   reference: reference,
@@ -495,10 +495,7 @@ class FakeMessagesRepository extends MessagesRepository {
     log.add('read:$threadId');
     threads = [
       for (final t in threads)
-        if (t.id == threadId)
-          t.copyWith(unread: 0, advisorUnread: 0)
-        else
-          t,
+        if (t.id == threadId) t.copyWith(unread: 0, advisorUnread: 0) else t,
     ];
   }
 }
@@ -1225,8 +1222,7 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
     final error = submitError;
     if (error != null) throw error;
     final allUploaded = kVerificationDocs.every(
-      (doc) =>
-          verification.attached(doc.id) && verification.hasFile(doc.id),
+      (doc) => verification.attached(doc.id) && verification.hasFile(doc.id),
     );
     if (!allUploaded) throw StateError('VERIFICATION_INCOMPLETE');
     verification = testVerification(

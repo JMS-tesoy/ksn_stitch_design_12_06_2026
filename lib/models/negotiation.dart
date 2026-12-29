@@ -37,9 +37,8 @@ class Offer {
   static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
   static int _i(dynamic v) =>
       v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
-  static int? _ni(dynamic v) => v == null
-      ? null
-      : (v is num ? v.toInt() : int.tryParse('$v'));
+  static int? _ni(dynamic v) =>
+      v == null ? null : (v is num ? v.toInt() : int.tryParse('$v'));
 
   factory Offer.fromRow(Map<String, dynamic> row) {
     final rawEvents = row['offer_events'];
@@ -94,11 +93,7 @@ class Offer {
 const List<({String value, String label, String note})> kOfferTerms = [
   (value: 'cash', label: 'Cash', note: 'Full payment at closing'),
   (value: 'bank', label: 'Bank loan', note: 'Pre-approved financing'),
-  (
-    value: 'installment',
-    label: 'Installments',
-    note: '12–24 monthly payments',
-  ),
+  (value: 'installment', label: 'Installments', note: '12–24 monthly payments'),
 ];
 
 String offerTermsLabel(String terms) {
@@ -150,7 +145,7 @@ class Reservation {
 
   static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
   static int _i(dynamic v) =>
-      v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 50000;
+      v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? kReservationFee;
 
   factory Reservation.fromRow(Map<String, dynamic> row) => Reservation(
     id: _s(row['id']),
@@ -177,18 +172,20 @@ class Reservation {
     final parsed = DateTime.tryParse(holdExpiresAt)?.toLocal();
     if (parsed != null) return parsed;
     final reserved = DateTime.tryParse(reservedAt)?.toLocal();
-    return reserved?.add(const Duration(days: 30));
+    return reserved?.add(const Duration(days: kReservationHoldDays));
   }
 }
 
-const int kReservationFee = 50000;
+const int kReservationFee = 20000;
+const int kReservationHoldDays = 7;
 
 const List<({String value, String label, String description})>
 kReservationStages = [
   (
     value: 'reserved',
     label: 'Reserved',
-    description: 'The lot is held for 30 days while documents are checked.',
+    description:
+        'The lot is held for 7 days while title documents are checked.',
   ),
   (
     value: 'due-diligence',
@@ -230,9 +227,14 @@ String reservationStatusLabel(String status) {
 }
 
 const List<({String value, String label, String note})> kReservationMethods = [
-  (value: 'bank', label: 'Bank transfer', note: 'BPI or BDO · 1-2 business days'),
-  (value: 'gcash', label: 'GCash', note: 'Instant mobile transfer'),
-  (value: 'card', label: 'Card', note: 'Visa or Mastercard · 2.9% fee'),
+  (value: 'gcash', label: 'GCash', note: 'Instant mobile wallet'),
+  (value: 'maya', label: 'Maya', note: 'Instant mobile wallet'),
+  (value: 'bank', label: 'InstaPay / Bank', note: 'Instant bank transfer'),
+  (
+    value: 'card',
+    label: 'Debit / Credit Card',
+    note: 'Visa or Mastercard · 2.9% fee',
+  ),
 ];
 
 String reservationMethodLabel(String method) {
