@@ -237,8 +237,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   onRetry: () => ref.read(listingsProvider.notifier).refresh(),
                 ),
               ),
-              data: (all) {
-                if (all.isEmpty) {
+              data: (loaded) {
+                final visible = _province != null &&
+                        provinces.contains(_province)
+                    ? loaded.where((l) => l.province == _province).toList()
+                    : loaded;
+                if (visible.isEmpty) {
                   return const Padding(
                     padding: EdgeInsets.symmetric(vertical: 48),
                     child: KsnEmptyView(
@@ -249,7 +253,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 }
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: _body(all, nextVisit, visitLot),
+                  children: _body(visible, nextVisit, visitLot),
                 );
               },
             ),
@@ -275,7 +279,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     Viewing? nextVisit,
     Listing? visitLot,
   ) {
-    final featured = ref.watch(featuredListingsProvider);
+    final featured = all.where((l) => l.featured).toList();
     final rail = featured.isNotEmpty ? featured : all;
     final cities = <String>[];
     for (final c in kCityList) {
@@ -292,7 +296,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     final typeOptions = <String?>[null, ...types];
     final category = _category.clamp(0, typeOptions.length - 1);
-    final newly = ref.watch(newListingsProvider).take(2).toList();
+    final markedNew = all.where((l) => l.isNew).toList();
+    final newly = (markedNew.isNotEmpty
+            ? markedNew
+            : all.where((l) => !l.featured).toList())
+        .take(2)
+        .toList();
 
     return [
       SingleChildScrollView(
@@ -306,10 +315,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onTap: () {
                   setState(() => _category = i);
                   final t = typeOptions[i];
-                  final f = ref.read(listingFiltersProvider);
                   ref
                       .read(listingFiltersProvider.notifier)
-                      .set(f.copyWith(types: t == null ? <String>{} : {t}));
+                      .set(
+                        ListingFilters(
+                          types: t == null ? const <String>{} : {t},
+                        ),
+                      );
                   context.push('/results');
                 },
               ),
@@ -358,10 +370,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   '$c (${cityCount(c, all)})',
                   icon: Icons.location_city_outlined,
                   onTap: () {
-                    final f = ref.read(listingFiltersProvider);
                     ref
                         .read(listingFiltersProvider.notifier)
-                        .set(f.copyWith(cities: {c}));
+                        .set(ListingFilters(cities: {c}));
                     context.push('/results');
                   },
                 ),
@@ -377,10 +388,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           'Newly listed',
           action: 'View all',
           onAction: () {
-            final f = ref.read(listingFiltersProvider);
-            ref
-                .read(listingFiltersProvider.notifier)
-                .set(f.copyWith(types: <String>{}, cities: <String>{}));
+            ref.read(listingFiltersProvider.notifier).clear();
             context.push('/results');
           },
         ),

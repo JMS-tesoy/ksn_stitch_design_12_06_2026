@@ -23,6 +23,7 @@ import '../../state/compare_providers.dart';
 import '../../state/favorites_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/messages_providers.dart';
+import '../../state/notifications_providers.dart';
 import '../../state/offers_providers.dart';
 import '../../state/reservations_providers.dart';
 import '../../state/visits_providers.dart';
@@ -86,6 +87,30 @@ class SavedLotsScreen extends ConsumerStatefulWidget {
 class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
   int _tab = 0;
 
+  static String? _listingIdFromHref(String? href) {
+    final raw = href?.trim() ?? '';
+    if (raw.isEmpty) return null;
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (segments.length != 2) return null;
+    const heads = {'property', 'properties', 'listings'};
+    if (!heads.contains(segments.first)) return null;
+    return segments[1];
+  }
+
+  AppNotification? _priceDropFor(
+    List<AppNotification> notifications,
+    Set<String> savedIds,
+  ) {
+    for (final n in notifications) {
+      if (!n.type.toLowerCase().contains('price')) continue;
+      final id = _listingIdFromHref(n.href);
+      if (id != null && savedIds.contains(id)) return n;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
@@ -112,6 +137,16 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
         : favoritesAsync.hasError && auth.isSignedIn && savedIds.isEmpty
         ? favoritesAsync.error
         : null;
+    final priceDrop = auth.isSignedIn
+        ? _priceDropFor(
+            ref.watch(notificationsProvider).valueOrNull ??
+                const <AppNotification>[],
+            savedIds,
+          )
+        : null;
+    final priceDropId = priceDrop == null
+        ? null
+        : _listingIdFromHref(priceDrop.href);
 
     Widget body;
     if (!auth.isSignedIn) {
@@ -223,6 +258,38 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
               ],
             ),
             const SizedBox(height: 16),
+            if (priceDrop != null) ...[
+              KsnCard(
+                color: KsnColors.secondaryContainer.withValues(alpha: .5),
+                borderColor: KsnColors.warmSand,
+                padding: const EdgeInsets.all(12),
+                onTap: priceDropId == null
+                    ? null
+                    : () => context.push('/property/$priceDropId'),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.trending_down,
+                      color: KsnColors.secondary,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            priceDrop.title,
+                            style: KsnText.titleMd.copyWith(fontSize: 15),
+                          ),
+                          Text(priceDrop.body, style: KsnText.labelMd.variant),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             body,
           ],
         ),
