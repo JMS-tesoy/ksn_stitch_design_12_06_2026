@@ -21,6 +21,7 @@ class OffersNotifier extends AsyncNotifier<List<Offer>> {
     final userId = ref.watch(authUserIdProvider);
     if (userId == null) return const [];
     final repo = ref.watch(offersRepositoryProvider);
+    await repo.expireStale();
     final live = ref.watch(supabaseClientProvider) != null;
     if (live) {
       final channel = repo.watchChanges(userId, _silentRefresh);
@@ -38,7 +39,9 @@ class OffersNotifier extends AsyncNotifier<List<Offer>> {
     final userId = ref.read(authUserIdProvider);
     if (userId == null) return;
     try {
-      final items = await ref.read(offersRepositoryProvider).fetchMine(userId);
+      final repo = ref.read(offersRepositoryProvider);
+      await repo.expireStale();
+      final items = await repo.fetchMine(userId);
       if (!_disposed) state = AsyncData(items);
     } catch (_) {}
   }
@@ -50,7 +53,10 @@ class OffersNotifier extends AsyncNotifier<List<Offer>> {
       return;
     }
     final repo = ref.read(offersRepositoryProvider);
-    state = await AsyncValue.guard(() => repo.fetchMine(userId));
+    state = await AsyncValue.guard(() async {
+      await repo.expireStale();
+      return repo.fetchMine(userId);
+    });
   }
 
   Future<Offer> create({
@@ -86,18 +92,6 @@ class OffersNotifier extends AsyncNotifier<List<Offer>> {
     final Offer offer;
     try {
       offer = await repo.withdraw(reference);
-    } catch (error) {
-      throw KsnActionException(offerErrorMessage(error));
-    }
-    await _silentRefresh();
-    return offer;
-  }
-
-  Future<Offer> simulateReview(String reference) async {
-    final repo = ref.read(offersRepositoryProvider);
-    final Offer offer;
-    try {
-      offer = await repo.simulateReview(reference);
     } catch (error) {
       throw KsnActionException(offerErrorMessage(error));
     }

@@ -24,8 +24,6 @@ final _uuidRe = RegExp(
 );
 
 class AgentLeadsNotifier extends AsyncNotifier<AgentLeadsStore> {
-  int _simulateCounter = 0;
-
   @override
   Future<AgentLeadsStore> build() async {
     final userId = ref.watch(authUserIdProvider);
@@ -113,51 +111,6 @@ class AgentLeadsNotifier extends AsyncNotifier<AgentLeadsStore> {
       ),
     );
   }
-
-  Future<AgentLead> simulate() async {
-    final userId = ref.read(authUserIdProvider);
-    if (userId == null || !ref.read(isActiveAgentProvider)) {
-      throw const KsnActionException(
-        'Only active KSN advisors can manage leads.',
-      );
-    }
-    final sample = kSampleLeads[_simulateCounter % kSampleLeads.length];
-    _simulateCounter += 1;
-    var listingId = '';
-    try {
-      listingId = await ref
-          .read(agentListingsRepositoryProvider)
-          .latestListingId(userId);
-    } catch (_) {}
-    final email =
-        '${sample.name.toLowerCase().replaceAll(RegExp(r'[^a-z]+'), '.')}@example.com';
-    final repo = ref.read(agentLeadsRepositoryProvider);
-    final AgentLead lead;
-    try {
-      lead = await repo.addLead(
-        listingId: listingId,
-        name: sample.name,
-        email: email,
-        phone: '+63 917 555 0100',
-        source: sample.source,
-        note: sample.note,
-      );
-    } catch (error) {
-      throw KsnActionException(leadErrorMessage(error));
-    }
-    final current = _current();
-    state = AsyncData(
-      AgentLeadsStore(
-        stored: [
-          lead,
-          for (final item in current.stored)
-            if (item.id != lead.id) item,
-        ],
-        overrides: current.overrides,
-      ),
-    );
-    return lead;
-  }
 }
 
 final agentLeadsStoreProvider =
@@ -181,6 +134,7 @@ class AgentOffersNotifier extends AsyncNotifier<List<Offer>> {
     final isAgent = ref.watch(isActiveAgentProvider);
     if (userId == null || !isAgent) return const [];
     final repo = ref.watch(offersRepositoryProvider);
+    await repo.expireStale();
     final live = ref.watch(supabaseClientProvider) != null;
     if (live) {
       final channel = repo.watchAgentChanges(userId, _silentRefresh);
@@ -198,9 +152,9 @@ class AgentOffersNotifier extends AsyncNotifier<List<Offer>> {
     final userId = ref.read(authUserIdProvider);
     if (userId == null) return;
     try {
-      final items = await ref
-          .read(offersRepositoryProvider)
-          .fetchForAgent(userId);
+      final repo = ref.read(offersRepositoryProvider);
+      await repo.expireStale();
+      final items = await repo.fetchForAgent(userId);
       if (!_disposed) state = AsyncData(items);
     } catch (_) {}
   }
@@ -212,7 +166,38 @@ class AgentOffersNotifier extends AsyncNotifier<List<Offer>> {
       return;
     }
     final repo = ref.read(offersRepositoryProvider);
-    state = await AsyncValue.guard(() => repo.fetchForAgent(userId));
+    state = await AsyncValue.guard(() async {
+      await repo.expireStale();
+      return repo.fetchForAgent(userId);
+    });
+  }
+
+  Future<Offer> agentRespond(
+    String reference,
+    String action, {
+    int? counterAmount,
+    String? note,
+  }) async {
+    final userId = ref.read(authUserIdProvider);
+    if (userId == null || !ref.read(isActiveAgentProvider)) {
+      throw const KsnActionException(
+        'Only active KSN advisors can respond to offers.',
+      );
+    }
+    final repo = ref.read(offersRepositoryProvider);
+    final Offer offer;
+    try {
+      offer = await repo.agentRespondToOffer(
+        reference,
+        action,
+        counterAmount: counterAmount,
+        note: note,
+      );
+    } catch (error) {
+      throw KsnActionException(offerErrorMessage(error));
+    }
+    await _silentRefresh();
+    return offer;
   }
 }
 

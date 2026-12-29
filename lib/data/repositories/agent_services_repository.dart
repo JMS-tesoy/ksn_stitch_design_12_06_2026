@@ -59,6 +59,22 @@ class AgentServicesRepository {
         .toList();
   }
 
+  Future<List<AgentBoostRequest>> fetchBoostRequests() async {
+    final c = client;
+    if (c == null) return const [];
+    final rows = await c
+        .from('agent_boost_requests')
+        .select('*')
+        .order('created_at', ascending: false);
+    return (rows as List)
+        .map(
+          (row) => AgentBoostRequest.fromRow(
+            Map<String, dynamic>.from(row as Map),
+          ),
+        )
+        .toList();
+  }
+
   Future<AgentVerification> toggleDocument(String docId) async {
     final c = client;
     if (c == null) throw StateError('Supabase is not configured.');
@@ -96,24 +112,53 @@ class AgentServicesRepository {
     return AgentBilling.fromRow(Map<String, dynamic>.from(data as Map));
   }
 
-  Future<AgentBillingInvoice> payInvoice(String invoiceId) async {
+  Future<AgentBillingInvoice> submitInvoicePayment(
+    String invoiceId,
+    String reference,
+  ) async {
     final c = client;
     if (c == null) throw StateError('Supabase is not configured.');
     final data = await c.rpc(
-      'pay_invoice',
-      params: {'p_invoice_id': invoiceId},
+      'submit_invoice_payment',
+      params: {'p_invoice_id': invoiceId, 'p_reference': reference},
     );
     return AgentBillingInvoice.fromRow(Map<String, dynamic>.from(data as Map));
   }
 
-  Future<AgentBoost> startBoost(String listingId, String packageId) async {
+  Future<AgentBoostRequest> requestBoost(
+    String listingId,
+    String packageId,
+  ) async {
     final c = client;
     if (c == null) throw StateError('Supabase is not configured.');
     final data = await c.rpc(
-      'start_boost',
+      'request_boost',
       params: {'p_listing_id': listingId, 'p_package': packageId},
     );
-    return AgentBoost.fromRow(Map<String, dynamic>.from(data as Map));
+    return AgentBoostRequest.fromRow(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<AgentBoostRequest> submitBoostPayment(
+    String requestId,
+    String reference,
+  ) async {
+    final c = client;
+    if (c == null) throw StateError('Supabase is not configured.');
+    final data = await c.rpc(
+      'submit_boost_payment',
+      params: {'p_request_id': requestId, 'p_reference': reference},
+    );
+    return AgentBoostRequest.fromRow(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<AgentBoostRequest> cancelBoostRequest(String requestId) async {
+    final c = client;
+    if (c == null) throw StateError('Supabase is not configured.');
+    final data = await c.rpc(
+      'cancel_boost_request',
+      params: {'p_request_id': requestId},
+    );
+    return AgentBoostRequest.fromRow(Map<String, dynamic>.from(data as Map));
   }
 
   Future<AgentBoost> endBoost(String boostId) async {

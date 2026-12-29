@@ -610,6 +610,7 @@ class KsnPage extends StatelessWidget {
     this.subtitle,
     this.background = KsnColors.surface,
     this.scroll = true,
+    this.onRefresh,
     this.padding = const EdgeInsets.fromLTRB(
       KsnSpace.pageH,
       8,
@@ -624,6 +625,7 @@ class KsnPage extends StatelessWidget {
   final VoidCallback? onBack;
   final Color background;
   final bool scroll;
+  final Future<void> Function()? onRefresh;
   final EdgeInsets padding;
 
   @override
@@ -641,7 +643,17 @@ class KsnPage extends StatelessWidget {
           ),
           Expanded(
             child: scroll
-                ? SingleChildScrollView(padding: padding, child: child)
+                ? (onRefresh == null
+                      ? SingleChildScrollView(padding: padding, child: child)
+                      : RefreshIndicator(
+                          color: KsnColors.primary,
+                          onRefresh: onRefresh!,
+                          child: SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: padding,
+                            child: child,
+                          ),
+                        ))
                 : Padding(padding: padding, child: child),
           ),
           if (bottom != null)
@@ -728,11 +740,11 @@ class KsnSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
     crossAxisAlignment: CrossAxisAlignment.center,
     children: [
-      Text(title, style: KsnText.headlineSm),
-      if (action != null)
+      Expanded(child: Text(title, style: KsnText.headlineSm)),
+      if (action != null) ...[
+        const SizedBox(width: 12),
         GestureDetector(
           onTap: onAction,
           child: Text(
@@ -740,6 +752,7 @@ class KsnSectionHeader extends StatelessWidget {
             style: KsnText.labelMd.colored(KsnColors.primary),
           ),
         ),
+      ],
     ],
   );
 }
@@ -1027,6 +1040,7 @@ class KsnLotCard extends StatelessWidget {
                       icon: lot.isVerified
                           ? Icons.verified
                           : Icons.sell_outlined,
+                      wrapLabel: true,
                     ),
                   ),
                   Positioned(

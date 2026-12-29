@@ -20,10 +20,12 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
     final billingFuture = _quiet(repo.fetchBilling());
     final invoicesFuture = _quiet(repo.fetchInvoices());
     final boostsFuture = _quiet(repo.fetchBoosts());
+    final boostRequestsFuture = _quiet(repo.fetchBoostRequests());
     final verification = await verificationFuture;
     final billing = await billingFuture;
     final invoices = await invoicesFuture;
     final boosts = await boostsFuture;
+    final boostRequests = await boostRequestsFuture;
     var next = AgentServicesState.initial();
     if (verification != null) {
       next = next.copyWith(verification: verification);
@@ -38,6 +40,9 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
     }
     if (invoices != null) next = next.copyWith(invoices: invoices);
     if (boosts != null) next = next.copyWith(boosts: boosts);
+    if (boostRequests != null) {
+      next = next.copyWith(boostRequests: boostRequests);
+    }
     return next;
   }
 
@@ -47,6 +52,48 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Re-reads verification, billing, invoices, boosts and boost requests so
+  /// admin approvals (invoice paid, boost activated) show up without leaving
+  /// the screen.
+  Future<void> refresh() async {
+    final userId = ref.read(authUserIdProvider);
+    final isAgent = ref.read(isActiveAgentProvider);
+    if (userId == null || !isAgent) {
+      state = AsyncData(AgentServicesState.initial());
+      return;
+    }
+    final repo = ref.read(agentServicesRepositoryProvider);
+    try {
+      await repo.ensure();
+    } catch (_) {
+      return;
+    }
+    final current = _current();
+    final verification = await _quiet(repo.fetchVerification());
+    final billing = await _quiet(repo.fetchBilling());
+    final invoices = await _quiet(repo.fetchInvoices());
+    final boosts = await _quiet(repo.fetchBoosts());
+    final boostRequests = await _quiet(repo.fetchBoostRequests());
+    var next = current;
+    if (verification != null) {
+      next = next.copyWith(verification: verification);
+    }
+    if (billing != null) {
+      next = next.copyWith(
+        planId: billing.planId,
+        cycle: billing.cycle,
+        renewalOn: billing.renewalOn,
+        paymentMethod: SavedPaymentMethod.fromBilling(billing),
+      );
+    }
+    if (invoices != null) next = next.copyWith(invoices: invoices);
+    if (boosts != null) next = next.copyWith(boosts: boosts);
+    if (boostRequests != null) {
+      next = next.copyWith(boostRequests: boostRequests);
+    }
+    state = AsyncData(next);
   }
 
   AgentServicesState _current() =>
@@ -99,11 +146,14 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
     await changePlan(planId, cycle: cycle);
   }
 
-  Future<AgentBillingInvoice> payInvoice(String invoiceId) async {
+  Future<AgentBillingInvoice> submitInvoicePayment(
+    String invoiceId,
+    String reference,
+  ) async {
     final repo = ref.read(agentServicesRepositoryProvider);
     final AgentBillingInvoice invoice;
     try {
-      invoice = await repo.payInvoice(invoiceId);
+      invoice = await repo.submitInvoicePayment(invoiceId, reference.trim());
     } catch (error) {
       throw KsnActionException(agentServicesErrorMessage(error));
     }
@@ -119,7 +169,7 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
     return invoice;
   }
 
-  Future<SavedPaymentMethod> updatePaymentMethod(
+  Future<SavedPaymentMethod?> updatePaymentMethod(
     String kind,
     String reference,
   ) async {
@@ -142,25 +192,71 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
     return method;
   }
 
-  Future<AgentBoost> startBoost(String listingId, String packageId) async {
+  Future<AgentBoostRequest> requestBoost(
+    String listingId,
+    String packageId,
+  ) async {
     final repo = ref.read(agentServicesRepositoryProvider);
-    final AgentBoost boost;
+    final AgentBoostRequest request;
     try {
-      boost = await repo.startBoost(listingId, packageId);
+      request = await repo.requestBoost(listingId, packageId);
     } catch (error) {
       throw KsnActionException(agentServicesErrorMessage(error));
     }
     final current = _current();
     state = AsyncData(
       current.copyWith(
-        boosts: [
-          boost,
-          for (final item in current.boosts)
-            if (item.id != boost.id) item,
+        boostRequests: [
+          request,
+          for (final item in current.boostRequests)
+            if (item.id != request.id) item,
         ],
       ),
     );
-    return boost;
+    return request;
+  }
+
+  Future<AgentBoostRequest> submitBoostPayment(
+    String requestId,
+    String reference,
+  ) async {
+    final repo = ref.read(agentServicesRepositoryProvider);
+    final AgentBoostRequest request;
+    try {
+      request = await repo.submitBoostPayment(requestId, reference.trim());
+    } catch (error) {
+      throw KsnActionException(agentServicesErrorMessage(error));
+    }
+    final current = _current();
+    state = AsyncData(
+      current.copyWith(
+        boostRequests: [
+          for (final item in current.boostRequests)
+            if (item.id == request.id) request else item,
+        ],
+      ),
+    );
+    return request;
+  }
+
+  Future<AgentBoostRequest> cancelBoostRequest(String requestId) async {
+    final repo = ref.read(agentServicesRepositoryProvider);
+    final AgentBoostRequest request;
+    try {
+      request = await repo.cancelBoostRequest(requestId);
+    } catch (error) {
+      throw KsnActionException(agentServicesErrorMessage(error));
+    }
+    final current = _current();
+    state = AsyncData(
+      current.copyWith(
+        boostRequests: [
+          for (final item in current.boostRequests)
+            if (item.id == request.id) request else item,
+        ],
+      ),
+    );
+    return request;
   }
 
   Future<AgentBoost> endBoost(String boostId) async {

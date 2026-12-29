@@ -177,6 +177,18 @@ const _matrix = <_MatrixEntry>[
     _Persona.pendingAgent: _Outcome.buyerHome,
     _Persona.activeAgent: _Outcome.stay,
   }),
+  _MatrixEntry('/agent/offers', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/reservations', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
   _MatrixEntry('/agent/verification', {
     _Persona.signedOut: _Outcome.login,
     _Persona.buyer: _Outcome.buyerHome,

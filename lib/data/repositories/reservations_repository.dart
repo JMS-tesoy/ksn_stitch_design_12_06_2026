@@ -21,6 +21,31 @@ class ReservationsRepository {
         .toList();
   }
 
+  Future<List<Reservation>> fetchForAgent(String userId) async {
+    final c = client;
+    if (c == null) return const [];
+    final rows = await c
+        .from('reservations')
+        .select('*')
+        .eq('agent_id', userId)
+        .order('reserved_at', ascending: false);
+    return (rows as List)
+        .map(
+          (row) => Reservation.fromRow(Map<String, dynamic>.from(row as Map)),
+        )
+        .toList();
+  }
+
+  /// Releases expired reservation holds before reservations are read.
+  /// Failures are ignored so reads never fail because expiry did not run.
+  Future<void> expireStale() async {
+    final c = client;
+    if (c == null) return;
+    try {
+      await c.rpc('expire_stale_reservations');
+    } catch (_) {}
+  }
+
   Future<Reservation> create({
     required String listingId,
     required String method,
@@ -77,6 +102,28 @@ class ReservationsRepository {
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
             column: 'buyer_id',
+            value: userId,
+          ),
+          callback: (_) => onChange(),
+        )
+        .subscribe();
+    return channel;
+  }
+
+  RealtimeChannel? watchAgentChanges(String userId, void Function() onChange) {
+    final c = client;
+    if (c == null) return null;
+    final channel = c.channel(
+      'agent-reservations-$userId-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'reservations',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'agent_id',
             value: userId,
           ),
           callback: (_) => onChange(),

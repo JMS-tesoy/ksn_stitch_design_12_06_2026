@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ksn_stitch_design_12_06_2026/auth/auth_controller.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/repo_errors.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/models.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/negotiation.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/agent_leads_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/offers_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/reservations_providers.dart';
@@ -19,11 +21,22 @@ typedef _Setup = ({
 
 Future<_Setup> _setup({
   bool signedIn = true,
+  bool agent = false,
   List<Offer> offers = const [],
   List<Reservation> reservations = const [],
 }) async {
   final auth = FakeAuthService();
-  if (signedIn) auth.restoreProfile = testProfile();
+  if (signedIn) {
+    auth.restoreProfile = agent
+        ? testProfile(
+            id: 'agent-1',
+            name: 'Maya Cruz',
+            email: 'agent@example.com',
+            role: UserRole.agent,
+            agentStatus: 'active',
+          )
+        : testProfile();
+  }
   final offersRepo = FakeOffersRepository(offers);
   final reservationsRepo = FakeReservationsRepository(
     reservations: reservations,
@@ -173,6 +186,38 @@ void main() {
         'This parcel already has an active offer from another buyer.',
       );
       expect(
+        offerErrorMessage(StateError('RESERVATION_ACTIVE')),
+        'This listing has an active reservation from another buyer. Resolve it before accepting or releasing this offer.',
+      );
+      expect(
+        offerErrorMessage(StateError('AGENT_ACCESS_REQUIRED')),
+        'Only active KSN advisors can respond to offers.',
+      );
+      expect(
+        offerErrorMessage(StateError('INVALID_ACTION')),
+        'That offer action is not supported.',
+      );
+      expect(
+        offerErrorMessage(StateError('INVALID_COUNTER')),
+        'Enter a counteroffer at or above the buyer’s offer and no more than 120% of the asking price.',
+      );
+      expect(
+        offerErrorMessage(StateError('INVALID_MESSAGE')),
+        'Keep your note under 400 characters.',
+      );
+      expect(
+        offerErrorMessage(StateError('LISTING_RESERVED')),
+        'This parcel is already reserved and is not accepting new offers.',
+      );
+      expect(
+        offerErrorMessage(StateError('LISTING_UNDER_OFFER')),
+        'This parcel is already under an accepted offer.',
+      );
+      expect(
+        offerErrorMessage(StateError('INVALID_STATE')),
+        'This offer can no longer be changed.',
+      );
+      expect(
         offerErrorMessage(StateError('something exploded')),
         'Bad state: something exploded',
       );
@@ -183,6 +228,30 @@ void main() {
       expect(
         reservationErrorMessage(StateError('RESERVATION_ALREADY_ACTIVE')),
         'This parcel already has an active reservation.',
+      );
+      expect(
+        reservationErrorMessage(StateError('AGENT_ACCESS_REQUIRED')),
+        'Only active KSN advisors can manage reservations.',
+      );
+      expect(
+        reservationErrorMessage(StateError('ADVISOR_ONLY')),
+        'Only the listing’s advisor can advance a reservation.',
+      );
+      expect(
+        reservationErrorMessage(StateError('INVALID_ACTION')),
+        'That reservation action is not supported.',
+      );
+      expect(
+        reservationErrorMessage(StateError('LISTING_RESERVED')),
+        'This parcel is already reserved.',
+      );
+      expect(
+        reservationErrorMessage(StateError('LISTING_UNDER_OFFER')),
+        'This parcel is already under an accepted offer.',
+      );
+      expect(
+        reservationErrorMessage(StateError('RESERVATION_ACTIVE')),
+        'This reservation is still active.',
       );
       expect(
         reservationErrorMessage(const KsnActionException('shown as is')),
@@ -238,13 +307,31 @@ void main() {
       );
     });
 
-    test('create, simulate, accept and withdraw update state', () async {
-      final s = await _setup();
+    test('create, respond to a counter and withdraw update state', () async {
+      final s = await _setup(
+        offers: [
+          testOffer(
+            reference: 'KSN-O-1',
+            status: 'countered',
+            counterAmount: 2600000,
+          ),
+        ],
+      );
       await s.container.read(offersProvider.future);
       final notifier = s.container.read(offersProvider.notifier);
+      expect(s.container.read(activeOffersCountProvider), 1);
+
+      final accepted = await notifier.respond('KSN-O-1', accept: true);
+      expect(accepted.status, 'accepted');
+      expect(accepted.isAccepted, isTrue);
+      expect(s.container.read(activeOffersCountProvider), 0);
+      expect(
+        s.container.read(offerByReferenceProvider('KSN-O-1'))?.status,
+        'accepted',
+      );
 
       final created = await notifier.create(
-        listingId: 'KSN01',
+        listingId: 'KSN02',
         amount: 2380000,
         terms: 'bank',
         message: 'Ready to close.',
@@ -253,37 +340,31 @@ void main() {
         phone: '+639171234567',
       );
       expect(created.status, 'submitted');
-      expect(s.offers.log, ['submit:KSN01:2380000:bank']);
+      expect(s.offers.log, ['respond:KSN-O-1:true', 'submit:KSN02:2380000:bank']);
 
-      final countered = await notifier.simulateReview(created.reference);
-      expect(countered.status, 'countered');
-      expect(countered.counterAmount, 2600000);
-      expect(s.container.read(activeOffersCountProvider), 1);
-
-      final accepted = await notifier.respond(created.reference, accept: true);
-      expect(accepted.status, 'accepted');
-      expect(accepted.isAccepted, isTrue);
-      expect(s.container.read(activeOffersCountProvider), 0);
-      expect(
-        s.container.read(offerByReferenceProvider(created.reference))?.status,
-        'accepted',
-      );
-
-      final second = await notifier.create(
-        listingId: 'KSN02',
-        amount: 1000000,
-        terms: 'cash',
-        message: '',
-        name: 'Maria Santos',
-        email: 'maria@example.com',
-        phone: '+639171234567',
-      );
-      final withdrawn = await notifier.withdraw(second.reference);
+      final withdrawn = await notifier.withdraw(created.reference);
       expect(withdrawn.status, 'withdrawn');
-      expect(
-        s.offers.log,
-        contains('withdraw:${second.reference}'),
+      expect(s.offers.log, contains('withdraw:${created.reference}'));
+    });
+
+    test('buyer can decline an advisor counteroffer', () async {
+      final s = await _setup(
+        offers: [
+          testOffer(
+            reference: 'KSN-O-1',
+            status: 'countered',
+            counterAmount: 2600000,
+          ),
+        ],
       );
+      await s.container.read(offersProvider.future);
+      final declined = await s.container
+          .read(offersProvider.notifier)
+          .respond('KSN-O-1', accept: false);
+      expect(declined.status, 'declined');
+      expect(declined.counterAmount, 2600000);
+      expect(s.offers.log, ['respond:KSN-O-1:false']);
+      expect(s.container.read(activeOffersCountProvider), 0);
     });
 
     test('maps repository failures to KsnActionException', () async {
@@ -325,6 +406,133 @@ void main() {
     });
   });
 
+  group('agent offers provider', () {
+    test('signed-out and non-agent users get an empty list', () async {
+      final out = await _setup(signedIn: false, offers: [testOffer()]);
+      expect(await out.container.read(agentOffersProvider.future), isEmpty);
+      expect(out.offers.log, isEmpty);
+
+      final buyer = await _setup(offers: [testOffer()]);
+      expect(await buyer.container.read(agentOffersProvider.future), isEmpty);
+      expect(buyer.offers.log, isEmpty);
+    });
+
+    test('loads only offers assigned to the advisor', () async {
+      final s = await _setup(
+        agent: true,
+        offers: [
+          testOffer(id: 'o1', reference: 'KSN-O-1', agentId: 'agent-1'),
+          testOffer(id: 'o2', reference: 'KSN-O-2', agentId: 'agent-2'),
+        ],
+      );
+      final items = await s.container.read(agentOffersProvider.future);
+      expect(items.map((offer) => offer.reference), ['KSN-O-1']);
+    });
+
+    test('agent accepts, counters and declines offers', () async {
+      final s = await _setup(
+        agent: true,
+        offers: [
+          testOffer(id: 'o1', reference: 'KSN-O-1'),
+          testOffer(id: 'o2', reference: 'KSN-O-2'),
+          testOffer(id: 'o3', reference: 'KSN-O-3'),
+        ],
+      );
+      await s.container.read(agentOffersProvider.future);
+      final notifier = s.container.read(agentOffersProvider.notifier);
+
+      final accepted = await notifier.agentRespond('KSN-O-1', 'accept');
+      expect(accepted.status, 'accepted');
+      expect(s.offers.log, contains('agent:KSN-O-1:accept::'));
+      expect(
+        s.container
+            .read(agentOffersProvider)
+            .valueOrNull!
+            .firstWhere((offer) => offer.reference == 'KSN-O-1')
+            .status,
+        'accepted',
+      );
+
+      final countered = await notifier.agentRespond(
+        'KSN-O-2',
+        'counter',
+        counterAmount: 2600000,
+        note: 'Meet in the middle.',
+      );
+      expect(countered.status, 'countered');
+      expect(countered.counterAmount, 2600000);
+      expect(
+        s.offers.log,
+        contains('agent:KSN-O-2:counter:2600000:Meet in the middle.'),
+      );
+      expect(
+        s.container
+            .read(agentOffersProvider)
+            .valueOrNull!
+            .firstWhere((offer) => offer.reference == 'KSN-O-2')
+            .history
+            .last
+            .note,
+        'Meet in the middle.',
+      );
+
+      final declined = await notifier.agentRespond('KSN-O-3', 'decline');
+      expect(declined.status, 'declined');
+      expect(declined.history.last.label, 'Offer declined');
+
+      final released = await notifier.agentRespond('KSN-O-1', 'decline');
+      expect(released.status, 'declined');
+      expect(released.history.last.label, 'Accepted offer released');
+      expect(s.container.read(agentOffersProvider).valueOrNull!.length, 3);
+    });
+
+    test('agent respond requires an active advisor and maps failures', () async {
+      final buyer = await _setup(offers: [testOffer(reference: 'KSN-O-1')]);
+      await buyer.container.read(agentOffersProvider.future);
+      await expectLater(
+        buyer.container
+            .read(agentOffersProvider.notifier)
+            .agentRespond('KSN-O-1', 'accept'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Only active KSN advisors can respond to offers.',
+          ),
+        ),
+      );
+      expect(buyer.offers.log, isEmpty);
+
+      final s = await _setup(agent: true, offers: [testOffer()]);
+      await s.container.read(agentOffersProvider.future);
+      final notifier = s.container.read(agentOffersProvider.notifier);
+
+      s.offers.agentRespondError = StateError('RESERVATION_ACTIVE');
+      await expectLater(
+        notifier.agentRespond('KSN-O-1', 'decline'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'This listing has an active reservation from another buyer. Resolve it before accepting or releasing this offer.',
+          ),
+        ),
+      );
+
+      s.offers.agentRespondError = StateError('INVALID_COUNTER');
+      await expectLater(
+        notifier.agentRespond('KSN-O-1', 'counter', counterAmount: 50000),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Enter a counteroffer at or above the buyer’s offer and no more than 120% of the asking price.',
+          ),
+        ),
+      );
+    });
+  });
+
   group('reservations provider', () {
     test('signed-out users get an empty list', () async {
       final s = await _setup(
@@ -336,7 +544,7 @@ void main() {
       expect(s.reservations.log, isEmpty);
     });
 
-    test('create, advance, complete and cancel update state', () async {
+    test('buyer can create and cancel a reservation', () async {
       final s = await _setup(
         reservations: [
           testReservation(
@@ -368,35 +576,136 @@ void main() {
         created.reference,
       );
 
-      final stage2 = await notifier.advance(created.reference);
-      expect(stage2.status, 'due-diligence');
-      final stage3 = await notifier.advance(created.reference);
-      expect(stage3.status, 'payments');
-      final stage4 = await notifier.advance(created.reference);
-      expect(stage4.status, 'completed');
-      expect(stage4.isClosed, isTrue);
+      final cancelled = await notifier.cancel(created.reference);
+      expect(cancelled.status, 'cancelled');
+      expect(cancelled.isCancelled, isTrue);
       expect(s.container.read(activeReservationsCountProvider), 0);
-
-      await expectLater(
-        notifier.advance(created.reference),
-        throwsA(isA<KsnActionException>()),
+      expect(
+        s.container.read(reservationByReferenceProvider(created.reference))
+            ?.status,
+        'cancelled',
       );
+      expect(s.reservations.log, ['create:KSN01:gcash', 'cancel:${created.reference}']);
 
-      final second = await notifier.create(
+      final again = await notifier.create(
         listingId: 'KSN02',
         method: 'bank',
         name: 'Maria Santos',
         email: 'maria@example.com',
         phone: '+639171234567',
       );
-      final cancelled = await notifier.cancel(second.reference);
+      expect(again.status, 'reserved');
+    });
+
+    test('buyers cannot advance or cancel through the agent workspace', () async {
+      final s = await _setup(
+        reservations: [testReservation(reference: 'KSN-R-1')],
+      );
+      final notifier = s.container.read(agentReservationsProvider.notifier);
+      await s.container.read(agentReservationsProvider.future);
+      expect(s.container.read(agentReservationsProvider).valueOrNull, isEmpty);
+
+      await expectLater(
+        notifier.advance('KSN-R-1'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Only the listing’s advisor can advance a reservation.',
+          ),
+        ),
+      );
+      await expectLater(
+        notifier.cancel('KSN-R-1'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Only active KSN advisors can manage reservations.',
+          ),
+        ),
+      );
+      expect(s.reservations.log, isEmpty);
+    });
+
+    test('agent lists, advances and cancels reservations on their listings', () async {
+      final s = await _setup(
+        agent: true,
+        reservations: [
+          testReservation(id: 'r1', reference: 'KSN-R-1', agentId: 'agent-1'),
+          testReservation(
+            id: 'r2',
+            reference: 'KSN-R-2',
+            listingId: 'KSN02',
+            agentId: 'agent-2',
+          ),
+        ],
+      );
+      final items = await s.container.read(agentReservationsProvider.future);
+      expect(items.map((reservation) => reservation.reference), ['KSN-R-1']);
+      final notifier = s.container.read(agentReservationsProvider.notifier);
+
+      final stage2 = await notifier.advance('KSN-R-1');
+      expect(stage2.status, 'due-diligence');
+      expect(
+        s.container
+            .read(agentReservationsProvider)
+            .valueOrNull!
+            .first
+            .status,
+        'due-diligence',
+      );
+      final stage3 = await notifier.advance('KSN-R-1');
+      expect(stage3.status, 'payments');
+      final stage4 = await notifier.advance('KSN-R-1');
+      expect(stage4.status, 'completed');
+      expect(stage4.isClosed, isTrue);
+
+      await expectLater(
+        notifier.advance('KSN-R-1'),
+        throwsA(isA<KsnActionException>()),
+      );
+      expect(
+        s.reservations.log,
+        ['advance:KSN-R-1', 'advance:KSN-R-1', 'advance:KSN-R-1', 'advance:KSN-R-1'],
+      );
+
+      final cancelled = await notifier.cancel('KSN-R-1');
       expect(cancelled.status, 'cancelled');
       expect(cancelled.isCancelled, isTrue);
-      expect(s.container.read(activeReservationsCountProvider), 0);
-      expect(
-        s.container.read(reservationByReferenceProvider(second.reference))
-            ?.status,
-        'cancelled',
+      expect(s.reservations.log.last, 'cancel:KSN-R-1');
+    });
+
+    test('agent reservation actions require an active advisor and map failures', () async {
+      final s = await _setup(
+        agent: true,
+        reservations: [testReservation(reference: 'KSN-R-1')],
+      );
+      await s.container.read(agentReservationsProvider.future);
+      final notifier = s.container.read(agentReservationsProvider.notifier);
+
+      s.reservations.advanceError = StateError('ADVISOR_ONLY');
+      await expectLater(
+        notifier.advance('KSN-R-1'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Only the listing’s advisor can advance a reservation.',
+          ),
+        ),
+      );
+
+      s.reservations.cancelError = StateError('INVALID_ACTION');
+      await expectLater(
+        notifier.cancel('KSN-R-1'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'That reservation action is not supported.',
+          ),
+        ),
       );
     });
 

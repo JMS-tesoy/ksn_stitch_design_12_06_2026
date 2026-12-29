@@ -194,19 +194,18 @@ kReservationStages = [
     value: 'due-diligence',
     label: 'Documents & due diligence',
     description:
-        'Title, survey plan, and tax declaration are checked (illustrative in this prototype).',
+        'Title, survey plan, and tax declaration are checked with the advisor.',
   ),
   (
     value: 'payments',
     label: 'Payments',
     description:
-        'Down payment and balance are tracked here; no real payment is processed.',
+        'Down payment and balance are tracked here as payments are settled.',
   ),
   (
     value: 'completed',
     label: 'Turnover',
-    description:
-        'Documents are signed and the lot is released to you (illustrative in this prototype).',
+    description: 'Documents are signed and the lot is turned over to you.',
   ),
 ];
 

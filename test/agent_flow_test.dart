@@ -5,11 +5,14 @@ import 'package:go_router/go_router.dart';
 import 'package:ksn_stitch_design_12_06_2026/auth/auth_controller.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/listing.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/models.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/negotiation.dart';
 import 'package:ksn_stitch_design_12_06_2026/router/app_router.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/agent/agent_billing_screen.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/agent/agent_boost_screen.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/agent/agent_common.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/agent/agent_leads_screen.dart';
+import 'package:ksn_stitch_design_12_06_2026/screens/agent/agent_offers_screen.dart';
+import 'package:ksn_stitch_design_12_06_2026/screens/agent/agent_reservations_screen.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/agent/agent_screens.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/agent/agent_verification_screen.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/agent/listing_editor_screens.dart';
@@ -20,6 +23,7 @@ import 'package:ksn_stitch_design_12_06_2026/state/listings_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/notifications_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/offers_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/providers.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/reservations_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/visits_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/theme/app_theme.dart';
 import 'package:ksn_stitch_design_12_06_2026/widgets/ksn_widgets.dart';
@@ -57,6 +61,7 @@ Future<ProviderContainer> _container({
   FakeAgentServicesRepository? agentServices,
   FakeListingsRepository? listings,
   FakeOffersRepository? offers,
+  FakeReservationsRepository? reservations,
   FakeViewingsRepository? viewings,
   FakeNotificationsRepository? notifications,
 }) async {
@@ -87,7 +92,7 @@ Future<ProviderContainer> _container({
         offers ?? FakeOffersRepository(),
       ),
       reservationsRepositoryProvider.overrideWithValue(
-        FakeReservationsRepository(),
+        reservations ?? FakeReservationsRepository(),
       ),
       agentListingsRepositoryProvider.overrideWithValue(
         agentListings ?? FakeAgentListingsRepository(),
@@ -118,6 +123,7 @@ Future<void> _preload(ProviderContainer container, {bool agent = true}) async {
   await container.read(agentListingsProvider.future);
   await container.read(agentLeadsStoreProvider.future);
   await container.read(agentOffersProvider.future);
+  await container.read(agentReservationsProvider.future);
   await container.read(agentServicesProvider.future);
 }
 
@@ -195,6 +201,10 @@ Finder _leadCard(String name) => find
     .ancestor(of: find.text(name), matching: find.byType(KsnCard))
     .first;
 
+Finder _cardFor(String name) => find
+    .ancestor(of: find.text(name), matching: find.byType(KsnCard))
+    .first;
+
 bool _buttonEnabled(WidgetTester tester, String label, {Finder? within}) {
   final finder = within == null
       ? find.widgetWithText(KsnButton, label)
@@ -245,11 +255,45 @@ void main() {
       expect(find.text('1 draft to review'), findsOneWidget);
       expect(find.widgetWithText(KsnButton, 'New listing'), findsOneWidget);
       expect(find.widgetWithText(KsnButton, 'Leads inbox'), findsOneWidget);
+      expect(find.text('Accept, counter, or decline buyer offers'), findsOneWidget);
+      expect(find.text('Advance stages and manage holds'), findsOneWidget);
+      expect(find.text('0 active offers'), findsOneWidget);
+      expect(find.text('0 active holds'), findsOneWidget);
       expect(find.byType(AgentListingCard), findsNWidgets(2));
 
       await _tap(tester, find.text('Drafts (1)'));
       expect(find.byType(AgentListingCard), findsOneWidget);
       expect(find.text('Draft parcel'), findsOneWidget);
+    });
+
+    testWidgets('dashboard offer and reservation tools open their screens', (
+      tester,
+    ) async {
+      final container = await _container(
+        offers: FakeOffersRepository([
+          testOffer(reference: 'KSN-O-1', status: 'submitted'),
+        ]),
+        reservations: FakeReservationsRepository(
+          reservations: [testReservation(reference: 'KSN-R-1')],
+        ),
+        agentListings: FakeAgentListingsRepository([_lot()]),
+      );
+      await _preload(container);
+      final router = await _pump(tester, container, '/agent/dashboard');
+
+      expect(find.text('1 awaiting response'), findsOneWidget);
+      expect(find.text('1 offer to answer'), findsOneWidget);
+      expect(find.text('1 active hold'), findsOneWidget);
+
+      await _tap(tester, find.text('Accept, counter, or decline buyer offers'));
+      expect(_uri(router).path, '/agent/offers');
+      expect(find.text('AGENT WORKSPACE · OFFERS'), findsOneWidget);
+
+      await _tap(tester, find.byIcon(Icons.arrow_back));
+      expect(_uri(router).path, '/agent/dashboard');
+      await _tap(tester, find.text('Advance stages and manage holds'));
+      expect(_uri(router).path, '/agent/reservations');
+      expect(find.text('AGENT WORKSPACE · RESERVATIONS'), findsOneWidget);
     });
 
     testWidgets('manage listings pauses, resumes, publishes, sells and deletes', (
@@ -399,7 +443,7 @@ void main() {
   });
 
   group('agent leads', () {
-    testWidgets('leads advance through stages, simulate, and filter', (
+    testWidgets('leads advance through stages and filter', (
       tester,
     ) async {
       const leadId = '11111111-1111-4111-8111-111111111111';
@@ -507,16 +551,452 @@ void main() {
       expect(find.text('Paolo Benitez'), findsOneWidget);
       expect(find.text('Maria Santos'), findsOneWidget);
       expect(find.text('Carlo Reyes'), findsOneWidget);
+      expect(find.text('All (3)'), findsOneWidget);
+      expect(find.widgetWithText(KsnButton, 'Simulate new lead'), findsNothing);
+    });
+  });
+
+  group('agent offers', () {
+    testWidgets('lists offers with counts, buyer details and filters', (
+      tester,
+    ) async {
+      final offers = [
+        testOffer(
+          id: 'o1',
+          reference: 'KSN-O-1',
+          status: 'submitted',
+          message: 'Ready to close.',
+          history: const [
+            OfferEvent(
+              at: '2026-12-22T01:00:00Z',
+              label: 'Offer submitted',
+              note: 'Cash by Friday',
+            ),
+          ],
+        ),
+        testOffer(
+          id: 'o2',
+          reference: 'KSN-O-2',
+          buyerName: 'Carlo Reyes',
+          status: 'countered',
+          counterAmount: 2600000,
+          history: const [
+            OfferEvent(at: '2026-12-22T01:00:00Z', label: 'Offer submitted'),
+            OfferEvent(
+              at: '2026-12-22T02:00:00Z',
+              label: 'Advisor countered',
+              note: 'Counter at ₱2,600,000',
+            ),
+          ],
+        ),
+        testOffer(
+          id: 'o3',
+          reference: 'KSN-O-3',
+          listingId: 'KSN02',
+          buyerName: 'Ana Lim',
+          status: 'accepted',
+        ),
+        testOffer(
+          id: 'o4',
+          reference: 'KSN-O-4',
+          listingId: 'KSN02',
+          buyerName: 'Ben Uy',
+          status: 'declined',
+        ),
+      ];
+      final listings = FakeListingsRepository([
+        testListing(),
+        testListing(
+          id: 'KSN02',
+          slug: 'ksn02',
+          title: 'Bacong orchard lot',
+          city: 'Bacong',
+          barangay: 'Poblacion',
+        ),
+      ]);
+      final container = await _container(
+        offers: FakeOffersRepository(offers),
+        listings: listings,
+        agentListings: FakeAgentListingsRepository(listings.listings),
+      );
+      await _preload(container);
+      await _pump(tester, container, '/agent/offers');
+
+      expect(find.text('AGENT WORKSPACE · OFFERS'), findsOneWidget);
+      expect(find.text('Offers, in focus.'), findsOneWidget);
+      expect(find.text('1 awaiting response'), findsOneWidget);
+      expect(find.text('All (4)'), findsOneWidget);
+      expect(find.text('Submitted (1)'), findsOneWidget);
+      expect(find.text('Countered (1)'), findsOneWidget);
+      expect(find.text('Accepted (1)'), findsOneWidget);
+      expect(find.text('Declined (1)'), findsOneWidget);
+      expect(find.text('Withdrawn (0)'), findsOneWidget);
+      expect(find.text('4 offers · All'), findsOneWidget);
+      expect(find.text('Maria Santos'), findsOneWidget);
+      expect(find.text('maria@example.com'), findsWidgets);
+      expect(find.text('+639171234567'), findsWidgets);
+      expect(find.text('BUYER NOTE'), findsOneWidget);
+      expect(find.text('“Ready to close.”'), findsOneWidget);
+      expect(find.text('Cash by Friday'), findsOneWidget);
+      expect(
+        find.text('Countered at ₱2,600,000 · awaiting buyer response'),
+        findsOneWidget,
+      );
+      expect(find.text('Counter at ₱2,600,000'), findsOneWidget);
+      expect(find.text('KSN-O-1'), findsOneWidget);
+      expect(find.text('KSN-O-2'), findsOneWidget);
+
+      await _tap(tester, find.text('Accepted (1)'));
+      expect(find.text('Ana Lim'), findsOneWidget);
+      expect(find.text('Maria Santos'), findsNothing);
+
+      await _tap(tester, find.text('Withdrawn (0)'));
+      expect(find.text('No offers here.'), findsOneWidget);
+      expect(
+        find.text('No offers match this status. Show all offers to see the rest.'),
+        findsOneWidget,
+      );
+      await _tap(tester, find.widgetWithText(KsnButton, 'Show all offers'));
+      expect(find.text('4 offers · All'), findsOneWidget);
+      expect(find.text('Maria Santos'), findsOneWidget);
+    });
+
+    testWidgets('accept confirms and notifies the buyer', (tester) async {
+      final offers = FakeOffersRepository([
+        testOffer(reference: 'KSN-O-1', buyerName: 'Maria Santos'),
+      ]);
+      final container = await _container(
+        offers: offers,
+        agentListings: FakeAgentListingsRepository([_lot()]),
+      );
+      await _preload(container);
+      await _pump(tester, container, '/agent/offers');
 
       await _tap(
         tester,
-        find.widgetWithText(KsnButton, 'Simulate new lead'),
+        find.descendant(
+          of: _cardFor('Maria Santos'),
+          matching: find.widgetWithText(KsnButton, 'Accept'),
+        ),
+      );
+      expect(find.text('Accept KSN-O-1?'), findsOneWidget);
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(KsnButton, 'Accept offer'),
+        ),
+      );
+
+      expect(offers.log, contains('agent:KSN-O-1:accept::'));
+      expect(
+        find.text('Offer KSN-O-1 accepted. Maria Santos has been notified in KSN.'),
+        findsOneWidget,
       );
       expect(
-        leads.log.any((entry) => entry.startsWith('add:KSN01:')),
-        isTrue,
+        find.descendant(
+          of: _cardFor('Maria Santos'),
+          matching: find.widgetWithText(KsnButton, 'Release'),
+        ),
+        findsOneWidget,
       );
-      expect(find.text('All (4)'), findsOneWidget);
+      expect(find.text('Submitted (0)'), findsOneWidget);
+      expect(find.text('Accepted (1)'), findsOneWidget);
+    });
+
+    testWidgets('counter validates the amount and sends a note', (tester) async {
+      final offers = FakeOffersRepository([
+        testOffer(reference: 'KSN-O-1', buyerName: 'Maria Santos'),
+      ]);
+      final container = await _container(
+        offers: offers,
+        agentListings: FakeAgentListingsRepository([_lot()]),
+      );
+      await _preload(container);
+      await _pump(tester, container, '/agent/offers');
+
+      await _tap(
+        tester,
+        find.descendant(
+          of: _cardFor('Maria Santos'),
+          matching: find.widgetWithText(KsnButton, 'Counter'),
+        ),
+      );
+      expect(find.text('Send a counteroffer.'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('agent-counter-amount')),
+        '2100000',
+      );
+      await _tap(tester, find.widgetWithText(KsnButton, 'Send counteroffer'));
+      expect(
+        find.text('Counter must be at least the buyer’s offer of ₱2,300,000.'),
+        findsOneWidget,
+      );
+      expect(offers.log, isEmpty);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('agent-counter-amount')),
+        '2600000',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('agent-counter-note')),
+        'Meet in the middle.',
+      );
+      await tester.pump();
+      await _tap(tester, find.widgetWithText(KsnButton, 'Send counteroffer'));
+
+      expect(
+        offers.log,
+        contains('agent:KSN-O-1:counter:2600000:Meet in the middle.'),
+      );
+      expect(
+        find.text('Counteroffer of ₱2,600,000 sent to Maria Santos.'),
+        findsOneWidget,
+      );
+      expect(find.text('Countered (1)'), findsOneWidget);
+      expect(find.text('Meet in the middle.'), findsOneWidget);
+    });
+
+    testWidgets('decline and release confirm before closing the offer', (
+      tester,
+    ) async {
+      final offers = FakeOffersRepository([
+        testOffer(reference: 'KSN-O-1', buyerName: 'Maria Santos'),
+        testOffer(
+          id: 'o2',
+          reference: 'KSN-O-2',
+          listingId: 'KSN02',
+          buyerName: 'Carlo Reyes',
+          status: 'accepted',
+        ),
+      ]);
+      final container = await _container(
+        offers: offers,
+        agentListings: FakeAgentListingsRepository([
+          _lot(),
+          _lot(id: 'KSN02', title: 'Bacong orchard lot'),
+        ]),
+      );
+      await _preload(container);
+      await _pump(tester, container, '/agent/offers');
+
+      await _tap(
+        tester,
+        find.descendant(
+          of: _cardFor('Maria Santos'),
+          matching: find.widgetWithText(KsnButton, 'Decline'),
+        ),
+      );
+      expect(find.text('Decline KSN-O-1?'), findsOneWidget);
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(KsnButton, 'Decline offer'),
+        ),
+      );
+      expect(offers.log, contains('agent:KSN-O-1:decline::'));
+      expect(
+        find.text('Offer KSN-O-1 declined. Maria Santos has been notified in KSN.'),
+        findsOneWidget,
+      );
+
+      await _tap(
+        tester,
+        find.descendant(
+          of: _cardFor('Carlo Reyes'),
+          matching: find.widgetWithText(KsnButton, 'Release'),
+        ),
+      );
+      expect(find.text('Release KSN-O-2?'), findsOneWidget);
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(KsnButton, 'Release offer'),
+        ),
+      );
+      expect(offers.log, contains('agent:KSN-O-2:decline::'));
+      expect(
+        find.text('Offer KSN-O-2 released. The parcel is open to offers again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Accepted offer released'), findsOneWidget);
+      expect(find.text('2 offers · Declined'), findsNothing);
+      expect(find.text('Declined (2)'), findsOneWidget);
+    });
+  });
+
+  group('agent reservations', () {
+    testWidgets('lists reservations with stage, contact and filters', (
+      tester,
+    ) async {
+      final bookings = FakeReservationsRepository(
+        reservations: [
+          testReservation(
+            id: 'r1',
+            reference: 'KSN-R-1',
+            agentId: 'agent-1',
+          ),
+          testReservation(
+            id: 'r2',
+            reference: 'KSN-R-2',
+            listingId: 'KSN02',
+            agentId: 'agent-1',
+            status: 'payments',
+            contactName: 'Carlo Reyes',
+            contactEmail: 'carlo@example.com',
+          ),
+          testReservation(
+            id: 'r3',
+            reference: 'KSN-R-3',
+            listingId: 'KSN02',
+            agentId: 'agent-1',
+            status: 'cancelled',
+            contactName: 'Ana Lim',
+          ),
+          testReservation(
+            id: 'r4',
+            reference: 'KSN-R-4',
+            listingId: 'KSN02',
+            agentId: 'agent-2',
+          ),
+        ],
+      );
+      final listings = FakeListingsRepository([
+        testListing(),
+        testListing(
+          id: 'KSN02',
+          slug: 'ksn02',
+          title: 'Bacong orchard lot',
+          city: 'Bacong',
+          barangay: 'Poblacion',
+        ),
+      ]);
+      final container = await _container(
+        reservations: bookings,
+        listings: listings,
+        agentListings: FakeAgentListingsRepository(listings.listings),
+        offers: FakeOffersRepository(),
+      );
+      await _preload(container);
+      await _pump(tester, container, '/agent/reservations');
+
+      expect(find.text('AGENT WORKSPACE · RESERVATIONS'), findsOneWidget);
+      expect(find.text('Reservations, on track.'), findsOneWidget);
+      expect(find.text('2 active holds'), findsOneWidget);
+      expect(find.text('All (3)'), findsOneWidget);
+      expect(find.text('Reserved (1)'), findsOneWidget);
+      expect(find.text('Due diligence (0)'), findsOneWidget);
+      expect(find.text('Payments (1)'), findsOneWidget);
+      expect(find.text('Completed (0)'), findsOneWidget);
+      expect(find.text('Cancelled (1)'), findsOneWidget);
+      expect(find.text('3 reservations · All'), findsOneWidget);
+      expect(find.text('Maria Santos'), findsOneWidget);
+      expect(find.text('Carlo Reyes'), findsOneWidget);
+      expect(find.text('Ana Lim'), findsOneWidget);
+      expect(find.text('KSN-R-4'), findsNothing);
+      expect(find.text('Stage 1 of 4 · Reserved'), findsOneWidget);
+      expect(
+        find.text('Next step: Documents & due diligence'),
+        findsOneWidget,
+      );
+      expect(find.text('Stage 3 of 4 · Payments'), findsOneWidget);
+      expect(find.text('HOLD EXPIRES'), findsNWidgets(2));
+      expect(find.text('Released — parcel back on the market'), findsOneWidget);
+      expect(
+        find.text('2 reservations · Payments'),
+        findsNothing,
+      );
+
+      await _tap(tester, find.text('Cancelled (1)'));
+      expect(find.text('Ana Lim'), findsOneWidget);
+      expect(find.text('Maria Santos'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Advance stage'), findsNothing);
+
+      await _tap(tester, find.text('Completed (0)'));
+      expect(find.text('No reservations here.'), findsOneWidget);
+      await _tap(
+        tester,
+        find.widgetWithText(KsnButton, 'Show all reservations'),
+      );
+      expect(find.text('3 reservations · All'), findsOneWidget);
+    });
+
+    testWidgets('advance and cancel confirm and update the reservation', (
+      tester,
+    ) async {
+      final bookings = FakeReservationsRepository(
+        reservations: [
+          testReservation(id: 'r1', reference: 'KSN-R-1'),
+          testReservation(
+            id: 'r2',
+            reference: 'KSN-R-2',
+            listingId: 'KSN02',
+            contactName: 'Carlo Reyes',
+          ),
+        ],
+      );
+      final container = await _container(
+        reservations: bookings,
+        agentListings: FakeAgentListingsRepository([
+          _lot(),
+          _lot(id: 'KSN02', title: 'Bacong orchard lot'),
+        ]),
+      );
+      await _preload(container);
+      await _pump(tester, container, '/agent/reservations');
+
+      await _tap(
+        tester,
+        find.descendant(
+          of: _cardFor('Maria Santos'),
+          matching: find.widgetWithText(KsnButton, 'Advance stage'),
+        ),
+      );
+      expect(find.text('Advance to Documents & due diligence?'), findsOneWidget);
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(KsnButton, 'Yes, advance'),
+        ),
+      );
+      expect(bookings.log, contains('advance:KSN-R-1'));
+      expect(
+        find.text(
+          'Reservation KSN-R-1 moved to Documents & due diligence. The buyer has been notified in KSN.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Stage 2 of 4 · Documents & due diligence'), findsOneWidget);
+      expect(find.text('Verifying documents'), findsOneWidget);
+
+      await _tap(
+        tester,
+        find.descendant(
+          of: _cardFor('Carlo Reyes'),
+          matching: find.widgetWithText(KsnButton, 'Cancel reservation'),
+        ),
+      );
+      expect(find.text('Cancel KSN-R-2?'), findsOneWidget);
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(KsnButton, 'Yes, cancel'),
+        ),
+      );
+      expect(bookings.log, contains('cancel:KSN-R-2'));
+      expect(
+        find.text(
+          'Reservation KSN-R-2 cancelled. The parcel is back on the public listings.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Released — parcel back on the market'), findsOneWidget);
+      expect(find.text('1 active hold'), findsOneWidget);
     });
   });
 
@@ -586,7 +1066,7 @@ void main() {
       await _pump(tester, container, '/agent/billing');
 
       expect(find.text('Billing'), findsOneWidget);
-      expect(find.text('No real charges'), findsOneWidget);
+      expect(find.text('Payments confirmed by KSN admin'), findsOneWidget);
       expect(find.text('Your current plan'), findsOneWidget);
       expect(find.text('₱1,499 · Monthly'), findsOneWidget);
       expect(
@@ -613,144 +1093,300 @@ void main() {
       );
     });
 
-    testWidgets('billing pays an invoice and updates the payment method', (
+    testWidgets(
+      'billing submits an invoice reference and updates the payment method',
+      (tester) async {
+        final services = FakeAgentServicesRepository(
+          invoices: [testInvoice()],
+        );
+        final container = await _container(agentServices: services);
+        await _preload(container);
+        await _pump(tester, container, '/agent/billing');
+
+        expect(
+          find.text('1 invoice awaiting payment · ₱1,499'),
+          findsOneWidget,
+        );
+        expect(find.text('Due'), findsOneWidget);
+        expect(
+          find.widgetWithText(KsnButton, 'Submit payment for INV-3001'),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(KsnButton, 'Submit payment'),
+          findsOneWidget,
+        );
+
+        await _tap(
+          tester,
+          find.widgetWithText(KsnButton, 'Submit payment for INV-3001'),
+        );
+        expect(find.text('SUBMIT PAYMENT REFERENCE'), findsOneWidget);
+        expect(find.text('INV-3001 · ₱1,499'), findsOneWidget);
+        expect(find.byType(KsnTextField), findsOneWidget);
+
+        await _tap(tester, find.widgetWithText(KsnButton, 'Submit reference'));
+        expect(
+          find.text(
+            'Enter a payment reference between 4 and 64 characters.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          services.log.where((e) => e.startsWith('submitInvoice:')),
+          isEmpty,
+        );
+
+        await tester.enterText(find.byType(KsnTextField), '  GCASH-7788  ');
+        await tester.pump();
+        await _tap(tester, find.widgetWithText(KsnButton, 'Submit reference'));
+
+        expect(services.log, contains('submitInvoice:INV-3001:GCASH-7788'));
+        expect(
+          find.text('Payment reference submitted. A KSN admin will confirm it.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('1 invoice awaiting payment · ₱1,499'),
+          findsNothing,
+        );
+        expect(
+          find.text('1 invoice awaiting KSN confirmation · ₱1,499'),
+          findsOneWidget,
+        );
+        expect(find.text('Awaiting verification'), findsOneWidget);
+        expect(find.text('Reference GCASH-7788'), findsOneWidget);
+        expect(find.text('Submitted Dec 23, 2026'), findsOneWidget);
+        expect(find.text('Due'), findsNothing);
+        expect(find.text('Paid'), findsNothing);
+        expect(
+          find.widgetWithText(KsnButton, 'Submit payment'),
+          findsNothing,
+        );
+        expect(
+          find.widgetWithText(KsnButton, 'Update reference'),
+          findsOneWidget,
+        );
+
+        await _tap(tester, find.widgetWithText(KsnButton, 'Update reference'));
+        expect(find.text('UPDATE PAYMENT REFERENCE'), findsOneWidget);
+        expect(find.byType(KsnTextField), findsOneWidget);
+        await _tap(tester, find.widgetWithText(KsnButton, 'Cancel'));
+
+        await _tap(tester, find.widgetWithText(KsnButton, 'Update'));
+        expect(find.text('Update payment method'), findsOneWidget);
+
+        await _tap(tester, find.widgetWithText(KsnButton, 'Save method'));
+        expect(
+          find.text(
+            'Enter at least the last 4 characters of a payment reference.',
+          ),
+          findsOneWidget,
+        );
+        expect(services.log.where((e) => e.startsWith('method:')), isEmpty);
+
+        await tester.enterText(find.byType(KsnTextField).last, '9988');
+        await tester.pump();
+        await _tap(tester, find.text('Card'));
+        await _tap(tester, find.widgetWithText(KsnButton, 'Save method'));
+
+        expect(services.log, contains('method:card:9988'));
+        expect(find.text('Update payment method'), findsNothing);
+        expect(services.billing.paymentKind, 'card');
+        expect(find.text('Card'), findsOneWidget);
+        expect(find.text('•••• 9988'), findsOneWidget);
+      },
+    );
+
+    testWidgets('billing shows an empty state without a saved payment method', (
       tester,
     ) async {
       final services = FakeAgentServicesRepository(
-        invoices: [testInvoice()],
+        billing: testBilling(paymentKind: null, paymentDetail: null),
       );
       final container = await _container(agentServices: services);
       await _preload(container);
       await _pump(tester, container, '/agent/billing');
 
-      expect(find.text('1 invoice awaiting payment · ₱1,499'), findsOneWidget);
-      expect(find.text('Due'), findsOneWidget);
-      expect(find.widgetWithText(KsnButton, 'Pay INV-3001'), findsOneWidget);
-      expect(find.widgetWithText(KsnButton, 'Pay now'), findsOneWidget);
-
-      await _tap(tester, find.widgetWithText(KsnButton, 'Pay INV-3001'));
-      expect(find.text('Pay ₱1,499?'), findsOneWidget);
-      await _tap(tester, find.widgetWithText(KsnButton, 'Simulate payment'));
-
-      expect(services.log, contains('pay:INV-3001'));
-      expect(find.text('1 invoice awaiting payment · ₱1,499'), findsNothing);
-      expect(find.text('Paid'), findsOneWidget);
-      expect(find.widgetWithText(KsnButton, 'Pay now'), findsNothing);
-
-      await _tap(tester, find.widgetWithText(KsnButton, 'Update'));
-      expect(find.text('Update payment method'), findsOneWidget);
-
-      await _tap(tester, find.widgetWithText(KsnButton, 'Save method'));
+      expect(find.text('No payment method saved'), findsOneWidget);
       expect(
-        find.text('Enter at least the last 4 characters of a payment reference.'),
+        find.widgetWithText(KsnButton, 'Add payment method'),
         findsOneWidget,
       );
-      expect(services.log.where((e) => e.startsWith('method:')), isEmpty);
+      expect(find.widgetWithText(KsnButton, 'Update'), findsNothing);
+      expect(find.textContaining('never charges'), findsNothing);
 
-      await tester.enterText(find.byType(KsnTextField).last, '9988');
+      await _tap(
+        tester,
+        find.widgetWithText(KsnButton, 'Add payment method'),
+      );
+      expect(find.text('Add payment method'), findsNWidgets(2));
+
+      await tester.enterText(find.byType(KsnTextField).last, '0142');
       await tester.pump();
-      await _tap(tester, find.text('Card'));
       await _tap(tester, find.widgetWithText(KsnButton, 'Save method'));
 
-      expect(services.log, contains('method:card:9988'));
-      expect(find.text('Update payment method'), findsNothing);
-      expect(services.billing.paymentKind, 'card');
-      expect(find.text('Card'), findsOneWidget);
-      expect(find.text('•••• 9988'), findsOneWidget);
+      expect(services.log, contains('method:gcash:0142'));
+      expect(find.text('No payment method saved'), findsNothing);
+      expect(find.text('GCash'), findsOneWidget);
+      expect(find.text('•••• 0142'), findsOneWidget);
     });
 
-    testWidgets('boosts start on another listing and end an active boost', (
-      tester,
-    ) async {
-      final services = FakeAgentServicesRepository(
-        boosts: [
-          testBoost(
-            id: 'BST-2001',
-            listingId: 'KSN01',
-            status: 'active',
-            startedAt: '2026-12-23',
-            expiresAt: '2026-12-30',
+    testWidgets(
+      'boosts create a payment request, submit reference, cancel and end',
+      (tester) async {
+        final services = FakeAgentServicesRepository(
+          boosts: [
+            testBoost(
+              id: 'BST-2001',
+              listingId: 'KSN01',
+              status: 'active',
+              startedAt: '2026-12-23',
+              expiresAt: '2026-12-30',
+            ),
+          ],
+        );
+        final listings = FakeAgentListingsRepository([
+          _lot(),
+          _lot(
+            id: 'KSN02',
+            title: 'Bacong orchard lot',
+            city: 'Bacong',
+            barangay: 'West Poblacion',
           ),
-        ],
-      );
-      final listings = FakeAgentListingsRepository([
-        _lot(),
-        _lot(
-          id: 'KSN02',
-          title: 'Bacong orchard lot',
-          city: 'Bacong',
-          barangay: 'West Poblacion',
-        ),
-      ]);
-      final container = await _container(
-        agentListings: listings,
-        agentServices: services,
-      );
-      await _preload(container);
-      await _pump(tester, container, '/agent/boost-listing');
+        ]);
+        final container = await _container(
+          agentListings: listings,
+          agentServices: services,
+        );
+        await _preload(container);
+        await _pump(tester, container, '/agent/boost-listing');
 
-      expect(find.text('1 active boost'), findsOneWidget);
-      expect(find.text('Create a boost'), findsOneWidget);
-      expect(find.text('Bunga coastal lot · Dauin'), findsOneWidget);
-      expect(
-        find.text(
-          'This listing already has an active boost. Pick another live listing or end its boost first.',
-        ),
-        findsOneWidget,
-      );
-      expect(_buttonEnabled(tester, 'Boost listing'), isFalse);
+        expect(find.text('1 active boost'), findsOneWidget);
+        expect(find.text('Create a boost'), findsOneWidget);
+        expect(find.text('Bunga coastal lot · Dauin'), findsOneWidget);
+        expect(
+          find.text(
+            'This listing already has an active boost. Pick another live listing or end its boost first.',
+          ),
+          findsOneWidget,
+        );
+        expect(_buttonEnabled(tester, 'Boost listing'), isFalse);
 
-      await _tap(tester, find.text('Bunga coastal lot · Dauin'));
-      expect(find.byType(KsnSheetHandle), findsOneWidget);
-      expect(find.text('Live listing'), findsNWidgets(2));
-      await _tap(tester, find.text('Bacong orchard lot · Bacong'));
-      expect(
-        find.text(
-          'This listing already has an active boost. Pick another live listing or end its boost first.',
-        ),
-        findsNothing,
-      );
-      expect(_buttonEnabled(tester, 'Boost listing'), isTrue);
+        await _tap(tester, find.text('Bunga coastal lot · Dauin'));
+        expect(find.byType(KsnSheetHandle), findsOneWidget);
+        expect(find.text('Live listing'), findsNWidgets(2));
+        await _tap(tester, find.text('Bacong orchard lot · Bacong'));
+        expect(
+          find.text(
+            'This listing already has an active boost. Pick another live listing or end its boost first.',
+          ),
+          findsNothing,
+        );
+        expect(_buttonEnabled(tester, 'Boost listing'), isTrue);
 
-      await _tap(tester, find.text('Spotlight'));
-      expect(find.text('₱499'), findsWidgets);
-      await _tap(tester, find.widgetWithText(KsnButton, 'Boost listing'));
-      expect(find.text('Boost Bacong orchard lot?'), findsOneWidget);
-      expect(find.textContaining('Spotlight for 3 days'), findsOneWidget);
-      await _tap(
-        tester,
-        find.widgetWithText(KsnButton, 'Start 3-day boost'),
-      );
+        await _tap(tester, find.text('Spotlight'));
+        expect(find.text('₱499'), findsWidgets);
+        await _tap(tester, find.widgetWithText(KsnButton, 'Boost listing'));
+        expect(find.text('Boost Bacong orchard lot?'), findsOneWidget);
+        expect(find.textContaining('Spotlight for 3 days'), findsOneWidget);
+        expect(find.textContaining('KSN admin confirms'), findsWidgets);
+        await _tap(
+          tester,
+          find.widgetWithText(KsnButton, 'Request boost'),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
 
-      expect(services.log, contains('boost:KSN02:spotlight'));
-      expect(services.boosts.first.listingId, 'KSN02');
-      expect(services.boosts.first.packageId, 'spotlight');
-      expect(services.boosts.first.status, 'active');
-      expect(find.text('2 active boosts'), findsOneWidget);
-      expect(find.text('2 running'), findsOneWidget);
+        expect(services.log, contains('requestBoost:KSN02:spotlight'));
+        expect(services.boostRequests.first.listingId, 'KSN02');
+        expect(services.boostRequests.first.status, 'pending_payment');
+        expect(services.boosts.length, 1);
+        expect(find.text('SUBMIT BOOST PAYMENT'), findsOneWidget);
+        expect(find.text('Spotlight · ₱499'), findsOneWidget);
 
-      await _tap(tester, find.widgetWithText(KsnButton, 'End boost').first);
-      expect(find.text('End this boost early?'), findsOneWidget);
-      await _tap(
-        tester,
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.widgetWithText(KsnButton, 'End boost'),
-        ),
-      );
+        await _tap(tester, find.widgetWithText(KsnButton, 'Submit reference'));
+        expect(
+          find.text('Enter a payment reference between 4 and 64 characters.'),
+          findsOneWidget,
+        );
+        await tester.enterText(find.byType(KsnTextField).last, 'BC-778899');
+        await tester.pump();
+        await _tap(tester, find.widgetWithText(KsnButton, 'Submit reference'));
 
-      expect(
-        services.log.any((entry) => entry.startsWith('endBoost:BST-')),
-        isTrue,
-      );
-      expect(
-        services.boosts.where((boost) => boost.status == 'ended').length,
-        1,
-      );
-      expect(find.text('1 active boost'), findsOneWidget);
-      expect(find.text('1 running'), findsOneWidget);
-      expect(find.text('Past boosts'), findsOneWidget);
-    });
+        expect(
+          services.log,
+          contains('submitBoostPayment:BR-4001:BC-778899'),
+        );
+        expect(
+          find.text(
+            'Payment reference submitted. A KSN admin will activate the boost once confirmed.',
+          ),
+          findsOneWidget,
+        );
+        expect(services.boosts.length, 1);
+        expect(find.text('1 active boost'), findsOneWidget);
+        expect(find.text('1 running'), findsOneWidget);
+        expect(find.text('Awaiting verification'), findsOneWidget);
+        expect(find.text('Reference BC-778899'), findsOneWidget);
+        expect(find.text('Submitted Dec 23, 2026'), findsOneWidget);
+        expect(
+          find.widgetWithText(KsnButton, 'Submit payment'),
+          findsNothing,
+        );
+        expect(
+          find.text(
+            'This listing already has a boost request awaiting payment or confirmation. Submit its reference or cancel it first.',
+          ),
+          findsOneWidget,
+        );
+        expect(_buttonEnabled(tester, 'Boost listing'), isFalse);
+
+        await _tap(tester, find.widgetWithText(KsnButton, 'Cancel request'));
+        expect(find.text('Cancel this boost request?'), findsOneWidget);
+        await _tap(
+          tester,
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.widgetWithText(KsnButton, 'Cancel request'),
+          ),
+        );
+
+        expect(services.log, contains('cancelBoostRequest:BR-4001'));
+        expect(find.text('Payment requests'), findsNothing);
+        expect(find.text('Recent requests'), findsOneWidget);
+        expect(find.text('Cancelled'), findsOneWidget);
+        expect(find.text('Cancelled before activation.'), findsOneWidget);
+        expect(
+          find.text(
+            'This listing already has a boost request awaiting payment or confirmation. Submit its reference or cancel it first.',
+          ),
+          findsNothing,
+        );
+        expect(_buttonEnabled(tester, 'Boost listing'), isTrue);
+
+        await _tap(tester, find.widgetWithText(KsnButton, 'End boost').first);
+        expect(find.text('End this boost early?'), findsOneWidget);
+        await _tap(
+          tester,
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.widgetWithText(KsnButton, 'End boost'),
+          ),
+        );
+
+        expect(
+          services.log.any((entry) => entry.startsWith('endBoost:BST-')),
+          isTrue,
+        );
+        expect(
+          services.boosts.where((boost) => boost.status == 'ended').length,
+          1,
+        );
+        expect(find.text('0 active boosts'), findsOneWidget);
+        expect(find.text('0 running'), findsOneWidget);
+        expect(find.text('Past boosts'), findsOneWidget);
+      },
+    );
   });
 
   group('notification routing', () {
@@ -807,6 +1443,40 @@ void main() {
       expect(_uri(router).path, '/agent/leads');
       expect(find.text('AGENT WORKSPACE · LEADS INBOX'), findsOneWidget);
     });
+
+    testWidgets('agent notification href opens agent offers and reservations', (
+      tester,
+    ) async {
+      for (final entry in [
+        (href: '/agent/offers', heading: 'AGENT WORKSPACE · OFFERS'),
+        (
+          href: '/agent/reservations',
+          heading: 'AGENT WORKSPACE · RESERVATIONS',
+        ),
+      ]) {
+        final notifications = FakeNotificationsRepository([
+          AppNotification(
+            id: 'n-${entry.href}',
+            type: 'offer',
+            title: 'Update on ${entry.href}',
+            body: 'Open your workspace.',
+            createdAt: '2026-12-23T01:00:00Z',
+            read: false,
+            href: entry.href,
+          ),
+        ]);
+        final container = await _container(
+          notifications: notifications,
+          agentListings: FakeAgentListingsRepository([_lot()]),
+        );
+        await _preload(container);
+        final router = await _pump(tester, container, '/notifications');
+
+        await _tap(tester, find.text('Update on ${entry.href}'));
+        expect(_uri(router).path, entry.href);
+        expect(find.text(entry.heading), findsOneWidget);
+      }
+    });
   });
 
   group('narrow layout', () {
@@ -817,8 +1487,37 @@ void main() {
         agentListings: FakeAgentListingsRepository([_lot()]),
         agentLeads: FakeAgentLeadsRepository(stored: [testAgentLead()]),
         agentServices: FakeAgentServicesRepository(
-          invoices: [testInvoice()],
+          invoices: [
+            testInvoice(),
+            testInvoice(
+              id: 'INV-3002',
+              status: 'due',
+              paymentReference: 'GCASH-7788',
+              submittedAt: '2026-12-22T00:00:00Z',
+            ),
+            testInvoice(
+              id: 'INV-3003',
+              status: 'paid',
+              paidAt: '2026-12-21T00:00:00Z',
+              paymentReference: 'GCASH-0000',
+              submittedAt: '2026-12-20T00:00:00Z',
+            ),
+          ],
           boosts: [testBoost()],
+          boostRequests: [
+            testBoostRequest(
+              id: 'BR-4001',
+              listingId: 'KSN01',
+              status: 'pending_payment',
+            ),
+            testBoostRequest(
+              id: 'BR-4002',
+              listingId: 'KSN01',
+              status: 'awaiting_verification',
+              paymentReference: 'BC-123456',
+              submittedAt: '2026-12-22T00:00:00Z',
+            ),
+          ],
         ),
         viewings: FakeViewingsRepository(
           viewings: [testViewing(status: 'requested')],
@@ -830,6 +1529,12 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await _pumpScreen(tester, container, const AgentLeadsScreen());
+      expect(tester.takeException(), isNull);
+
+      await _pumpScreen(tester, container, const AgentOffersScreen());
+      expect(tester.takeException(), isNull);
+
+      await _pumpScreen(tester, container, const AgentReservationsScreen());
       expect(tester.takeException(), isNull);
 
       await _pumpScreen(tester, container, const AgentVerificationScreen());

@@ -8,14 +8,6 @@ enum AuthErrorContext {
   account,
 }
 
-const Set<String> kProtectedDemoEmails = {
-  'maria@example.com',
-  'maya@ksnland.ph',
-};
-
-bool isProtectedDemoEmail(String email) =>
-    kProtectedDemoEmails.contains(email.trim().toLowerCase());
-
 class AuthFailure implements Exception {
   const AuthFailure(this.message);
 
@@ -58,9 +50,6 @@ String authErrorMessage(Object error, AuthErrorContext context) {
   }
   if (has(['rate limit', 'too many', 'over_email_send_rate_limit'])) {
     return 'Too many attempts. Please wait a few minutes and try again.';
-  }
-  if (has(['demo_account_protected', 'demo accounts cannot'])) {
-    return 'Demo accounts cannot be changed or deleted.';
   }
   if (has([
     'weak password',

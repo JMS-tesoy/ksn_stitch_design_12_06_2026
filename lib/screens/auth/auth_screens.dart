@@ -919,23 +919,29 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              TextButton(
-                onPressed: () => context.push(
-                  Uri(
-                    path: '/auth/resend-email',
-                    queryParameters: email.isEmpty ? null : {'email': email},
-                  ).toString(),
-                ),
-                child: Text(
-                  'Resend options',
-                  style: KsnText.labelMd.colored(KsnColors.primary),
+              Flexible(
+                child: TextButton(
+                  onPressed: () => context.push(
+                    Uri(
+                      path: '/auth/resend-email',
+                      queryParameters: email.isEmpty ? null : {'email': email},
+                    ).toString(),
+                  ),
+                  child: Text(
+                    'Resend options',
+                    style: KsnText.labelMd.colored(KsnColors.primary),
+                  ),
                 ),
               ),
-              TextButton(
-                onPressed: () => context.go(kAuthRoute),
-                child: Text(
-                  'Use a different email',
-                  style: KsnText.labelMd.colored(KsnColors.primary),
+              const SizedBox(width: 4),
+              Flexible(
+                child: TextButton(
+                  onPressed: () => context.go(kAuthRoute),
+                  child: Text(
+                    'Use a different email',
+                    textAlign: TextAlign.right,
+                    style: KsnText.labelMd.colored(KsnColors.primary),
+                  ),
                 ),
               ),
             ],
@@ -1059,16 +1065,25 @@ class _ResendEmailScreenState extends ConsumerState<ResendEmailScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                TextButton(
-                  onPressed: () => context.go(kAuthRoute),
-                  child: Text(
-                    'Use a different email',
-                    style: KsnText.labelMd.colored(KsnColors.primary),
+                Flexible(
+                  child: TextButton(
+                    onPressed: () => context.go(kAuthRoute),
+                    child: Text(
+                      'Use a different email',
+                      style: KsnText.labelMd.colored(KsnColors.primary),
+                    ),
                   ),
                 ),
-                TextButton(
-                  onPressed: () => context.go(kLoginRoute),
-                  child: Text('Back to Log In', style: KsnText.labelMd.variant),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: TextButton(
+                    onPressed: () => context.go(kLoginRoute),
+                    child: Text(
+                      'Back to Log In',
+                      textAlign: TextAlign.right,
+                      style: KsnText.labelMd.variant,
+                    ),
+                  ),
                 ),
               ],
             ),

@@ -36,6 +36,7 @@ Future<_Setup> _setup({
   AgentBilling? billing,
   List<AgentBillingInvoice> invoices = const [],
   List<AgentBoost> boosts = const [],
+  List<AgentBoostRequest> boostRequests = const [],
   List<Viewing> viewings = const [],
   List<Offer> offers = const [],
 }) async {
@@ -57,6 +58,7 @@ Future<_Setup> _setup({
     billing: billing,
     invoices: invoices,
     boosts: boosts,
+    boostRequests: boostRequests,
   );
   final container = ProviderContainer(
     overrides: [
@@ -167,7 +169,7 @@ void main() {
         testOffer(status: 'countered', counterAmount: 2600000),
       );
       expect(countered.status, 'new');
-      expect(countered.note, contains('seller countered at \u20b12,600,000'));
+      expect(countered.note, contains('advisor countered at \u20b12,600,000'));
 
       final accepted = leadFromOffer(testOffer(status: 'accepted'));
       expect(accepted.status, 'qualified');
@@ -263,8 +265,7 @@ void main() {
       expect(AgentLeadOverride.fromRow({}).status, 'new');
     });
 
-    test('sample leads and status flow stay aligned', () {
-      expect(kSampleLeads, isNotEmpty);
+    test('lead status flow stays aligned', () {
       expect(kLeadStatusFlow.keys, ['new', 'contacted', 'qualified', 'closed']);
       expect(kLeadStatusFlow['closed'], isNull);
     });
@@ -320,7 +321,7 @@ void main() {
     });
 
     test(
-      'SavedPaymentMethod masks the reference and billing parses defaults',
+      'SavedPaymentMethod masks the reference and billing parses nullable payment fields',
       () {
         final method = SavedPaymentMethod.fromBilling(
           testBilling(
@@ -328,21 +329,27 @@ void main() {
             paymentDetail: 'GCash 0917 123 0142',
           ),
         );
-        expect(method.id, 'pm-gcash-0142');
+        expect(method, isNotNull);
+        expect(method!.id, 'pm-gcash-0142');
         expect(method.label, 'GCash');
         expect(method.detail, 'GCash 0917 123 0142');
 
-        final blank = SavedPaymentMethod.fromBilling(
-          testBilling(paymentDetail: ''),
+        expect(
+          SavedPaymentMethod.fromBilling(testBilling(paymentDetail: '')),
+          isNull,
         );
-        expect(blank.detail, '');
-        expect(blank.id, 'pm-gcash-0000');
+        expect(
+          SavedPaymentMethod.fromBilling(
+            testBilling(paymentKind: null, paymentDetail: null),
+          ),
+          isNull,
+        );
 
         final defaults = AgentBilling.fromRow({});
-        expect(defaults.planId, 'pro');
+        expect(defaults.planId, 'starter');
         expect(defaults.cycle, 'monthly');
-        expect(defaults.paymentKind, 'gcash');
-        expect(defaults.paymentDetail, '•••• 0142');
+        expect(defaults.paymentKind, isNull);
+        expect(defaults.paymentDetail, isNull);
 
         final parsed = AgentBilling.fromRow({
           'plan_id': 'brokerage',
@@ -353,10 +360,12 @@ void main() {
         });
         expect(parsed.planId, 'brokerage');
         expect(parsed.cycle, 'annual');
+        expect(parsed.paymentKind, 'bank');
+        expect(parsed.paymentDetail, '•••• 8888');
       },
     );
 
-    test('invoices, boosts and packages parse and classify', () {
+    test('invoices, boosts, boost requests and packages parse and classify', () {
       final due = AgentBillingInvoice.fromRow({
         'id': 'INV-1',
         'issued_at': '2026-12-20T00:00:00Z',
@@ -367,30 +376,77 @@ void main() {
       expect(due.status, 'due');
       expect(due.isPaid, isFalse);
       expect(due.paidAt, isNull);
+      expect(due.awaitingVerification, isFalse);
+      expect(due.paymentReference, isNull);
+      expect(due.submittedAt, isNull);
+
+      final awaiting = AgentBillingInvoice.fromRow({
+        'id': 'INV-3',
+        'amount': 1499,
+        'status': 'due',
+        'payment_reference': '  GCASH-7788  ',
+        'submitted_at': '2026-12-22T00:00:00Z',
+        'plan_id': 'pro',
+        'billing_cycle': 'monthly',
+      });
+      expect(awaiting.isPaid, isFalse);
+      expect(awaiting.awaitingVerification, isTrue);
+      expect(awaiting.paymentReference, 'GCASH-7788');
+      expect(awaiting.submittedAt, '2026-12-22T00:00:00Z');
+      expect(awaiting.planId, 'pro');
+      expect(awaiting.billingCycle, 'monthly');
 
       final paid = AgentBillingInvoice.fromRow({
         'id': 'INV-2',
         'amount': 2499,
         'status': 'paid',
         'paid_at': '2026-12-21T00:00:00Z',
+        'payment_reference': 'REF-2499',
+        'submitted_at': '2026-12-20T00:00:00Z',
       });
       expect(paid.amount, 2499);
       expect(paid.isPaid, isTrue);
       expect(paid.paidAt, '2026-12-21T00:00:00Z');
+      expect(paid.awaitingVerification, isFalse);
 
       final boost = AgentBoost.fromRow({
         'id': 'BST-1',
         'listing_id': 'KSN01',
         'expires_at': '2026-12-30',
-        'impressions': '1200',
-        'clicks': 36,
       });
       expect(boost.packageId, 'spotlight');
       expect(boost.status, 'active');
       expect(boost.isActive, isTrue);
-      expect(boost.impressions, 1200);
-      expect(boost.clicks, 36);
       expect(AgentBoost.fromRow({'status': 'ended'}).isActive, isFalse);
+
+      final request = AgentBoostRequest.fromRow({
+        'id': 'BR-1',
+        'listing_id': 'KSN01',
+        'package_id': 'top',
+        'status': 'awaiting_verification',
+        'payment_reference': ' REF-2499 ',
+        'submitted_at': '2026-12-23T01:00:00Z',
+        'created_at': '2026-12-22T01:00:00Z',
+      });
+      expect(request.amount, 2499);
+      expect(request.status, 'awaiting_verification');
+      expect(request.isAwaitingVerification, isTrue);
+      expect(request.isOpen, isTrue);
+      expect(request.paymentReference, 'REF-2499');
+      expect(request.submittedAt, '2026-12-23T01:00:00Z');
+      expect(request.createdAt, '2026-12-22T01:00:00Z');
+
+      final freshRequest = AgentBoostRequest.fromRow({'id': 'BR-2'});
+      expect(freshRequest.status, 'pending_payment');
+      expect(freshRequest.packageId, 'spotlight');
+      expect(freshRequest.amount, 499);
+      expect(freshRequest.isPendingPayment, isTrue);
+      expect(
+        AgentBoostRequest.fromRow({'status': 'cancelled'}).isClosed,
+        isTrue,
+      );
+      expect(boostRequestStatusLabel('pending_payment'), 'Payment needed');
+      expect(boostRequestStatusLabel('approved'), 'Approved');
 
       expect(boostPackageById('top').days, 14);
       expect(boostPackageById('unknown').id, 'spotlight');
@@ -399,11 +455,15 @@ void main() {
 
     test('AgentServicesState derives counts and active boosts', () {
       final state = AgentServicesState.initial();
-      expect(state.plan.id, 'pro');
+      expect(state.plan.id, 'starter');
+      expect(state.planId, 'starter');
       expect(state.cycle, 'monthly');
+      expect(state.paymentMethod, isNull);
+      expect(state.boostRequests, isEmpty);
       expect(state.missingDocCount, 3);
       expect(state.activeBoostCount, 0);
       expect(state.dueInvoiceCount, 0);
+      expect(state.awaitingInvoiceCount, 0);
 
       final next = state.copyWith(
         verification: testVerification(
@@ -418,9 +478,26 @@ void main() {
           testBoost(id: 'BST-2002', listingId: 'KSN02', status: 'ended'),
           testBoost(id: 'BST-2003', listingId: 'KSN03', status: 'active'),
         ],
+        boostRequests: [
+          testBoostRequest(id: 'BR-1', listingId: 'KSN04'),
+          testBoostRequest(id: 'BR-2', listingId: 'KSN05', status: 'cancelled'),
+          testBoostRequest(
+            id: 'BR-3',
+            listingId: 'KSN06',
+            status: 'awaiting_verification',
+            paymentReference: 'REF-1',
+            submittedAt: '2026-12-23T00:00:00Z',
+          ),
+        ],
         invoices: [
           testInvoice(id: 'INV-1', status: 'due'),
           testInvoice(id: 'INV-2', status: 'paid', paidAt: '2026-12-21'),
+          testInvoice(
+            id: 'INV-3',
+            status: 'due',
+            paymentReference: 'REF-3',
+            submittedAt: '2026-12-22T00:00:00Z',
+          ),
         ],
       );
       expect(next.missingDocCount, 1);
@@ -431,6 +508,11 @@ void main() {
       expect(next.activeBoostFor('KSN03')?.id, 'BST-2003');
       expect(next.activeBoostFor('KSN02'), isNull);
       expect(next.dueInvoiceCount, 1);
+      expect(next.awaitingInvoiceCount, 1);
+      expect(next.openBoostRequestCount, 2);
+      expect(next.openBoostRequestFor('KSN04')?.id, 'BR-1');
+      expect(next.openBoostRequestFor('KSN05'), isNull);
+      expect(next.copyWith(paymentMethod: null).paymentMethod, isNull);
     });
   });
 
@@ -443,6 +525,10 @@ void main() {
       expect(
         agentListingErrorMessage(StateError('INVALID_STATUS_TRANSITION')),
         'That status change is not allowed.',
+      );
+      expect(
+        agentListingErrorMessage(StateError('LISTING_CREATE_CONFLICT')),
+        'We could not create your listing because of a title conflict. Please try again.',
       );
       expect(
         agentListingErrorMessage(StateError('something odd')),
@@ -467,6 +553,22 @@ void main() {
       expect(
         agentServicesErrorMessage(StateError('row-level security violates')),
         'Something went wrong with agent services. Please try again.',
+      );
+      expect(
+        agentServicesErrorMessage(StateError('BOOST_REQUEST_OPEN')),
+        'This listing already has a payment request awaiting confirmation. Complete or cancel it first.',
+      );
+      expect(
+        agentServicesErrorMessage(StateError('INVALID_RESPONSE')),
+        'Choose whether to approve or reject.',
+      );
+      expect(
+        agentServicesErrorMessage(StateError('ADMIN_REQUIRED')),
+        'Only KSN admins can review this.',
+      );
+      expect(
+        agentServicesErrorMessage(StateError('INVALID_REFERENCE')),
+        'Enter a payment reference between 4 and 64 characters.',
       );
     });
 
@@ -502,6 +604,11 @@ void main() {
       expect(notificationRoute('/agent/profile'), '/agent/profile');
       expect(notificationRoute('/become-agent'), '/become-agent');
       expect(notificationRoute('/agent/visits'), '/agent/visits');
+      expect(notificationRoute('/agent/offers'), '/agent/offers');
+      expect(
+        notificationRoute('/agent/reservations'),
+        '/agent/reservations',
+      );
       expect(notificationRoute('/agent/leads/'), '/agent/leads');
     });
 
@@ -515,6 +622,8 @@ void main() {
       expect(notificationRoute('/listings/KSN01'), isNull);
       expect(notificationRoute('/agent/leads/extra'), isNull);
       expect(notificationRoute('/agent/visits/extra'), isNull);
+      expect(notificationRoute('/agent/offers/extra'), isNull);
+      expect(notificationRoute('/agent/reservations/extra'), isNull);
       expect(notificationRoute('/offers/a/b'), isNull);
       expect(notificationRoute('/'), isNull);
     });
@@ -748,32 +857,10 @@ void main() {
       );
     });
 
-    test('simulate adds a stored lead and maps failures', () async {
+    test('updateStatus maps failures', () async {
       final s = await _setup(listings: [testListing(id: 'KSN01')]);
       await s.container.read(agentLeadsStoreProvider.future);
       final notifier = s.container.read(agentLeadsStoreProvider.notifier);
-
-      final lead = await notifier.simulate();
-      expect(lead.name, kSampleLeads.first.name);
-      expect(lead.email, 'paolo.benitez@example.com');
-      expect(lead.listingId, 'KSN01');
-      expect(s.leads.log, ['add:KSN01:Paolo Benitez:direct']);
-      expect(
-        s.container.read(agentLeadsStoreProvider).valueOrNull!.stored.first.id,
-        lead.id,
-      );
-
-      s.leads.addError = StateError('LISTING_NOT_FOUND');
-      await expectLater(
-        notifier.simulate(),
-        throwsA(
-          isA<KsnActionException>().having(
-            (e) => e.message,
-            'message',
-            'That listing is not one of yours.',
-          ),
-        ),
-      );
 
       s.leads.statusError = StateError('LEAD_STATUS_REGRESSION');
       await expectLater(
@@ -786,6 +873,18 @@ void main() {
           ),
         ),
       );
+
+      s.leads.overrideError = StateError('INVALID_LEAD_KEY');
+      await expectLater(
+        notifier.updateStatus('lead-v1', 'contacted'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'That lead status is not allowed.',
+          ),
+        ),
+      );
     });
   });
 
@@ -794,41 +893,61 @@ void main() {
       final s = await _setup(signedIn: false);
       final state = await s.container.read(agentServicesProvider.future);
       expect(state.verification.status, 'action_required');
-      expect(state.planId, 'pro');
+      expect(state.planId, 'starter');
       expect(s.services.log, isEmpty);
     });
 
-    test('loads verification, billing, invoices and boosts', () async {
-      final s = await _setup(
-        verification: testVerification(
-          status: 'in_review',
-          documents: const {
-            'identity': true,
-            'license': true,
-            'authority': true,
-          },
-          submittedAt: '2026-12-23T06:00:00Z',
-        ),
-        billing: testBilling(planId: 'brokerage', cycle: 'annual'),
-        invoices: [testInvoice(id: 'INV-1')],
-        boosts: [testBoost(id: 'BST-2001')],
-      );
-      final state = await s.container.read(agentServicesProvider.future);
-      expect(s.services.log, ['ensure']);
-      expect(state.verification.status, 'in_review');
-      expect(state.plan.id, 'brokerage');
-      expect(state.cycle, 'annual');
-      expect(state.invoices.single.id, 'INV-1');
-      expect(state.activeBoostCount, 1);
-      expect(state.missingDocCount, 0);
-    });
+    test(
+      'loads verification, billing, invoices, boosts and boost requests',
+      () async {
+        final s = await _setup(
+          verification: testVerification(
+            status: 'in_review',
+            documents: const {
+              'identity': true,
+              'license': true,
+              'authority': true,
+            },
+            submittedAt: '2026-12-23T06:00:00Z',
+          ),
+          billing: testBilling(planId: 'brokerage', cycle: 'annual'),
+          invoices: [testInvoice(id: 'INV-1')],
+          boosts: [testBoost(id: 'BST-2001')],
+          boostRequests: [
+            testBoostRequest(id: 'BR-4001', status: 'awaiting_verification'),
+          ],
+        );
+        final state = await s.container.read(agentServicesProvider.future);
+        expect(s.services.log, ['ensure']);
+        expect(state.verification.status, 'in_review');
+        expect(state.plan.id, 'brokerage');
+        expect(state.cycle, 'annual');
+        expect(state.invoices.single.id, 'INV-1');
+        expect(state.activeBoostCount, 1);
+        expect(state.boostRequests.single.id, 'BR-4001');
+        expect(state.openBoostRequestCount, 1);
+        expect(state.missingDocCount, 0);
+      },
+    );
+
+    test(
+      'billing without a saved payment method leaves paymentMethod null',
+      () async {
+        final s = await _setup(
+          billing: testBilling(paymentKind: null, paymentDetail: null),
+        );
+        final state = await s.container.read(agentServicesProvider.future);
+        expect(state.paymentMethod, isNull);
+        expect(state.planId, 'pro');
+      },
+    );
 
     test('ensure failure falls back to the initial state', () async {
       final s = await _setup();
       s.services.ensureError = StateError('offline');
       final state = await s.container.read(agentServicesProvider.future);
       expect(state.verification.status, 'action_required');
-      expect(state.planId, 'pro');
+      expect(state.planId, 'starter');
     });
 
     test('toggles documents and submits complete verification', () async {
@@ -868,7 +987,7 @@ void main() {
     });
 
     test(
-      'changes plan and cycle, pays invoices, updates payment method',
+      'changes plan and cycle, submits invoice references, updates payment method',
       () async {
         final s = await _setup(invoices: [testInvoice(id: 'INV-1')]);
         await s.container.read(agentServicesProvider.future);
@@ -889,32 +1008,52 @@ void main() {
           'plan:brokerage:annual',
         ]);
 
-        final paid = await notifier.payInvoice('INV-1');
-        expect(paid.isPaid, isTrue);
-        expect(
-          s.container.read(agentServicesProvider).valueOrNull!.dueInvoiceCount,
-          0,
+        final submitted = await notifier.submitInvoicePayment(
+          'INV-1',
+          '  GCASH-7788  ',
         );
+        expect(submitted.isPaid, isFalse);
+        expect(submitted.awaitingVerification, isTrue);
+        expect(submitted.paymentReference, 'GCASH-7788');
+        expect(submitted.submittedAt, isNotNull);
+        state = s.container.read(agentServicesProvider).valueOrNull!;
+        expect(state.dueInvoiceCount, 0);
+        expect(state.awaitingInvoiceCount, 1);
+        expect(s.services.log.last, 'submitInvoice:INV-1:GCASH-7788');
 
         final method = await notifier.updatePaymentMethod('bank', '8888');
-        expect(method.kind, 'bank');
+        expect(method, isNotNull);
+        expect(method!.kind, 'bank');
         expect(method.detail, '•••• 8888');
         expect(
           s.container
               .read(agentServicesProvider)
               .valueOrNull!
-              .paymentMethod
+              .paymentMethod!
               .label,
           'Bank transfer',
+        );
+
+        s.services.submitInvoiceError = StateError('INVOICE_NOT_FOUND');
+        await expectLater(
+          notifier.submitInvoicePayment('INV-1', 'REF-1234'),
+          throwsA(
+            isA<KsnActionException>().having(
+              (e) => e.message,
+              'message',
+              'We could not find that invoice.',
+            ),
+          ),
         );
       },
     );
 
-    test('starts and ends boosts and maps failures', () async {
+    test('requests, submits, cancels boosts and ends active boosts', () async {
       final s = await _setup(
         boosts: [
           testBoost(id: 'BST-2001', listingId: 'KSN01', status: 'active'),
         ],
+        boostRequests: [testBoostRequest(id: 'BR-4001', listingId: 'KSN03')],
       );
       await s.container.read(agentServicesProvider.future);
       final notifier = s.container.read(agentServicesProvider.notifier);
@@ -922,29 +1061,83 @@ void main() {
         s.container.read(agentServicesProvider).valueOrNull!.activeBoostCount,
         1,
       );
+      expect(
+        s.container
+            .read(agentServicesProvider)
+            .valueOrNull!
+            .openBoostRequestCount,
+        1,
+      );
 
-      final started = await notifier.startBoost('KSN02', 'top');
-      expect(started.listingId, 'KSN02');
+      final requested = await notifier.requestBoost('KSN02', 'top');
+      expect(requested.listingId, 'KSN02');
+      expect(requested.packageId, 'top');
+      expect(requested.amount, 2499);
+      expect(requested.status, 'pending_payment');
+      // A request does not activate a boost until a KSN admin approves it.
       expect(
         s.container.read(agentServicesProvider).valueOrNull!.activeBoostCount,
+        1,
+      );
+      expect(
+        s.container
+            .read(agentServicesProvider)
+            .valueOrNull!
+            .openBoostRequestCount,
         2,
+      );
+
+      final paid = await notifier.submitBoostPayment(
+        requested.id,
+        '  REF-2499  ',
+      );
+      expect(paid.status, 'awaiting_verification');
+      expect(paid.paymentReference, 'REF-2499');
+      expect(paid.submittedAt, isNotNull);
+      expect(
+        s.container.read(agentServicesProvider).valueOrNull!.activeBoostCount,
+        1,
+      );
+
+      final cancelled = await notifier.cancelBoostRequest('BR-4001');
+      expect(cancelled.status, 'cancelled');
+      expect(
+        s.container
+            .read(agentServicesProvider)
+            .valueOrNull!
+            .openBoostRequestCount,
+        1,
       );
 
       final ended = await notifier.endBoost('BST-2001');
       expect(ended.isActive, isFalse);
       expect(
         s.container.read(agentServicesProvider).valueOrNull!.activeBoostCount,
-        1,
+        0,
       );
       expect(s.services.log, [
         'ensure',
-        'boost:KSN02:top',
+        'requestBoost:KSN02:top',
+        'submitBoostPayment:${requested.id}:REF-2499',
+        'cancelBoostRequest:BR-4001',
         'endBoost:BST-2001',
       ]);
 
-      s.services.startBoostError = StateError('BOOST_ALREADY_ACTIVE');
+      s.services.requestBoostError = StateError('BOOST_REQUEST_OPEN');
       await expectLater(
-        notifier.startBoost('KSN01', 'spotlight'),
+        notifier.requestBoost('KSN01', 'spotlight'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'This listing already has a payment request awaiting confirmation. Complete or cancel it first.',
+          ),
+        ),
+      );
+
+      s.services.requestBoostError = StateError('BOOST_ALREADY_ACTIVE');
+      await expectLater(
+        notifier.requestBoost('KSN01', 'spotlight'),
         throwsA(
           isA<KsnActionException>().having(
             (e) => e.message,
@@ -953,6 +1146,28 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('refresh picks up admin-approved invoices and boosts', () async {
+      final s = await _setup(invoices: [testInvoice(id: 'INV-1')]);
+      await s.container.read(agentServicesProvider.future);
+      s.services.invoices = [
+        testInvoice(
+          id: 'INV-1',
+          status: 'paid',
+          paidAt: '2026-12-23T06:00:00Z',
+          paymentReference: 'REF-1',
+          submittedAt: '2026-12-22T06:00:00Z',
+        ),
+      ];
+      s.services.boosts = [
+        testBoost(id: 'BST-9', listingId: 'KSN01', status: 'active'),
+      ];
+      await s.container.read(agentServicesProvider.notifier).refresh();
+      final state = s.container.read(agentServicesProvider).valueOrNull!;
+      expect(state.invoices.single.isPaid, isTrue);
+      expect(state.awaitingInvoiceCount, 0);
+      expect(state.activeBoostCount, 1);
     });
   });
 }

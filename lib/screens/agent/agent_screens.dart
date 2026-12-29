@@ -9,10 +9,12 @@ import '../../data/repositories/repo_errors.dart';
 import '../../data/schedule.dart';
 import '../../models/agent_services.dart';
 import '../../models/listing.dart';
+import '../../models/negotiation.dart';
 import '../../state/agent_leads_providers.dart';
 import '../../state/agent_listings_providers.dart';
 import '../../state/agent_services_providers.dart';
 import '../../state/messages_providers.dart';
+import '../../state/reservations_providers.dart';
 import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_widgets.dart';
@@ -113,6 +115,20 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
         });
     final nextViewing = activeVisits.isEmpty ? null : activeVisits.first;
     final leadCount = ref.watch(newLeadsCountProvider);
+    final agentOffers =
+        ref.watch(agentOffersProvider).valueOrNull ?? const <Offer>[];
+    final submittedOfferCount = agentOffers
+        .where((offer) => offer.status == 'submitted')
+        .length;
+    final activeOfferCount = agentOffers
+        .where((offer) => offer.isActive)
+        .length;
+    final agentReservations =
+        ref.watch(agentReservationsProvider).valueOrNull ??
+        const <Reservation>[];
+    final activeReservationCount = agentReservations
+        .where((reservation) => reservation.isActive)
+        .length;
 
     final counts = <String, int>{
       'all': listings.length,
@@ -153,6 +169,14 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
         kVerificationStatusMeta['action_required']!;
     final missingDocs = services.missingDocCount;
     final dueInvoices = services.dueInvoiceCount;
+    final awaitingInvoices = services.awaitingInvoiceCount;
+    final billingNote = [
+      if (dueInvoices > 0)
+        '$dueInvoices ${dueInvoices == 1 ? 'invoice' : 'invoices'} awaiting payment',
+      if (awaitingInvoices > 0)
+        '$awaitingInvoices ${awaitingInvoices == 1 ? 'invoice' : 'invoices'} awaiting confirmation',
+    ].join(' · ');
+    final openBoostRequests = services.openBoostRequestCount;
 
     final tools =
         <
@@ -183,6 +207,23 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
             onTap: () => context.push('/agent/visits'),
           ),
           (
+            label: 'Offers',
+            value: submittedOfferCount > 0
+                ? '$submittedOfferCount awaiting response'
+                : '$activeOfferCount active ${activeOfferCount == 1 ? 'offer' : 'offers'}',
+            note: 'Accept, counter, or decline buyer offers',
+            icon: Icons.handshake_outlined,
+            onTap: () => context.push('/agent/offers'),
+          ),
+          (
+            label: 'Reservations',
+            value:
+                '$activeReservationCount active ${activeReservationCount == 1 ? 'hold' : 'holds'}',
+            note: 'Advance stages and manage holds',
+            icon: Icons.verified_user_outlined,
+            onTap: () => context.push('/agent/reservations'),
+          ),
+          (
             label: 'Verification',
             value: verificationMeta.label,
             note: services.verification.status == 'verified'
@@ -197,9 +238,7 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
             label: 'Billing',
             value:
                 '${services.plan.name} · ${billingCycleLabel(services.cycle)}',
-            note: dueInvoices > 0
-                ? '$dueInvoices ${dueInvoices == 1 ? 'invoice' : 'invoices'} awaiting payment'
-                : 'All invoices paid',
+            note: billingNote.isEmpty ? 'All invoices paid' : billingNote,
             icon: Icons.credit_card_outlined,
             onTap: () => context.push('/agent/billing'),
           ),
@@ -207,6 +246,8 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
             label: 'Boosts',
             value: services.activeBoostCount > 0
                 ? '${services.activeBoostCount} active'
+                : openBoostRequests > 0
+                ? '$openBoostRequests awaiting payment'
                 : 'None running',
             note:
                 '${counts['active']} live ${counts['active'] == 1 ? 'listing' : 'listings'} available to boost',
@@ -217,6 +258,7 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
 
     final attention =
         requestedVisitCount > 0 ||
+        submittedOfferCount > 0 ||
         (counts['draft'] ?? 0) > 0 ||
         (counts['paused'] ?? 0) > 0;
 
@@ -347,7 +389,7 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
                   icon: Icons.rocket_launch_outlined,
                   value: '${services.activeBoostCount}',
                   label: 'Active boosts',
-                  note: 'Simulated promotion',
+                  note: 'Confirmed by KSN admin',
                 ),
               ),
             ],
@@ -488,6 +530,12 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
                           '$requestedVisitCount visit ${requestedVisitCount == 1 ? 'request' : 'requests'} to confirm',
                           compact: true,
                           onTap: () => context.push('/agent/visits'),
+                        ),
+                      if (submittedOfferCount > 0)
+                        KsnChip(
+                          '$submittedOfferCount ${submittedOfferCount == 1 ? 'offer' : 'offers'} to answer',
+                          compact: true,
+                          onTap: () => context.push('/agent/offers'),
                         ),
                       if ((counts['draft'] ?? 0) > 0)
                         KsnChip(
@@ -659,7 +707,7 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Listings, statuses, and services are saved to your account and sync live. Boost performance metrics are simulated.',
+            'Listings, statuses, and services are saved to your account and sync live. Boosts activate after a KSN admin confirms payment.',
             style: KsnText.labelSm.variant,
           ),
         ],

@@ -483,6 +483,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 KsnPill(
                   l.isVerified ? 'Verified' : l.propertyType,
                   icon: l.isVerified ? Icons.verified : Icons.sell_outlined,
+                  wrapLabel: true,
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -993,37 +994,49 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: Row(
               children: [
-                PopupMenuButton<ListingSort>(
-                  initialValue: _sort,
-                  onSelected: (v) => setState(() => _sort = v),
-                  color: KsnColors.surface,
-                  itemBuilder: (_) => [
-                    for (final s in ListingSort.values)
-                      PopupMenuItem(
-                        value: s,
-                        child: Text(s.label, style: KsnText.bodyMd),
-                      ),
-                  ],
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(KsnRadius.full),
-                      border: Border.all(color: KsnColors.outlineVariant),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.sort, size: 18),
-                        const SizedBox(width: 6),
-                        Text('Sort: ${_sort.label}', style: KsnText.labelMd),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: PopupMenuButton<ListingSort>(
+                      initialValue: _sort,
+                      onSelected: (v) => setState(() => _sort = v),
+                      color: KsnColors.surface,
+                      itemBuilder: (_) => [
+                        for (final s in ListingSort.values)
+                          PopupMenuItem(
+                            value: s,
+                            child: Text(s.label, style: KsnText.bodyMd),
+                          ),
                       ],
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(KsnRadius.full),
+                          border: Border.all(color: KsnColors.outlineVariant),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.sort, size: 18),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Sort: ${_sort.label}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: KsnText.labelMd,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
@@ -1600,6 +1613,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
                                   icon: sel.isVerified
                                       ? Icons.verified
                                       : Icons.sell_outlined,
+                                  wrapLabel: true,
                                 ),
                               ),
                               const Spacer(),

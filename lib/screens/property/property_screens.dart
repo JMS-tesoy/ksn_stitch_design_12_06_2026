@@ -514,7 +514,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          childAspectRatio: 1.9,
+          mainAxisExtent: MediaQuery.textScalerOf(context).scale(60) + 28,
           children: [
             for (final s in specs)
               Container(
@@ -568,7 +568,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             runSpacing: 8,
             children: [
               for (final f in listing.features)
-                KsnChip(f, icon: Icons.check_circle_outline),
+                KsnChip(f, icon: Icons.check_circle_outline, wrapLabel: true),
             ],
           ),
         ],
@@ -828,7 +828,11 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             runSpacing: 8,
             children: [
               for (final a in listing.accessibility)
-                KsnChip(a, icon: Icons.directions_car_outlined),
+                KsnChip(
+                  a,
+                  icon: Icons.directions_car_outlined,
+                  wrapLabel: true,
+                ),
             ],
           ),
         ],
@@ -915,7 +919,11 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             runSpacing: 8,
             children: [
               for (final term in listing.paymentTerms)
-                KsnChip(term, icon: Icons.payments_outlined),
+                KsnChip(
+                  term,
+                  icon: Icons.payments_outlined,
+                  wrapLabel: true,
+                ),
             ],
           ),
         ],
@@ -979,17 +987,30 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Verification', style: KsnText.headlineSm),
-          const Spacer(),
-          listing.isVerified
-              ? const KsnPill('Verified', icon: Icons.verified)
-              : const KsnPill(
-                  'Needs verification',
-                  bg: KsnColors.secondaryContainer,
-                  fg: KsnColors.onSecondaryContainer,
-                  icon: Icons.pending_outlined,
-                ),
+          Expanded(
+            child: Text('Verification', style: KsnText.headlineSm),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: listing.isVerified
+                  ? const KsnPill(
+                      'Verified',
+                      icon: Icons.verified,
+                      wrapLabel: true,
+                    )
+                  : const KsnPill(
+                      'Needs verification',
+                      bg: KsnColors.secondaryContainer,
+                      fg: KsnColors.onSecondaryContainer,
+                      icon: Icons.pending_outlined,
+                      wrapLabel: true,
+                    ),
+            ),
+          ),
         ],
       ),
       const SizedBox(height: 8),
@@ -1460,10 +1481,19 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
   Widget _row(String k, String v) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(k, style: KsnText.bodyMd.colored(Colors.white70)),
-        Text(v, style: KsnText.labelLg.tabular.onPrimary),
+        Expanded(
+          child: Text(k, style: KsnText.bodyMd.colored(Colors.white70)),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            v,
+            textAlign: TextAlign.right,
+            style: KsnText.labelLg.tabular.onPrimary,
+          ),
+        ),
       ],
     ),
   );
@@ -1608,6 +1638,7 @@ class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
               for (final p in _quickPrompts)
                 KsnChip(
                   p,
+                  wrapLabel: true,
                   onTap: () {
                     if (p.length > 600) return;
                     _c.text = p;

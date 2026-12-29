@@ -55,7 +55,7 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
     final warning = liveCount > target.listingLimit
         ? KsnNotice(
             message:
-                'You have $liveCount live listings right now; ${target.name} includes ${target.listingLimit}. In a full product, extra listings would need pausing.',
+                'You have $liveCount live listings right now; ${target.name} includes ${target.listingLimit}. Pause extra listings before switching.',
             icon: Icons.info_outline,
           )
         : null;
@@ -64,7 +64,7 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
       eyebrow: 'Change plan',
       title: 'Switch to ${target.name}?',
       body:
-          '${php(planPrice(target, cycle))} per ${cycle == 'annual' ? 'year' : 'month'} · up to ${target.listingLimit} live listings. This prototype updates your workspace instantly and does not charge you.',
+          '${php(planPrice(target, cycle))} per ${cycle == 'annual' ? 'year' : 'month'} · up to ${target.listingLimit} live listings. Plan changes are saved to your account.',
       cancelLabel: 'Keep ${current.name}',
       confirmLabel: 'Switch plan',
       busyLabel: 'Switching...',
@@ -81,37 +81,42 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
     );
   }
 
-  void _confirmPay(AgentBillingInvoice invoice, SavedPaymentMethod method) {
-    showAgentActionDialog(
+  Future<void> _submitReference(AgentBillingInvoice invoice) async {
+    final updating = invoice.awaitingVerification;
+    final submitted = await showPaymentReferenceSheet(
       context,
-      eyebrow: 'Pay invoice',
-      title: 'Pay ${php(invoice.amount)}?',
-      body:
-          '${invoice.id} · ${invoice.description} · issued ${formatShortDate(invoice.issuedAt)}.',
-      notice: KsnNotice(
-        message:
-            'Prototype payment with ${method.label} ${method.detail}. No money moves and no real receipt is issued.',
-      ),
-      cancelLabel: 'Not now',
-      confirmLabel: 'Simulate payment',
-      busyLabel: 'Recording...',
-      confirmIcon: Icons.check_circle_outline,
-      onConfirm: () async {
-        await ref.read(agentServicesProvider.notifier).payInvoice(invoice.id);
-        if (mounted) {
-          showKsnToast(context, '${invoice.id} marked paid. No money moved.');
-        }
+      eyebrow: updating ? 'Update payment reference' : 'Submit payment reference',
+      title: '${invoice.id} · ${php(invoice.amount)}',
+      summary:
+          '${invoice.description} · issued ${formatShortDate(invoice.issuedAt)}.',
+      instructions:
+          'Pay ${php(invoice.amount)} through your chosen KSN payment channel, then enter the transaction reference below. A KSN admin checks the reference before this invoice is marked paid.',
+      confirmLabel: updating ? 'Update reference' : 'Submit reference',
+      initialReference: invoice.paymentReference,
+      onSubmit: (reference) async {
+        await ref
+            .read(agentServicesProvider.notifier)
+            .submitInvoicePayment(invoice.id, reference);
       },
     );
+    if (submitted && mounted) {
+      showKsnToast(
+        context,
+        'Payment reference submitted. A KSN admin will confirm it.',
+      );
+    }
   }
 
-  Future<void> _openPaymentSheet(SavedPaymentMethod method) async {
+  Future<void> _openPaymentSheet(SavedPaymentMethod? method) async {
     final saved = await showKsnSheet<SavedPaymentMethod>(
       context,
-      (_) => _PaymentMethodSheet(initialKind: method.kind),
+      (_) => _PaymentMethodSheet(
+        initialKind: method?.kind ?? 'gcash',
+        title: method == null ? 'Add payment method' : 'Update payment method',
+      ),
     );
     if (saved != null && mounted) {
-      showKsnToast(context, '${saved.label} set as your default payment method.');
+      showKsnToast(context, '${saved.label} saved as a payment method reminder.');
     }
   }
 
@@ -123,11 +128,19 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
     final liveCount = ref.watch(liveAgentListingsCountProvider);
     final plan = services.plan;
     final cycle = services.cycle;
+    final awaitingInvoices = [
+      for (final invoice in services.invoices)
+        if (invoice.awaitingVerification) invoice,
+    ];
     final dueInvoices = [
       for (final invoice in services.invoices)
-        if (!invoice.isPaid) invoice,
+        if (!invoice.isPaid && !invoice.awaitingVerification) invoice,
     ];
     final amountDue = dueInvoices.fold<int>(
+      0,
+      (sum, invoice) => sum + invoice.amount,
+    );
+    final amountAwaiting = awaitingInvoices.fold<int>(
       0,
       (sum, invoice) => sum + invoice.amount,
     );
@@ -138,6 +151,7 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
       title: 'Billing',
       subtitle: 'Agent workspace',
       onBack: () => ksnPop(context, fallback: '/agent/dashboard'),
+      onRefresh: () => ref.read(agentServicesProvider.notifier).refresh(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -163,15 +177,16 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Your plan, listing allowance, payment method, and invoices — saved to your account. No real charges are made.',
+            'Your plan, listing allowance, saved payment method, and invoices — saved to your account.',
             style: KsnText.bodyMd.variant,
           ),
           const SizedBox(height: 12),
           const KsnPill(
-            'No real charges',
+            'Payments confirmed by KSN admin',
             bg: KsnColors.surfaceLow,
             fg: KsnColors.onSurfaceVariant,
             icon: Icons.verified_user_outlined,
+            wrapLabel: true,
           ),
           const SizedBox(height: 16),
           if (servicesAsync.isLoading && servicesAsync.valueOrNull == null)
@@ -207,7 +222,7 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
               note:
                   '${remainingSlots < 0 ? 0 : remainingSlots} slots remaining on ${plan.name}',
             ),
-            if (dueInvoices.isNotEmpty) ...[
+            if (dueInvoices.isNotEmpty || awaitingInvoices.isNotEmpty) ...[
               const SizedBox(height: 12),
               KsnCard(
                 color: KsnColors.secondaryContainer,
@@ -216,30 +231,41 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${dueInvoices.length} ${dueInvoices.length == 1 ? 'invoice' : 'invoices'} awaiting payment · ${php(amountDue)}',
-                      style: KsnText.labelMd
-                          .colored(KsnColors.onSecondaryContainer)
-                          .weight(FontWeight.w700),
-                    ),
+                    if (dueInvoices.isNotEmpty)
+                      Text(
+                        '${dueInvoices.length} ${dueInvoices.length == 1 ? 'invoice' : 'invoices'} awaiting payment · ${php(amountDue)}',
+                        style: KsnText.labelMd
+                            .colored(KsnColors.onSecondaryContainer)
+                            .weight(FontWeight.w700),
+                      ),
+                    if (dueInvoices.isNotEmpty && awaitingInvoices.isNotEmpty)
+                      const SizedBox(height: 4),
+                    if (awaitingInvoices.isNotEmpty)
+                      Text(
+                        '${awaitingInvoices.length} ${awaitingInvoices.length == 1 ? 'invoice' : 'invoices'} awaiting KSN confirmation · ${php(amountAwaiting)}',
+                        style: KsnText.labelMd
+                            .colored(KsnColors.onSecondaryContainer)
+                            .weight(FontWeight.w700),
+                      ),
                     const SizedBox(height: 4),
                     Text(
-                      'Prototype billing — “Pay now” records the payment on your account. No money moves.',
+                      'Submit a payment reference once you have paid. A KSN admin confirms it before an invoice is marked paid.',
                       style: KsnText.labelSm
                           .variant
                           .colored(
                             KsnColors.onSecondaryContainer.withValues(alpha: .8),
                           ),
                     ),
-                    const SizedBox(height: 10),
-                    KsnButton(
-                      label: 'Pay ${dueInvoices.first.id}',
-                      style: KsnButtonStyle.outlined,
-                      height: 40,
-                      expand: false,
-                      onPressed: () =>
-                          _confirmPay(dueInvoices.first, paymentMethod),
-                    ),
+                    if (dueInvoices.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      KsnButton(
+                        label: 'Submit payment for ${dueInvoices.first.id}',
+                        style: KsnButtonStyle.outlined,
+                        height: 40,
+                        expand: false,
+                        onPressed: () => _submitReference(dueInvoices.first),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -263,7 +289,7 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
             Text('Invoices', style: KsnText.headlineSm),
             const SizedBox(height: 2),
             Text(
-              'Receipts saved to your account.',
+              'Receipts and payment references saved to your account.',
               style: KsnText.labelMd.variant,
             ),
             const SizedBox(height: 10),
@@ -280,7 +306,7 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
               for (final invoice in services.invoices)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: _invoiceCard(invoice, paymentMethod),
+                  child: _invoiceCard(invoice),
                 ),
             const SizedBox(height: 16),
             KsnCard(
@@ -299,62 +325,88 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
                           ),
                         ),
                       ),
-                      KsnButton(
-                        label: 'Update',
-                        style: KsnButtonStyle.text,
-                        height: 36,
-                        expand: false,
-                        onPressed: () => _openPaymentSheet(paymentMethod),
-                      ),
+                      if (paymentMethod != null)
+                        KsnButton(
+                          label: 'Update',
+                          style: KsnButtonStyle.text,
+                          height: 36,
+                          expand: false,
+                          onPressed: () => _openPaymentSheet(paymentMethod),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: KsnColors.surface,
-                      borderRadius: BorderRadius.circular(KsnRadius.md),
-                      border: Border.all(color: KsnColors.outlineVariant),
+                  if (paymentMethod == null) ...[
+                    Text(
+                      'No payment method saved',
+                      style: KsnText.bodyMd.weight(FontWeight.w700),
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: const BoxDecoration(
-                            color: KsnColors.primaryContainer,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            _methodIcon(paymentMethod.kind),
-                            size: 19,
-                            color: KsnColors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                paymentMethod.label,
-                                style: KsnText.bodyMd.weight(FontWeight.w700),
-                              ),
-                              Text(
-                                paymentMethod.detail,
-                                style: KsnText.labelMd.variant,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 4),
+                    Text(
+                      'Add a last-4 reminder so you can spot your payment reference faster.',
+                      style: KsnText.labelMd.variant,
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Default for prototype renewals — never charged.',
-                    style: KsnText.labelSm.variant,
-                  ),
+                    const SizedBox(height: 10),
+                    KsnButton(
+                      label: 'Add payment method',
+                      style: KsnButtonStyle.outlined,
+                      height: 40,
+                      expand: false,
+                      onPressed: () => _openPaymentSheet(null),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Saved methods are a reminder only. KSN does not auto-charge them; each invoice is confirmed by a KSN admin after you submit a payment reference.',
+                      style: KsnText.labelSm.variant,
+                    ),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: KsnColors.surface,
+                        borderRadius: BorderRadius.circular(KsnRadius.md),
+                        border: Border.all(color: KsnColors.outlineVariant),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: const BoxDecoration(
+                              color: KsnColors.primaryContainer,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              _methodIcon(paymentMethod.kind),
+                              size: 19,
+                              color: KsnColors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  paymentMethod.label,
+                                  style: KsnText.bodyMd.weight(FontWeight.w700),
+                                ),
+                                Text(
+                                  paymentMethod.detail,
+                                  style: KsnText.labelMd.variant,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Saved as a reminder only — KSN does not auto-charge this method. Each invoice is confirmed by a KSN admin after you submit a payment reference.',
+                      style: KsnText.labelSm.variant,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -366,14 +418,14 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'PROTOTYPE BILLING',
+                    'HOW PAYMENT WORKS',
                     style: KsnText.labelMd.variant.weight(FontWeight.w700),
                   ),
                   const SizedBox(height: 10),
                   for (final item in const [
-                    'Plan changes and invoice statuses are saved to your account.',
-                    'Paying an invoice only updates its status — no money moves.',
-                    'Payment methods store only the reference you type.',
+                    'Pay an invoice through your chosen KSN payment channel, then submit the reference on this screen.',
+                    'A KSN admin checks the reference and marks the invoice paid. Until then it shows as awaiting verification.',
+                    'Saved payment methods keep a masked last-4 reminder only — KSN does not auto-charge them.',
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -582,11 +634,30 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
     );
   }
 
-  Widget _invoiceCard(
-    AgentBillingInvoice invoice,
-    SavedPaymentMethod method,
-  ) {
+  Widget _invoiceCard(AgentBillingInvoice invoice) {
     final paid = invoice.isPaid;
+    final awaiting = invoice.awaitingVerification;
+    final statusLabel = paid
+        ? 'Paid'
+        : awaiting
+        ? 'Awaiting verification'
+        : 'Due';
+    final (statusBg, statusFg) = paid
+        ? (KsnColors.primaryContainer, KsnColors.onPrimaryContainer)
+        : awaiting
+        ? (KsnColors.surfaceContainer, KsnColors.onSurfaceVariant)
+        : (KsnColors.secondaryContainer, KsnColors.onSecondaryContainer);
+    final reference = invoice.paymentReference?.trim() ?? '';
+    final submitted = invoice.submittedAt?.trim() ?? '';
+    final action = paid
+        ? null
+        : KsnButton(
+            label: awaiting ? 'Update reference' : 'Submit payment',
+            style: KsnButtonStyle.outlined,
+            height: 36,
+            expand: false,
+            onPressed: () => _submitReference(invoice),
+          );
     return KsnCard(
       color: KsnColors.surfaceLow,
       padding: const EdgeInsets.all(14),
@@ -630,6 +701,20 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
                       'Issued ${formatShortDate(invoice.issuedAt)}',
                       style: KsnText.labelMd.variant,
                     ),
+                    if (reference.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Reference $reference',
+                        style: KsnText.labelMd.weight(FontWeight.w600),
+                      ),
+                    ],
+                    if (submitted.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Submitted ${formatShortDate(submitted)}',
+                        style: KsnText.labelSm.variant,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -638,55 +723,47 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
           const SizedBox(height: 10),
           LayoutBuilder(
             builder: (context, constraints) {
-              final narrow = constraints.maxWidth < 320;
+              final stackActions = constraints.maxWidth < 360;
               final statusPill = KsnPill(
-                paid ? 'Paid' : 'Due',
-                bg: paid
-                    ? KsnColors.primaryContainer
-                    : KsnColors.secondaryContainer,
-                fg: paid
-                    ? KsnColors.onPrimaryContainer
-                    : KsnColors.onSecondaryContainer,
+                statusLabel,
+                bg: statusBg,
+                fg: statusFg,
+                wrapLabel: true,
               );
               final amount = Text(
                 php(invoice.amount),
                 style: KsnText.titleMd.tabular,
               );
-              final payButton = paid
-                  ? null
-                  : KsnButton(
-                      label: 'Pay now',
-                      style: KsnButtonStyle.outlined,
-                      height: 36,
-                      expand: narrow,
-                      onPressed: () => _confirmPay(invoice, method),
-                    );
-              if (narrow) {
+              if (stackActions) {
                 return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        statusPill,
-                        const Spacer(),
-                        Flexible(child: amount),
-                      ],
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [statusPill, amount],
                     ),
-                    if (payButton != null) ...[
+                    if (action != null) ...[
                       const SizedBox(height: 10),
-                      payButton,
+                      action,
                     ],
                   ],
                 );
               }
               return Row(
                 children: [
-                  statusPill,
-                  const Spacer(),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: statusPill,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   amount,
-                  if (payButton != null) ...[
+                  if (action != null) ...[
                     const SizedBox(width: 8),
-                    payButton,
+                    action,
                   ],
                 ],
               );
@@ -699,8 +776,9 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
 }
 
 class _PaymentMethodSheet extends ConsumerStatefulWidget {
-  const _PaymentMethodSheet({required this.initialKind});
+  const _PaymentMethodSheet({required this.initialKind, required this.title});
   final String initialKind;
+  final String title;
 
   @override
   ConsumerState<_PaymentMethodSheet> createState() => _PaymentMethodSheetState();
@@ -764,10 +842,10 @@ class _PaymentMethodSheetState extends ConsumerState<_PaymentMethodSheet> {
                 style: KsnText.labelSm.variant.weight(FontWeight.w700),
               ),
               const SizedBox(height: 6),
-              Text('Update payment method', style: KsnText.headlineSm),
+              Text(widget.title, style: KsnText.headlineSm),
               const SizedBox(height: 6),
               Text(
-                'Use a made-up reference only. Only the reference you type is saved to your account — no real account or card number is needed.',
+                'Save the payment method you use with KSN. Only the kind and last digits you enter are kept as a masked reminder — KSN does not auto-charge it.',
                 style: KsnText.labelMd.variant,
               ),
               const SizedBox(height: 14),
@@ -782,7 +860,9 @@ class _PaymentMethodSheetState extends ConsumerState<_PaymentMethodSheet> {
                           right: option == kPaymentMethodKinds.last ? 0 : 8,
                         ),
                         child: GestureDetector(
-                          onTap: () => setState(() => _kind = option.value),
+                          onTap: _saving
+                              ? null
+                              : () => setState(() => _kind = option.value),
                           child: AnimatedContainer(
                             duration: KsnMotion.state,
                             height: 44,
@@ -836,6 +916,7 @@ class _PaymentMethodSheetState extends ConsumerState<_PaymentMethodSheet> {
                 label: 'Reference or last 4 digits',
                 hint: 'e.g. 0142',
                 controller: _reference,
+                enabled: !_saving,
                 errorText: _error.isEmpty ? null : _error,
                 onChanged: (_) {
                   if (_error.isNotEmpty) setState(() => _error = '');

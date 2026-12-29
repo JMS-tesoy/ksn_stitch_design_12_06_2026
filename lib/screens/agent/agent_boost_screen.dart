@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../data/schedule.dart';
 import '../../models/agent_services.dart';
@@ -12,8 +11,6 @@ import '../../state/agent_services_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_widgets.dart';
 import 'agent_common.dart';
-
-final _countFormat = NumberFormat.decimalPattern('en_PH');
 
 Listing? _findListing(List<Listing> listings, String id) {
   for (final listing in listings) {
@@ -81,8 +78,9 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
     }
   }
 
-  void _confirmStart(Listing listing, BoostPackage pkg) {
-    showAgentActionDialog(
+  Future<void> _confirmStart(Listing listing, BoostPackage pkg) async {
+    AgentBoostRequest? created;
+    await showAgentActionDialog(
       context,
       eyebrow: 'Boost listing',
       title: 'Boost ${listing.title}?',
@@ -90,21 +88,73 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
           '${pkg.name} for ${pkg.days} days · ${php(pkg.price)}. ${pkg.placement}.',
       notice: const KsnNotice(
         message:
-            'Prototype boost — no charge is made, nothing changes on the public catalog, and the boost is saved to your account.',
+            'This creates a payment request. Boosts activate only after a KSN admin confirms your payment reference.',
       ),
       cancelLabel: 'Not now',
-      confirmLabel: 'Start ${pkg.days}-day boost',
-      busyLabel: 'Starting...',
+      confirmLabel: 'Request boost',
+      busyLabel: 'Creating request...',
       confirmIcon: Icons.rocket_launch_outlined,
+      onConfirm: () async {
+        created = await ref
+            .read(agentServicesProvider.notifier)
+            .requestBoost(listing.id, pkg.id);
+      },
+    );
+    final request = created;
+    if (request != null && mounted) {
+      showKsnToast(
+        context,
+        'Payment request created for ${listing.title}. Submit your payment reference to continue.',
+      );
+      await _openBoostPaymentSheet(request);
+    }
+  }
+
+  Future<void> _openBoostPaymentSheet(AgentBoostRequest request) async {
+    final listings =
+        ref.read(agentListingsProvider).valueOrNull ?? const <Listing>[];
+    final listing = _findListing(listings, request.listingId);
+    final pkg = boostPackageById(request.packageId);
+    final submitted = await showPaymentReferenceSheet(
+      context,
+      eyebrow: 'Submit boost payment',
+      title: '${pkg.name} · ${php(request.amount)}',
+      summary: '${listing?.title ?? request.listingId} · request ${request.id}.',
+      instructions:
+          'Send ${php(request.amount)} through your chosen KSN payment channel for ${pkg.name} (${pkg.days} days), then enter the transaction reference below. A KSN admin confirms the payment and activates the boost.',
+      confirmLabel: 'Submit reference',
+      onSubmit: (reference) async {
+        await ref
+            .read(agentServicesProvider.notifier)
+            .submitBoostPayment(request.id, reference);
+      },
+    );
+    if (submitted && mounted) {
+      showKsnToast(
+        context,
+        'Payment reference submitted. A KSN admin will activate the boost once confirmed.',
+      );
+    }
+  }
+
+  void _confirmCancel(AgentBoostRequest request, Listing? listing) {
+    final pkg = boostPackageById(request.packageId);
+    showAgentActionDialog(
+      context,
+      eyebrow: 'Cancel boost request',
+      title: 'Cancel this boost request?',
+      body:
+          '${listing?.title ?? 'This listing'} · ${pkg.name} · ${php(request.amount)}. You can create a new request later.',
+      cancelLabel: 'Keep request',
+      confirmLabel: 'Cancel request',
+      busyLabel: 'Cancelling...',
+      confirmIcon: Icons.stop_circle_outlined,
       onConfirm: () async {
         await ref
             .read(agentServicesProvider.notifier)
-            .startBoost(listing.id, pkg.id);
+            .cancelBoostRequest(request.id);
         if (mounted) {
-          showKsnToast(
-            context,
-            '${listing.title} boosted with ${pkg.name} for ${pkg.days} days.',
-          );
+          showKsnToast(context, 'Boost request cancelled.');
         }
       },
     );
@@ -155,6 +205,9 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
     final selectedPackage = boostPackageById(_selectedPackageId);
     final selectedAlreadyBoosted = selectedListing != null &&
         services.isListingBoosted(selectedListing.id);
+    final selectedOpenRequest = selectedListing == null
+        ? null
+        : services.openBoostRequestFor(selectedListing.id);
 
     final activeBoosts = [
       for (final boost in services.boosts)
@@ -163,6 +216,11 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
     final endedBoosts = [
       for (final boost in services.boosts)
         if (boost.status == 'ended') boost,
+    ];
+    final openRequests = services.openBoostRequests;
+    final closedRequests = [
+      for (final request in services.boostRequests)
+        if (request.isClosed) request,
     ];
 
     final loading =
@@ -173,6 +231,7 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
       title: 'Boost listing',
       subtitle: 'Agent workspace',
       onBack: () => ksnPop(context, fallback: '/agent/dashboard'),
+      onRefresh: () => ref.read(agentServicesProvider.notifier).refresh(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -198,7 +257,7 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Put a live parcel in front of more buyers for a few days. Boosts are saved to your account; packages and performance numbers are simulated for this prototype.',
+            'Put a live parcel in front of more buyers for a few days. Request a package, submit your payment reference, and a KSN admin activates the boost once payment is confirmed.',
             style: KsnText.bodyMd.variant,
           ),
           const SizedBox(height: 12),
@@ -207,6 +266,7 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
             bg: KsnColors.surfaceLow,
             fg: KsnColors.onSurfaceVariant,
             icon: Icons.rocket_launch_outlined,
+            wrapLabel: true,
           ),
           const SizedBox(height: 18),
           if (loading)
@@ -281,24 +341,13 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                     ),
                     if (selectedAlreadyBoosted) ...[
                       const SizedBox(height: 8),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: KsnColors.secondaryContainer,
-                          borderRadius: BorderRadius.circular(KsnRadius.md),
-                          border: Border.all(
-                            color: KsnColors.secondary.withValues(alpha: .4),
-                          ),
-                        ),
-                        child: Text(
-                          'This listing already has an active boost. Pick another live listing or end its boost first.',
-                          style: KsnText.labelMd
-                              .colored(KsnColors.onSecondaryContainer),
-                        ),
+                      _blockedNotice(
+                        'This listing already has an active boost. Pick another live listing or end its boost first.',
+                      ),
+                    ] else if (selectedOpenRequest != null) ...[
+                      const SizedBox(height: 8),
+                      _blockedNotice(
+                        'This listing already has a boost request awaiting payment or confirmation. Submit its reference or cancel it first.',
                       ),
                     ],
                     const SizedBox(height: 14),
@@ -330,7 +379,10 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                       label: 'Boost listing',
                       icon: Icons.rocket_launch_outlined,
                       height: 44,
-                      onPressed: selectedListing == null || selectedAlreadyBoosted
+                      onPressed:
+                          selectedListing == null ||
+                              selectedAlreadyBoosted ||
+                              selectedOpenRequest != null
                           ? null
                           : () => _confirmStart(
                               selectedListing,
@@ -339,13 +391,48 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Prototype checkout — no payment is taken. The boost is saved to your account; stats are simulated.',
+                      'Boosts activate only after a KSN admin confirms your payment reference.',
                       style: KsnText.labelSm.variant,
                     ),
                   ],
                 ],
               ),
             ),
+            if (openRequests.isNotEmpty) ...[
+              const SizedBox(height: 22),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Payment requests', style: KsnText.headlineSm),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Submit your payment reference or cancel an open request.',
+                          style: KsnText.labelMd.variant,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${openRequests.length} open',
+                    style: KsnText.labelMd.variant,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (final request in openRequests)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _requestCard(
+                    request,
+                    _findListing(listings, request.listingId),
+                  ),
+                ),
+            ],
             const SizedBox(height: 22),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -400,7 +487,7 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Pick a live listing and a package to start a boost.',
+                      'Pick a live listing and a package to request a boost.',
                       textAlign: TextAlign.center,
                       style: KsnText.labelMd.variant,
                     ),
@@ -432,9 +519,27 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                   ),
                 ),
             ],
+            if (closedRequests.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('Recent requests', style: KsnText.headlineSm),
+              const SizedBox(height: 2),
+              Text(
+                'Closed boost requests, kept for reference.',
+                style: KsnText.labelMd.variant,
+              ),
+              const SizedBox(height: 10),
+              for (final request in closedRequests)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _closedRequestCard(
+                    request,
+                    _findListing(listings, request.listingId),
+                  ),
+                ),
+            ],
             const SizedBox(height: 14),
             Text(
-              'Prototype boosts — boosts and their dates are saved to your account, while performance numbers are simulated and nothing changes on the public catalog.',
+              'Boosts activate only after a KSN admin confirms your payment. Approved placements appear in Active boosts for the length of the package.',
               style: KsnText.labelSm.variant,
             ),
           ],
@@ -442,6 +547,20 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
       ),
     );
   }
+
+  Widget _blockedNotice(String message) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: KsnColors.secondaryContainer,
+      borderRadius: BorderRadius.circular(KsnRadius.md),
+      border: Border.all(color: KsnColors.secondary.withValues(alpha: .4)),
+    ),
+    child: Text(
+      message,
+      style: KsnText.labelMd.colored(KsnColors.onSecondaryContainer),
+    ),
+  );
 
   Widget _packageOption(BoostPackage pkg, bool selected) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
@@ -528,6 +647,185 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
       ),
     ),
   );
+
+  Widget _requestCard(AgentBoostRequest request, Listing? listing) {
+    final pkg = boostPackageById(request.packageId);
+    final pending = request.isPendingPayment;
+    final statusLabel = boostRequestStatusLabel(request.status);
+    final statusBg = pending
+        ? KsnColors.secondaryContainer
+        : KsnColors.surfaceContainer;
+    final statusFg = pending
+        ? KsnColors.onSecondaryContainer
+        : KsnColors.onSurfaceVariant;
+    final reference = request.paymentReference?.trim() ?? '';
+    final submitted = request.submittedAt?.trim() ?? '';
+    return KsnCard(
+      color: KsnColors.surfaceLow,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: KsnColors.surfaceContainer,
+                  borderRadius: BorderRadius.circular(KsnRadius.md),
+                ),
+                child: const Icon(
+                  Icons.receipt_long_outlined,
+                  size: 18,
+                  color: KsnColors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      request.id.toUpperCase(),
+                      style: KsnText.labelSm.variant.weight(FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      listing?.title ?? 'Listing ${request.listingId}',
+                      style: KsnText.labelLg.weight(FontWeight.w600),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${pkg.name} · ${pkg.days} days · ${php(request.amount)}',
+                      style: KsnText.labelMd.variant,
+                    ),
+                    if (reference.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Reference $reference',
+                        style: KsnText.labelMd.weight(FontWeight.w600),
+                      ),
+                    ],
+                    if (submitted.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Submitted ${formatShortDate(submitted)}',
+                        style: KsnText.labelSm.variant,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: KsnPill(
+                  statusLabel,
+                  bg: statusBg,
+                  fg: statusFg,
+                  wrapLabel: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            pending
+                ? 'Pay ${php(request.amount)} through your KSN payment channel, then submit the reference. The boost activates after a KSN admin confirms it.'
+                : 'Your reference is with the KSN admin team. The boost activates once payment is confirmed.',
+            style: KsnText.labelSm.variant,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (pending)
+                KsnButton(
+                  label: 'Submit payment',
+                  style: KsnButtonStyle.outlined,
+                  height: 36,
+                  expand: false,
+                  onPressed: () => _openBoostPaymentSheet(request),
+                ),
+              KsnButton(
+                label: 'Cancel request',
+                style: KsnButtonStyle.text,
+                height: 36,
+                expand: false,
+                onPressed: () => _confirmCancel(request, listing),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _closedRequestCard(AgentBoostRequest request, Listing? listing) {
+    final pkg = boostPackageById(request.packageId);
+    final statusLabel = boostRequestStatusLabel(request.status);
+    final note = switch (request.status) {
+      'rejected' =>
+        'Not approved by a KSN admin. You can start a new request any time.',
+      'cancelled' => 'Cancelled before activation.',
+      'approved' => 'Approved — the placement is now active.',
+      _ => 'This request is closed.',
+    };
+    return KsnCard(
+      color: KsnColors.surfaceLow,
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: KsnColors.surfaceContainer,
+              borderRadius: BorderRadius.circular(KsnRadius.md),
+            ),
+            child: const Icon(
+              Icons.receipt_long_outlined,
+              size: 18,
+              color: KsnColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  listing?.title ?? 'Listing ${request.listingId}',
+                  style: KsnText.labelMd.weight(FontWeight.w700),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${pkg.name} · ${php(request.amount)} · ${formatShortDate(request.createdAt)}',
+                  style: KsnText.labelMd.variant,
+                ),
+                const SizedBox(height: 4),
+                KsnPill(
+                  statusLabel,
+                  bg: KsnColors.surfaceContainer,
+                  fg: KsnColors.onSurfaceVariant,
+                  wrapLabel: true,
+                ),
+                const SizedBox(height: 4),
+                Text(note, style: KsnText.labelSm.variant),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _activeBoostCard(AgentBoost boost, Listing listing) {
     final pkg = boostPackageById(boost.packageId);
@@ -622,30 +920,6 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                 ),
                 const SizedBox(height: 10),
                 const KsnDivider(),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _boostStat(
-                        'Views',
-                        _countFormat.format(boost.impressions),
-                        icon: Icons.visibility_outlined,
-                      ),
-                    ),
-                    Expanded(
-                      child: _boostStat(
-                        'Clicks',
-                        _countFormat.format(boost.clicks),
-                        icon: Icons.touch_app_outlined,
-                      ),
-                    ),
-                    Expanded(
-                      child: _boostStat('CTR', boostCtr(boost)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                const KsnDivider(),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -694,30 +968,6 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
     );
   }
 
-  Widget _boostStat(String label, String value, {IconData? icon}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: KsnColors.onSurfaceVariant),
-            const SizedBox(width: 4),
-          ],
-          Flexible(
-            child: Text(
-              label.toUpperCase(),
-              style: KsnText.labelSm.variant.weight(FontWeight.w700),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 3),
-      Text(value, style: KsnText.labelLg.weight(FontWeight.w700)),
-    ],
-  );
-
   Widget _pastBoostCard(AgentBoost boost, Listing? listing) {
     final pkg = boostPackageById(boost.packageId);
     return KsnCard(
@@ -754,11 +1004,6 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                 Text(
                   '${pkg.name} · ${formatShortDate(boost.startedAt)} – ${formatShortDate(boost.expiresAt)}',
                   style: KsnText.labelMd.variant,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${_countFormat.format(boost.impressions)} views · ${_countFormat.format(boost.clicks)} clicks',
-                  style: KsnText.labelSm.variant,
                 ),
               ],
             ),

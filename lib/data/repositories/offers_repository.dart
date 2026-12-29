@@ -88,14 +88,34 @@ class OffersRepository {
     return _withEvents(Map<String, dynamic>.from(data as Map));
   }
 
-  Future<Offer> simulateReview(String reference) async {
+  Future<Offer> agentRespondToOffer(
+    String reference,
+    String action, {
+    int? counterAmount,
+    String? note,
+  }) async {
     final c = client;
     if (c == null) throw StateError('Supabase is not configured.');
     final data = await c.rpc(
-      'simulate_offer_review',
-      params: {'p_reference': reference},
+      'agent_respond_to_offer',
+      params: {
+        'p_reference': reference,
+        'p_action': action,
+        'p_counter_amount': counterAmount,
+        'p_note': note,
+      },
     );
     return _withEvents(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Releases expired reservation holds before offers/reservations are read.
+  /// Failures are ignored so reads never fail because expiry did not run.
+  Future<void> expireStale() async {
+    final c = client;
+    if (c == null) return;
+    try {
+      await c.rpc('expire_stale_reservations');
+    } catch (_) {}
   }
 
   Future<Offer> respond(String reference, {required bool accept}) async {

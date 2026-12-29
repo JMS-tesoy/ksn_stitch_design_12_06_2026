@@ -489,7 +489,7 @@ class FakeOffersRepository extends OffersRepository {
   final List<String> log = [];
   Object? submitError;
   Object? withdrawError;
-  Object? simulateError;
+  Object? agentRespondError;
   Object? respondError;
   int counterAmount = 2600000;
 
@@ -546,20 +546,61 @@ class FakeOffersRepository extends OffersRepository {
   }
 
   @override
-  Future<Offer> simulateReview(String reference) async {
-    log.add('simulate:$reference');
-    final error = simulateError;
+  Future<Offer> agentRespondToOffer(
+    String reference,
+    String action, {
+    int? counterAmount,
+    String? note,
+  }) async {
+    log.add('agent:$reference:$action:${counterAmount ?? ''}:${note ?? ''}');
+    final error = agentRespondError;
     if (error != null) throw error;
-    return _update(
-      reference,
-      status: 'countered',
-      counterAmount: counterAmount,
-      event: OfferEvent(
-        at: '2026-12-23T02:00:00Z',
-        label: 'Seller countered',
-        note: 'Counter at \u20b1$counterAmount',
-      ),
-    );
+    Offer? current;
+    for (final offer in offers) {
+      if (offer.reference == reference) {
+        current = offer;
+        break;
+      }
+    }
+    if (current == null) throw StateError('OFFER_NOT_FOUND');
+    switch (action) {
+      case 'accept':
+        return _update(
+          reference,
+          status: 'accepted',
+          event: OfferEvent(
+            at: '2026-12-23T02:00:00Z',
+            label: 'Offer accepted',
+            note: note,
+          ),
+        );
+      case 'counter':
+        final amount = counterAmount ?? this.counterAmount;
+        return _update(
+          reference,
+          status: 'countered',
+          counterAmount: amount,
+          event: OfferEvent(
+            at: '2026-12-23T02:00:00Z',
+            label: 'Advisor countered',
+            note: note ?? 'Counter at \u20b1$amount',
+          ),
+        );
+      case 'decline':
+        return _update(
+          reference,
+          status: 'declined',
+          event: OfferEvent(
+            at: '2026-12-23T02:00:00Z',
+            label: current.isAccepted
+                ? 'Accepted offer released'
+                : 'Offer declined',
+            note: note,
+          ),
+        );
+      default:
+        throw StateError('INVALID_ACTION');
+    }
   }
 
   @override
@@ -626,6 +667,12 @@ class FakeReservationsRepository extends ReservationsRepository {
   @override
   Future<List<Reservation>> fetchMine(String userId) async =>
       List.of(reservations);
+
+  @override
+  Future<List<Reservation>> fetchForAgent(String userId) async => [
+    for (final reservation in reservations)
+      if (reservation.agentId == userId) reservation,
+  ];
 
   @override
   Future<Reservation> create({
@@ -753,8 +800,8 @@ AgentBilling testBilling({
   String planId = 'pro',
   String cycle = 'monthly',
   String renewalOn = '2027-01-07',
-  String paymentKind = 'gcash',
-  String paymentDetail = '•••• 0142',
+  String? paymentKind = 'gcash',
+  String? paymentDetail = '•••• 0142',
   String updatedAt = '2026-12-23T00:00:00Z',
 }) => AgentBilling(
   planId: planId,
@@ -772,6 +819,10 @@ AgentBillingInvoice testInvoice({
   int amount = 1499,
   String status = 'due',
   String? paidAt,
+  String? paymentReference,
+  String? submittedAt,
+  String? planId,
+  String? billingCycle,
 }) => AgentBillingInvoice(
   id: id,
   issuedAt: issuedAt,
@@ -779,6 +830,10 @@ AgentBillingInvoice testInvoice({
   amount: amount,
   status: status,
   paidAt: paidAt,
+  paymentReference: paymentReference,
+  submittedAt: submittedAt,
+  planId: planId,
+  billingCycle: billingCycle,
 );
 
 AgentBoost testBoost({
@@ -788,8 +843,6 @@ AgentBoost testBoost({
   String startedAt = '2026-12-22',
   String expiresAt = '2026-12-29',
   String status = 'active',
-  int impressions = 1200,
-  int clicks = 36,
 }) => AgentBoost(
   id: id,
   listingId: listingId,
@@ -797,8 +850,26 @@ AgentBoost testBoost({
   startedAt: startedAt,
   expiresAt: expiresAt,
   status: status,
-  impressions: impressions,
-  clicks: clicks,
+);
+
+AgentBoostRequest testBoostRequest({
+  String id = 'BR-4001',
+  String listingId = 'KSN01',
+  String packageId = 'featured',
+  int? amount,
+  String status = 'pending_payment',
+  String? paymentReference,
+  String? submittedAt,
+  String createdAt = '2026-12-23T00:00:00Z',
+}) => AgentBoostRequest(
+  id: id,
+  listingId: listingId,
+  packageId: packageId,
+  amount: amount ?? boostPackageById(packageId).price,
+  status: status,
+  paymentReference: paymentReference,
+  submittedAt: submittedAt,
+  createdAt: createdAt,
 );
 
 class FakeAgentListingsRepository extends AgentListingsRepository {
@@ -812,7 +883,6 @@ class FakeAgentListingsRepository extends AgentListingsRepository {
   Object? updateError;
   Object? statusError;
   Object? removeError;
-  String? latestId;
 
   Listing _find(String id) {
     for (final listing in listings) {
@@ -823,10 +893,6 @@ class FakeAgentListingsRepository extends AgentListingsRepository {
 
   @override
   Future<List<Listing>> fetchMine(String userId) async => List.of(listings);
-
-  @override
-  Future<String> latestListingId(String userId) async =>
-      latestId ?? (listings.isEmpty ? '' : listings.first.id);
 
   @override
   Future<Listing> create(
@@ -949,10 +1015,8 @@ class FakeAgentLeadsRepository extends AgentLeadsRepository {
   Map<String, AgentLeadOverride> overrides;
   final List<String> log = [];
   Object? fetchError;
-  Object? addError;
   Object? statusError;
   Object? overrideError;
-  int _next = 100;
 
   @override
   Future<List<AgentLead>> fetchStored() async {
@@ -964,33 +1028,6 @@ class FakeAgentLeadsRepository extends AgentLeadsRepository {
   @override
   Future<List<AgentLeadOverride>> fetchOverrides() async =>
       overrides.values.toList();
-
-  @override
-  Future<AgentLead> addLead({
-    required String listingId,
-    required String name,
-    required String email,
-    required String phone,
-    required String source,
-    required String note,
-  }) async {
-    log.add('add:$listingId:$name:$source');
-    final error = addError;
-    if (error != null) throw error;
-    final lead = testAgentLead(
-      id: '22222222-2222-4222-8222-${(_next++).toString().padLeft(12, '0')}',
-      name: name,
-      email: email,
-      phone: phone,
-      listingId: listingId,
-      source: source,
-      note: note,
-      createdAt: '2026-12-23T04:00:00Z',
-      reference: '',
-    );
-    stored = [lead, ...stored];
-    return lead;
-  }
 
   @override
   Future<AgentLead> updateLeadStatus(String id, String status) async {
@@ -1042,24 +1079,29 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
     AgentBilling? billing,
     List<AgentBillingInvoice> invoices = const [],
     List<AgentBoost> boosts = const [],
+    List<AgentBoostRequest> boostRequests = const [],
   }) : verification = verification ?? testVerification(),
        billing = billing ?? testBilling(),
        invoices = List.of(invoices),
        boosts = List.of(boosts),
+       boostRequests = List.of(boostRequests),
        super(null);
 
   AgentVerification verification;
   AgentBilling billing;
   List<AgentBillingInvoice> invoices;
   List<AgentBoost> boosts;
+  List<AgentBoostRequest> boostRequests;
   final List<String> log = [];
   Object? ensureError;
   Object? toggleError;
   Object? submitError;
   Object? planError;
-  Object? payError;
+  Object? submitInvoiceError;
   Object? paymentMethodError;
-  Object? startBoostError;
+  Object? requestBoostError;
+  Object? submitBoostPaymentError;
+  Object? cancelBoostRequestError;
   Object? endBoostError;
 
   @override
@@ -1080,6 +1122,10 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
 
   @override
   Future<List<AgentBoost>> fetchBoosts() async => List.of(boosts);
+
+  @override
+  Future<List<AgentBoostRequest>> fetchBoostRequests() async =>
+      List.of(boostRequests);
 
   @override
   Future<AgentVerification> toggleDocument(String docId) async {
@@ -1150,45 +1196,144 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
   }
 
   @override
-  Future<AgentBillingInvoice> payInvoice(String invoiceId) async {
-    log.add('pay:$invoiceId');
-    final error = payError;
+  Future<AgentBillingInvoice> submitInvoicePayment(
+    String invoiceId,
+    String reference,
+  ) async {
+    final clean = reference.trim();
+    log.add('submitInvoice:$invoiceId:$clean');
+    final error = submitInvoiceError;
     if (error != null) throw error;
+    if (clean.length < 4 || clean.length > 64) {
+      throw StateError('INVALID_REFERENCE');
+    }
+    final next = <AgentBillingInvoice>[];
     AgentBillingInvoice? updated;
-    invoices = [
-      for (final invoice in invoices)
-        if (invoice.id == invoiceId)
-          updated = AgentBillingInvoice(
-            id: invoice.id,
-            issuedAt: invoice.issuedAt,
-            description: invoice.description,
-            amount: invoice.amount,
-            status: 'paid',
-            paidAt: '2026-12-23T06:00:00Z',
-          )
-        else
-          invoice,
-    ];
+    for (final invoice in invoices) {
+      if (invoice.id != invoiceId) {
+        next.add(invoice);
+        continue;
+      }
+      if (invoice.isPaid) throw StateError('INVALID_STATE');
+      final item = AgentBillingInvoice(
+        id: invoice.id,
+        issuedAt: invoice.issuedAt,
+        description: invoice.description,
+        amount: invoice.amount,
+        status: invoice.status,
+        paidAt: invoice.paidAt,
+        paymentReference: clean,
+        submittedAt: '2026-12-23T06:00:00Z',
+        planId: invoice.planId,
+        billingCycle: invoice.billingCycle,
+      );
+      updated = item;
+      next.add(item);
+    }
     if (updated == null) throw StateError('INVOICE_NOT_FOUND');
+    invoices = next;
     return updated;
   }
 
   @override
-  Future<AgentBoost> startBoost(String listingId, String packageId) async {
-    log.add('boost:$listingId:$packageId');
-    final error = startBoostError;
+  Future<AgentBoostRequest> requestBoost(
+    String listingId,
+    String packageId,
+  ) async {
+    log.add('requestBoost:$listingId:$packageId');
+    final error = requestBoostError;
     if (error != null) throw error;
-    final boost = testBoost(
-      id: 'BST-${2000 + boosts.length + 1}',
+    if (!kBoostPackages.any((pkg) => pkg.id == packageId)) {
+      throw StateError('INVALID_PACKAGE');
+    }
+    if (boosts.any((boost) => boost.isActive && boost.listingId == listingId)) {
+      throw StateError('BOOST_ALREADY_ACTIVE');
+    }
+    if (boostRequests.any(
+      (request) => request.isOpen && request.listingId == listingId,
+    )) {
+      throw StateError('BOOST_REQUEST_OPEN');
+    }
+    final pkg = boostPackageById(packageId);
+    final request = testBoostRequest(
+      id: 'BR-${4000 + boostRequests.length + 1}',
       listingId: listingId,
       packageId: packageId,
-      startedAt: '2026-12-23',
-      expiresAt: '2026-12-30',
-      impressions: 0,
-      clicks: 0,
+      amount: pkg.price,
+      status: 'pending_payment',
+      createdAt: '2026-12-23T06:00:00Z',
     );
-    boosts = [boost, ...boosts];
-    return boost;
+    boostRequests = [request, ...boostRequests];
+    return request;
+  }
+
+  @override
+  Future<AgentBoostRequest> submitBoostPayment(
+    String requestId,
+    String reference,
+  ) async {
+    final clean = reference.trim();
+    log.add('submitBoostPayment:$requestId:$clean');
+    final error = submitBoostPaymentError;
+    if (error != null) throw error;
+    if (clean.length < 4 || clean.length > 64) {
+      throw StateError('INVALID_REFERENCE');
+    }
+    final next = <AgentBoostRequest>[];
+    AgentBoostRequest? updated;
+    for (final request in boostRequests) {
+      if (request.id != requestId) {
+        next.add(request);
+        continue;
+      }
+      if (!request.isPendingPayment) throw StateError('INVALID_STATE');
+      final item = AgentBoostRequest(
+        id: request.id,
+        listingId: request.listingId,
+        packageId: request.packageId,
+        amount: request.amount,
+        status: 'awaiting_verification',
+        paymentReference: clean,
+        submittedAt: '2026-12-23T06:00:00Z',
+        createdAt: request.createdAt,
+      );
+      updated = item;
+      next.add(item);
+    }
+    if (updated == null) throw StateError('BOOST_NOT_FOUND');
+    boostRequests = next;
+    return updated;
+  }
+
+  @override
+  Future<AgentBoostRequest> cancelBoostRequest(String requestId) async {
+    log.add('cancelBoostRequest:$requestId');
+    final error = cancelBoostRequestError;
+    if (error != null) throw error;
+    final next = <AgentBoostRequest>[];
+    AgentBoostRequest? updated;
+    for (final request in boostRequests) {
+      if (request.id != requestId) {
+        next.add(request);
+        continue;
+      }
+      if (!request.isOpen) throw StateError('INVALID_STATE');
+      final item = AgentBoostRequest(
+        id: request.id,
+        listingId: request.listingId,
+        packageId: request.packageId,
+        amount: request.amount,
+        status: 'cancelled',
+        paymentReference: request.paymentReference,
+        submittedAt: request.submittedAt,
+        createdAt: request.createdAt,
+      );
+      updated = item;
+      next.add(item);
+    }
+    if (updated == null) throw StateError('BOOST_NOT_FOUND');
+    boostRequests = next;
+    return updated;
   }
 
   @override
@@ -1207,8 +1352,6 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
             startedAt: boost.startedAt,
             expiresAt: boost.expiresAt,
             status: 'ended',
-            impressions: boost.impressions,
-            clicks: boost.clicks,
           )
         else
           boost,

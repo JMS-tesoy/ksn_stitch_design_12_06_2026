@@ -31,30 +31,6 @@ class AgentLeadsRepository {
         .toList();
   }
 
-  Future<AgentLead> addLead({
-    required String listingId,
-    required String name,
-    required String email,
-    required String phone,
-    required String source,
-    required String note,
-  }) async {
-    final c = client;
-    if (c == null) throw StateError('Supabase is not configured.');
-    final data = await c.rpc(
-      'add_agent_lead',
-      params: {
-        'p_listing_id': listingId,
-        'p_name': name,
-        'p_email': email,
-        'p_phone': phone,
-        'p_source': source,
-        'p_note': note,
-      },
-    );
-    return AgentLead.fromRow(Map<String, dynamic>.from(data as Map));
-  }
-
   Future<AgentLead> updateLeadStatus(String id, String status) async {
     final c = client;
     if (c == null) throw StateError('Supabase is not configured.');

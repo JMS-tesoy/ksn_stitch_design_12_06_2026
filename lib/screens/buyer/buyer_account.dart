@@ -419,16 +419,16 @@ class _CompareLotsScreenState extends State<CompareLotsScreen> {
       ),
       child: Column(
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              for (var i = 0; i < _pairs.length; i++) ...[
+              for (var i = 0; i < _pairs.length; i++)
                 KsnChip(
                   ['Silay vs. Bacolod', 'Silay vs. Valencia'][i],
                   selected: _pair == i,
                   onTap: () => setState(() => _pair = i),
                 ),
-                const SizedBox(width: 8),
-              ],
             ],
           ),
           const SizedBox(height: 16),

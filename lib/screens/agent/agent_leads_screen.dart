@@ -95,24 +95,6 @@ class _AgentLeadsScreenState extends ConsumerState<AgentLeadsScreen> {
     }
   }
 
-  Future<void> _simulate(List<Listing> agentListings, List<Listing> catalog) async {
-    if (_busy != null) return;
-    setState(() => _busy = 'new');
-    try {
-      final lead = await ref.read(agentLeadsStoreProvider.notifier).simulate();
-      if (!mounted) return;
-      final listing = _findListing(lead.listingId, agentListings, catalog);
-      showKsnToast(
-        context,
-        'New lead: ${lead.name}${listing != null ? ' · ${listing.title}' : ''}.',
-      );
-    } catch (error) {
-      if (mounted) showKsnToast(context, agentActionError(error));
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
   void _resetFilters() => setState(() {
     _statusFilter = 'all';
     _sourceFilter = 'all';
@@ -209,27 +191,7 @@ class _AgentLeadsScreenState extends ConsumerState<AgentLeadsScreen> {
             style: KsnText.bodyMd.variant,
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              KsnPill('$newCount new', icon: Icons.inbox_outlined),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: KsnButton(
-                    label: _busy == 'new' ? 'Adding lead...' : 'Simulate new lead',
-                    icon: Icons.person_add_alt_outlined,
-                    style: KsnButtonStyle.outlined,
-                    height: 40,
-                    expand: false,
-                    onPressed: _busy == null
-                        ? () => _simulate(agentListings, catalog)
-                        : null,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          KsnPill('$newCount new', icon: Icons.inbox_outlined),
           const SizedBox(height: 16),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -336,7 +298,7 @@ class _AgentLeadsScreenState extends ConsumerState<AgentLeadsScreen> {
               ),
           const SizedBox(height: 8),
           Text(
-            'Leads are saved to your account — direct leads added here, plus visit requests and offers on your listings. Stage changes persist when you refresh.',
+            'Leads are saved to your account — visit requests and offers on your listings, plus any inquiries saved to your account. Stage changes persist when you refresh.',
             style: KsnText.labelSm.variant,
           ),
         ],
@@ -489,11 +451,19 @@ class _LeadCard extends StatelessWidget {
                           ),
                         ),
                         if (relative.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: Text(
-                              relative,
-                              style: KsnText.labelSm.variant,
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: Text(
+                                relative,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.right,
+                                style: KsnText.labelSm.variant,
+                              ),
                             ),
                           ),
                       ],

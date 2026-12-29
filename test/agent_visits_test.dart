@@ -308,6 +308,14 @@ void main() {
         'That time was just taken. Please pick another slot.',
       );
       expect(
+        viewingErrorMessage(StateError('INVALID_SLOT')),
+        'Pick one of the available visit times.',
+      );
+      expect(
+        viewingErrorMessage(StateError('LISTING_NOT_FOUND')),
+        'This listing is no longer available.',
+      );
+      expect(
         viewingErrorMessage(StateError('INVALID_STATE')),
         'This visit can no longer be changed.',
       );

@@ -45,29 +45,6 @@ String leadStatusLabel(String status) {
 
 String leadSourceLabel(String source) => kLeadSourceLabels[source] ?? source;
 
-const List<({String name, String source, String note})> kSampleLeads = [
-  (
-    name: 'Paolo Benitez',
-    source: 'direct',
-    note: 'Asked for the survey plan and a weekend walk-through.',
-  ),
-  (
-    name: 'Hannah Lim',
-    source: 'inquiry',
-    note: 'Comparing two coastal parcels — wants payment terms in writing.',
-  ),
-  (
-    name: 'Miguel & Anna Sison',
-    source: 'viewing',
-    note: 'Relocating from Manila; asked about school access and road conditions.',
-  ),
-  (
-    name: 'Marco Rossi',
-    source: 'direct',
-    note: 'Looking for farm land with a reliable water source.',
-  ),
-];
-
 class AgentLead {
   const AgentLead({
     required this.id,
@@ -165,7 +142,7 @@ AgentLead leadFromOffer(Offer offer) {
     note = 'Offer accepted · $amount · $terms';
   } else if (offer.status == 'countered' && offer.counterAmount != null) {
     note =
-        'Offer $amount · $terms · seller countered at ${_formatPeso(offer.counterAmount!)}';
+        'Offer $amount · $terms · advisor countered at ${_formatPeso(offer.counterAmount!)}';
   } else if (offer.status == 'declined') {
     note = 'Offer $amount · $terms · declined';
   } else if (offer.status == 'submitted') {
@@ -412,21 +389,21 @@ class SavedPaymentMethod {
 
   final String id, kind, label, detail;
 
-  static SavedPaymentMethod fromBilling(AgentBilling billing) {
-    final clean = billing.paymentDetail.replaceAll(
-      RegExp(r'[^0-9A-Za-z]'),
-      '',
-    );
+  static SavedPaymentMethod? fromBilling(AgentBilling billing) {
+    final kind = billing.paymentKind?.trim() ?? '';
+    final detail = billing.paymentDetail?.trim() ?? '';
+    if (kind.isEmpty || detail.isEmpty) return null;
+    final clean = detail.replaceAll(RegExp(r'[^0-9A-Za-z]'), '');
     final lastFour = clean.isEmpty
         ? '0000'
         : clean.length <= 4
         ? clean
         : clean.substring(clean.length - 4);
     return SavedPaymentMethod(
-      id: 'pm-${billing.paymentKind}-$lastFour',
-      kind: billing.paymentKind,
-      label: paymentMethodLabel(billing.paymentKind),
-      detail: billing.paymentDetail,
+      id: 'pm-$kind-$lastFour',
+      kind: kind,
+      label: paymentMethodLabel(kind),
+      detail: detail,
     );
   }
 }
@@ -441,21 +418,25 @@ class AgentBilling {
     required this.updatedAt,
   });
 
-  final String planId, cycle, renewalOn, paymentKind, paymentDetail, updatedAt;
+  final String planId, cycle, renewalOn, updatedAt;
+  final String? paymentKind, paymentDetail;
 
   static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
 
+  static String? _nullable(dynamic v) {
+    final text = _s(v).trim();
+    return text.isEmpty ? null : text;
+  }
+
   factory AgentBilling.fromRow(Map<String, dynamic> row) {
-    final plan = _s(row['plan_id']);
-    final cycle = _s(row['billing_cycle']);
-    final kind = _s(row['payment_kind']);
-    final detail = _s(row['payment_detail']);
+    final plan = _s(row['plan_id']).trim();
+    final cycle = _s(row['billing_cycle']).trim();
     return AgentBilling(
-      planId: plan.isEmpty ? 'pro' : plan,
+      planId: plan.isEmpty ? 'starter' : plan,
       cycle: cycle.isEmpty ? 'monthly' : cycle,
       renewalOn: _s(row['renewal_on']),
-      paymentKind: kind.isEmpty ? 'gcash' : kind,
-      paymentDetail: detail.isEmpty ? '•••• 0142' : detail,
+      paymentKind: _nullable(row['payment_kind']),
+      paymentDetail: _nullable(row['payment_detail']),
       updatedAt: _s(row['updated_at']),
     );
   }
@@ -469,17 +450,25 @@ class AgentBillingInvoice {
     required this.amount,
     required this.status,
     this.paidAt,
+    this.paymentReference,
+    this.submittedAt,
+    this.planId,
+    this.billingCycle,
   });
 
   final String id, issuedAt, description, status;
   final int amount;
-  final String? paidAt;
+  final String? paidAt, paymentReference, submittedAt, planId, billingCycle;
 
   static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
 
+  static String? _nullable(dynamic v) {
+    final text = _s(v).trim();
+    return text.isEmpty ? null : text;
+  }
+
   factory AgentBillingInvoice.fromRow(Map<String, dynamic> row) {
     final rawAmount = row['amount'];
-    final paid = row['paid_at'];
     return AgentBillingInvoice(
       id: _s(row['id']),
       issuedAt: _s(row['issued_at']),
@@ -488,11 +477,17 @@ class AgentBillingInvoice {
           ? rawAmount.toInt()
           : int.tryParse('${rawAmount ?? ''}') ?? 0,
       status: _s(row['status']).isEmpty ? 'due' : _s(row['status']),
-      paidAt: paid is String && paid.trim().isNotEmpty ? paid : null,
+      paidAt: _nullable(row['paid_at']),
+      paymentReference: _nullable(row['payment_reference']),
+      submittedAt: _nullable(row['submitted_at']),
+      planId: _nullable(row['plan_id']),
+      billingCycle: _nullable(row['billing_cycle']),
     );
   }
 
   bool get isPaid => status == 'paid';
+
+  bool get awaitingVerification => status != 'paid' && submittedAt != null;
 }
 
 class BoostPackage {
@@ -551,16 +546,11 @@ class AgentBoost {
     required this.startedAt,
     required this.expiresAt,
     required this.status,
-    required this.impressions,
-    required this.clicks,
   });
 
   final String id, listingId, packageId, startedAt, expiresAt, status;
-  final int impressions, clicks;
 
   static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
-  static int _i(dynamic v) =>
-      v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
 
   factory AgentBoost.fromRow(Map<String, dynamic> row) => AgentBoost(
     id: _s(row['id']),
@@ -571,12 +561,74 @@ class AgentBoost {
     startedAt: _s(row['started_at']),
     expiresAt: _s(row['expires_at']),
     status: _s(row['status']).isEmpty ? 'active' : _s(row['status']),
-    impressions: _i(row['impressions']),
-    clicks: _i(row['clicks']),
   );
 
   bool get isActive => status == 'active';
 }
+
+class AgentBoostRequest {
+  const AgentBoostRequest({
+    required this.id,
+    required this.listingId,
+    required this.packageId,
+    required this.amount,
+    required this.status,
+    required this.createdAt,
+    this.paymentReference,
+    this.submittedAt,
+  });
+
+  final String id, listingId, packageId, status, createdAt;
+  final int amount;
+  final String? paymentReference, submittedAt;
+
+  static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
+
+  static String? _nullable(dynamic v) {
+    final text = _s(v).trim();
+    return text.isEmpty ? null : text;
+  }
+
+  static int _i(dynamic v) =>
+      v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+
+  factory AgentBoostRequest.fromRow(Map<String, dynamic> row) =>
+      AgentBoostRequest(
+        id: _s(row['id']),
+        listingId: _s(row['listing_id']),
+        packageId: _s(row['package_id']).isEmpty
+            ? 'spotlight'
+            : _s(row['package_id']),
+        amount: row['amount'] == null
+            ? boostPackageById(
+                _s(row['package_id']).isEmpty
+                    ? 'spotlight'
+                    : _s(row['package_id']),
+              ).price
+            : _i(row['amount']),
+        status: _s(row['status']).isEmpty
+            ? 'pending_payment'
+            : _s(row['status']),
+        paymentReference: _nullable(row['payment_reference']),
+        submittedAt: _nullable(row['submitted_at']),
+        createdAt: _s(row['created_at']),
+      );
+
+  bool get isPendingPayment => status == 'pending_payment';
+  bool get isAwaitingVerification => status == 'awaiting_verification';
+  bool get isOpen => isPendingPayment || isAwaitingVerification;
+  bool get isClosed => !isOpen;
+}
+
+/// Lifecycle labels for a boost payment request.
+String boostRequestStatusLabel(String status) => switch (status) {
+  'pending_payment' => 'Payment needed',
+  'awaiting_verification' => 'Awaiting verification',
+  'approved' => 'Approved',
+  'rejected' => 'Rejected',
+  'cancelled' => 'Cancelled',
+  _ => status,
+};
 
 class AgentServicesState {
   const AgentServicesState({
@@ -587,27 +639,27 @@ class AgentServicesState {
     required this.paymentMethod,
     required this.invoices,
     required this.boosts,
+    this.boostRequests = const [],
   });
+
+  static const Object _unset = Object();
 
   final AgentVerification verification;
   final String planId, cycle, renewalOn;
-  final SavedPaymentMethod paymentMethod;
+  final SavedPaymentMethod? paymentMethod;
   final List<AgentBillingInvoice> invoices;
   final List<AgentBoost> boosts;
+  final List<AgentBoostRequest> boostRequests;
 
   factory AgentServicesState.initial() => AgentServicesState(
     verification: AgentVerification.initial(),
-    planId: 'pro',
+    planId: 'starter',
     cycle: 'monthly',
     renewalOn: toDateKey(addDays(DateTime.now(), 15)),
-    paymentMethod: const SavedPaymentMethod(
-      id: 'pm-gcash-0142',
-      kind: 'gcash',
-      label: 'GCash',
-      detail: '•••• 0142',
-    ),
+    paymentMethod: null,
     invoices: const [],
     boosts: const [],
+    boostRequests: const [],
   );
 
   AgentServicesState copyWith({
@@ -615,18 +667,22 @@ class AgentServicesState {
     String? planId,
     String? cycle,
     String? renewalOn,
-    SavedPaymentMethod? paymentMethod,
+    Object? paymentMethod = _unset,
     List<AgentBillingInvoice>? invoices,
     List<AgentBoost>? boosts,
+    List<AgentBoostRequest>? boostRequests,
   }) {
     return AgentServicesState(
       verification: verification ?? this.verification,
       planId: planId ?? this.planId,
       cycle: cycle ?? this.cycle,
       renewalOn: renewalOn ?? this.renewalOn,
-      paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentMethod: identical(paymentMethod, _unset)
+          ? this.paymentMethod
+          : paymentMethod as SavedPaymentMethod?,
       invoices: invoices ?? this.invoices,
       boosts: boosts ?? this.boosts,
+      boostRequests: boostRequests ?? this.boostRequests,
     );
   }
 
@@ -651,5 +707,25 @@ class AgentServicesState {
     return null;
   }
 
-  int get dueInvoiceCount => invoices.where((invoice) => !invoice.isPaid).length;
+  List<AgentBoostRequest> get openBoostRequests => [
+    for (final request in boostRequests)
+      if (request.isOpen) request,
+  ];
+
+  int get openBoostRequestCount => openBoostRequests.length;
+
+  AgentBoostRequest? openBoostRequestFor(String listingId) {
+    for (final request in boostRequests) {
+      if (request.isOpen && request.listingId == listingId) return request;
+    }
+    return null;
+  }
+
+  /// Invoices that still need a payment reference submitted.
+  int get dueInvoiceCount =>
+      invoices.where((invoice) => !invoice.isPaid && !invoice.awaitingVerification).length;
+
+  /// Invoices with a submitted reference waiting for KSN admin confirmation.
+  int get awaitingInvoiceCount =>
+      invoices.where((invoice) => invoice.awaitingVerification).length;
 }

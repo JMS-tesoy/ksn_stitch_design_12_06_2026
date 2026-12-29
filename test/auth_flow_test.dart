@@ -548,7 +548,7 @@ void main() {
       );
     });
 
-    testWidgets('demo account locks password and deletion controls', (
+    testWidgets('seeded demo emails use normal password and deletion controls', (
       tester,
     ) async {
       final fake = FakeAuthService()
@@ -559,23 +559,39 @@ void main() {
       final container = await _container(fake);
       await _pump(tester, container, '/profile/security');
 
-      expect(
-        find.textContaining('Demo account passwords are fixed'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Demo accounts cannot be deleted'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Demo account passwords are fixed'), findsNothing);
+      expect(find.textContaining('Demo accounts cannot be deleted'), findsNothing);
       final update = tester.widget<KsnButton>(
         find.widgetWithText(KsnButton, 'Update password'),
       );
-      expect(update.onPressed, isNull);
+      expect(update.onPressed, isNotNull);
       final delete = tester.widget<KsnButton>(
         find.widgetWithText(KsnButton, 'Delete account'),
       );
-      expect(delete.onPressed, isNull);
-      expect(fake.calls['changePassword'], isNull);
+      expect(delete.onPressed, isNotNull);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('current-password')),
+        'Old!Land2025',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('security-new-password')),
+        'Fresh!Land2026',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('security-confirm-password')),
+        'Fresh!Land2026',
+      );
+      await _tapAndPump(
+        tester,
+        find.widgetWithText(KsnButton, 'Update password'),
+      );
+
+      expect(fake.calls['changePassword'], 1);
+      final passwordCall =
+          fake.log.firstWhere((e) => (e as List)[0] == 'changePassword')
+              as List;
+      expect((passwordCall[1] as Map)['email'], 'maria@example.com');
       expect(fake.calls['deleteAccount'], isNull);
     });
 

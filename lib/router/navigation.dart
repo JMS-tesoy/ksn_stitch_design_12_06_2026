@@ -73,6 +73,10 @@ String? notificationRoute(String? href) {
           return rest.length == 1 ? '/agent/profile' : null;
         case 'visits':
           return rest.length == 1 ? '/agent/visits' : null;
+        case 'offers':
+          return rest.length == 1 ? '/agent/offers' : null;
+        case 'reservations':
+          return rest.length == 1 ? '/agent/reservations' : null;
         case 'messages':
           return rest.length == 1 ? target('/messages') : null;
       }

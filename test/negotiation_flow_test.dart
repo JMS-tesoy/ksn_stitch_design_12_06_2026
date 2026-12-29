@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ksn_stitch_design_12_06_2026/auth/auth_controller.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/negotiation.dart';
 import 'package:ksn_stitch_design_12_06_2026/router/app_router.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/offers_screens.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/reservation_screens.dart';
@@ -143,7 +144,7 @@ void main() {
       expect(find.widgetWithText(KsnButton, 'Create account'), findsOneWidget);
     });
 
-    testWidgets('make offer submits the suggested figure and simulates a counter', (
+    testWidgets('make offer submits the suggested figure and waits for the advisor', (
       tester,
     ) async {
       final offers = FakeOffersRepository();
@@ -155,29 +156,36 @@ void main() {
       );
 
       expect(find.text('Put your figure on the table.'), findsOneWidget);
+      expect(
+        find.textContaining('sent to the listing\'s advisor for review'),
+        findsOneWidget,
+      );
       await _tap(tester, find.widgetWithText(KsnButton, 'Submit offer'));
 
       expect(offers.log, ['submit:KSN01:2380000:bank']);
       expect(_uri(router).path, '/buyer/offers/KSN-O-1');
       expect(find.text('Offer KSN-O-1'), findsOneWidget);
       expect(find.text('Submitted'), findsOneWidget);
+      expect(find.text('Awaiting advisor response'), findsOneWidget);
+      expect(find.widgetWithText(KsnButton, 'Simulate seller response'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Accept counter'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Withdraw this offer'), findsOneWidget);
+    });
 
-      await _tap(
-        tester,
-        find.widgetWithText(KsnButton, 'Simulate seller response'),
-      );
-      expect(offers.log, contains('simulate:KSN-O-1'));
-      expect(find.text("SELLER'S COUNTER"), findsOneWidget);
-      expect(find.text('Accept counter'), findsOneWidget);
+    testWidgets('accepted offer can start a reservation', (tester) async {
+      final offers = FakeOffersRepository([
+        testOffer(reference: 'KSN-O-1', status: 'accepted'),
+      ]);
+      final container = await _container(offers: offers);
+      final router = await _pump(tester, container, '/buyer/offers/KSN-O-1');
 
-      await _tap(tester, find.widgetWithText(KsnButton, 'Accept counter'));
-      expect(offers.log, contains('respond:KSN-O-1:true'));
       expect(find.text('Offer accepted.'), findsOneWidget);
-      expect(find.widgetWithText(KsnButton, 'Reserve this lot'), findsOneWidget);
-
       await _tap(tester, find.widgetWithText(KsnButton, 'Reserve this lot'));
       expect(_uri(router).path, '/property/KSN01/reserve');
-      expect(find.textContaining('Hold Bunga coastal lot for 30 days.'), findsOneWidget);
+      expect(
+        find.textContaining('Hold Bunga coastal lot for 30 days.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('offer form validates the amount and allows quick chips', (
@@ -218,6 +226,15 @@ void main() {
           reference: 'KSN-O-1',
           status: 'countered',
           counterAmount: 2600000,
+          message: 'Ready to close this month.',
+          history: const [
+            OfferEvent(at: '2026-12-22T01:00:00Z', label: 'Offer submitted'),
+            OfferEvent(
+              at: '2026-12-22T02:00:00Z',
+              label: 'Advisor countered',
+              note: 'Counter at ₱2,600,000',
+            ),
+          ],
         ),
       ]);
       final container = await _container(offers: offers);
@@ -225,10 +242,13 @@ void main() {
 
       expect(find.text('Your offers'), findsOneWidget);
       expect(find.text('Active (1)'), findsOneWidget);
-      expect(find.text('Seller countered at ₱2,600,000'), findsOneWidget);
+      expect(find.text('Advisor countered at ₱2,600,000'), findsOneWidget);
 
-      await _tap(tester, find.text('Seller countered at ₱2,600,000'));
+      await _tap(tester, find.text('Advisor countered at ₱2,600,000'));
       expect(find.text('Offer KSN-O-1'), findsOneWidget);
+      expect(find.text("ADVISOR'S COUNTER"), findsOneWidget);
+      expect(find.text('YOUR NOTE TO THE ADVISOR'), findsOneWidget);
+      expect(find.text('Counter at ₱2,600,000'), findsOneWidget);
 
       await _tap(tester, find.widgetWithText(KsnButton, 'Decline'));
       expect(offers.log, contains('respond:KSN-O-1:false'));
@@ -320,7 +340,9 @@ void main() {
       expect(find.text('₱50,000 · payable now'), findsOneWidget);
       expect(find.byType(Checkbox), findsOneWidget);
       expect(
-        find.text('I understand this is a prototype — no payment is processed.'),
+        find.text(
+          'I understand the reservation fee is arranged with my advisor after confirmation.',
+        ),
         findsOneWidget,
       );
 
@@ -334,14 +356,15 @@ void main() {
       expect(_uri(router).path, '/buyer/reservations/KSN-R-1');
       expect(find.text('Purchase tracker'), findsOneWidget);
       expect(find.text('STEP 1 OF 4'), findsOneWidget);
-
-      await _tap(
-        tester,
+      expect(
         find.widgetWithText(KsnButton, 'Simulate advisor update'),
+        findsNothing,
       );
-      expect(reservations.log, contains('advance:KSN-R-1'));
-      expect(find.text('STEP 2 OF 4'), findsOneWidget);
-      expect(find.text('Verifying documents'), findsOneWidget);
+      expect(find.widgetWithText(KsnButton, 'Advance stage'), findsNothing);
+      expect(
+        find.textContaining('Stages are updated by your KSN advisor'),
+        findsOneWidget,
+      );
 
       await _tap(
         tester,

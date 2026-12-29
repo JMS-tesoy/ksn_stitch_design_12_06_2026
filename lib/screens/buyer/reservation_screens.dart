@@ -343,7 +343,7 @@ class _ReservationCheckoutFormState
           const SizedBox(height: 20),
           Center(
             child: Text(
-              'Prototype only — your reservation is saved to your account and no payment is processed.',
+              'Your reservation is saved to your account. Your advisor confirms the reservation fee and next steps.',
               textAlign: TextAlign.center,
               style: KsnText.labelSm.variant,
             ),
@@ -541,7 +541,7 @@ class _ReservationCheckoutFormState
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Text(
-                  'I understand this is a prototype — no payment is processed.',
+                  'I understand the reservation fee is arranged with my advisor after confirmation.',
                   style: KsnText.labelMd.variant,
                 ),
               ),
@@ -892,32 +892,32 @@ class _MyReservationsScreenState extends ConsumerState<MyReservationsScreen> {
 const List<({String label, String note, int from})> _kDocuments = [
   (
     label: 'Reservation agreement',
-    note: 'Illustrative — signed and countersigned in a real sale',
+    note: 'Signed and countersigned during the sale',
     from: 0,
   ),
   (
     label: 'Certificate of title',
-    note: 'Illustrative — registry copy would be checked',
+    note: 'Registry copy checked',
     from: 1,
   ),
   (
     label: 'Approved survey plan',
-    note: 'Illustrative — boundaries would be checked',
+    note: 'Boundaries checked',
     from: 1,
   ),
   (
     label: 'Tax declaration',
-    note: 'Illustrative — assessor records would be updated',
+    note: 'Assessor records updated',
     from: 2,
   ),
   (
     label: 'Deed of sale draft',
-    note: 'Illustrative — for your review in a real sale',
+    note: 'Prepared for your review',
     from: 2,
   ),
   (
     label: 'Notarized deed & transfer',
-    note: 'Illustrative — signed at turnover in a real sale',
+    note: 'Signed at turnover',
     from: 3,
   ),
 ];
@@ -935,40 +935,13 @@ class _ReservationDetailScreenState
     extends ConsumerState<ReservationDetailScreen> {
   String? _busy;
 
-  Future<void> _advance(Reservation reservation) async {
-    if (_busy != null) return;
-    setState(() => _busy = 'advance');
-    try {
-      final advanced = await ref
-          .read(reservationsProvider.notifier)
-          .advance(reservation.reference);
-      if (!mounted) return;
-      var label = 'next stage';
-      for (final stage in kReservationStages) {
-        if (stage.value == advanced.status) label = stage.label;
-      }
-      showKsnToast(context, 'Tracker updated — now at $label.');
-    } on KsnActionException catch (e) {
-      if (mounted) showKsnToast(context, e.message);
-    } catch (_) {
-      if (mounted) {
-        showKsnToast(
-          context,
-          'Something went wrong with your reservation. Please try again.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
   Future<void> _cancel(Reservation reservation, Listing? listing) async {
     if (_busy != null) return;
     final ok = await showNegotiationConfirm(
       context,
       title: 'Cancel reservation?',
       message:
-          '${listing?.title ?? 'This parcel'} will return to the public listings. No real payment was processed, so no refund is needed in this prototype.',
+          '${listing?.title ?? 'This parcel'} will return to the public listings. Contact your advisor about any reservation fee already paid.',
       confirmLabel: 'Yes, cancel',
       cancelLabel: 'Keep reservation',
     );
@@ -981,7 +954,7 @@ class _ReservationDetailScreenState
       if (!mounted) return;
       showKsnToast(
         context,
-        'Reservation released. No real refund is processed.',
+        'Reservation released. The parcel is back on the public listings.',
       );
     } on KsnActionException catch (e) {
       if (mounted) showKsnToast(context, e.message);
@@ -1151,7 +1124,7 @@ class _ReservationDetailScreenState
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'The parcel is back on the market. No real payment was processed, so no refund is needed in this prototype.',
+                          'The parcel is back on the market. Your advisor can help with any reservation fee already paid.',
                           style: KsnText.labelMd.variant,
                         ),
                       ],
@@ -1238,7 +1211,7 @@ class _ReservationDetailScreenState
                 const KsnDivider(),
                 const SizedBox(height: 10),
                 Text(
-                  'Simplified illustrative schedule — no real payments are processed.',
+                  'Payment schedule — amounts are settled with your KSN advisor.',
                   style: KsnText.labelSm.variant,
                 ),
               ],
@@ -1256,7 +1229,7 @@ class _ReservationDetailScreenState
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Illustrative checklist — no documents are prepared, signed, or verified in this prototype.',
+                  'Document checklist — your advisor updates each item as the sale progresses.',
                   style: KsnText.labelSm.variant,
                 ),
                 const SizedBox(height: 12),
@@ -1371,16 +1344,6 @@ class _ReservationDetailScreenState
                 ],
                 if (!closed) ...[
                   KsnButton(
-                    label: _busy == 'advance'
-                        ? 'Updating…'
-                        : 'Simulate advisor update',
-                    icon: Icons.auto_awesome,
-                    style: KsnButtonStyle.outlined,
-                    height: 44,
-                    onPressed: busy ? null : () => _advance(current),
-                  ),
-                  const SizedBox(height: 8),
-                  KsnButton(
                     label: _busy == 'cancel'
                         ? 'Cancelling…'
                         : 'Cancel reservation',
@@ -1393,7 +1356,7 @@ class _ReservationDetailScreenState
                 const SizedBox(height: 12),
                 Center(
                   child: Text(
-                    'Prototype only — deadlines and documents are illustrative.',
+                    'Stages are updated by your KSN advisor as each step is completed.',
                     textAlign: TextAlign.center,
                     style: KsnText.labelSm.variant,
                   ),

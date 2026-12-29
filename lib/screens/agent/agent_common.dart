@@ -151,13 +151,162 @@ int boostDaysLeft(AgentBoost boost, {DateTime? now}) {
   return difference < 0 ? 0 : difference;
 }
 
-String boostCtr(AgentBoost boost) {
-  if (boost.impressions <= 0) return '—';
-  return '${(boost.clicks / boost.impressions * 100).toStringAsFixed(1)}%';
-}
-
 String agentActionError(Object error) =>
     error is KsnActionException ? error.message : '$error';
+
+const String kPaymentReferenceError =
+    'Enter a payment reference between 4 and 64 characters.';
+
+/// Bottom sheet that collects a manual payment reference (4–64 trimmed
+/// characters) and runs [onSubmit] while busy. Returns true once the
+/// reference was accepted by the backend.
+Future<bool> showPaymentReferenceSheet(
+  BuildContext context, {
+  required String eyebrow,
+  required String title,
+  required String summary,
+  required String instructions,
+  required String confirmLabel,
+  required Future<void> Function(String reference) onSubmit,
+  String? initialReference,
+}) async {
+  final submitted = await showKsnSheet<bool>(
+    context,
+    (_) => _PaymentReferenceSheet(
+      eyebrow: eyebrow,
+      title: title,
+      summary: summary,
+      instructions: instructions,
+      confirmLabel: confirmLabel,
+      onSubmit: onSubmit,
+      initialReference: initialReference,
+    ),
+  );
+  return submitted ?? false;
+}
+
+class _PaymentReferenceSheet extends StatefulWidget {
+  const _PaymentReferenceSheet({
+    required this.eyebrow,
+    required this.title,
+    required this.summary,
+    required this.instructions,
+    required this.confirmLabel,
+    required this.onSubmit,
+    this.initialReference,
+  });
+
+  final String eyebrow, title, summary, instructions, confirmLabel;
+  final Future<void> Function(String reference) onSubmit;
+  final String? initialReference;
+
+  @override
+  State<_PaymentReferenceSheet> createState() => _PaymentReferenceSheetState();
+}
+
+class _PaymentReferenceSheetState extends State<_PaymentReferenceSheet> {
+  late final TextEditingController _reference = TextEditingController(
+    text: widget.initialReference ?? '',
+  );
+  String _error = '';
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _reference.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final reference = _reference.text.trim();
+    if (reference.length < 4 || reference.length > 64) {
+      setState(() => _error = kPaymentReferenceError);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = '';
+    });
+    try {
+      await widget.onSubmit(reference);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = agentActionError(error);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + bottom),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const KsnSheetHandle(),
+              Text(
+                widget.eyebrow.toUpperCase(),
+                style: KsnText.labelSm.variant.weight(FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(widget.title, style: KsnText.headlineSm),
+              const SizedBox(height: 8),
+              Text(widget.summary, style: KsnText.labelMd),
+              const SizedBox(height: 6),
+              Text(
+                widget.instructions,
+                style: KsnText.labelMd.variant,
+              ),
+              const SizedBox(height: 14),
+              KsnTextField(
+                label: 'Payment reference',
+                hint: 'e.g. GCash ref 1234567890',
+                controller: _reference,
+                enabled: !_saving,
+                errorText: _error.isEmpty ? null : _error,
+                onChanged: (_) {
+                  if (_error.isNotEmpty) setState(() => _error = '');
+                },
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: KsnButton(
+                      label: 'Cancel',
+                      style: KsnButtonStyle.outlined,
+                      height: 44,
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(false),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: KsnButton(
+                      label: _saving ? 'Submitting...' : widget.confirmLabel,
+                      height: 44,
+                      onPressed: _saving ? null : _submit,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Confirmation dialog that runs its action while busy, then closes. Errors
 /// are surfaced through a toast on the calling screen, like the web modal.

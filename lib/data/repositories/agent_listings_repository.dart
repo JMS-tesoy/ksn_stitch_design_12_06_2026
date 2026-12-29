@@ -38,22 +38,6 @@ class AgentListingsRepository {
         .toList();
   }
 
-  Future<String> latestListingId(String userId) async {
-    final c = client;
-    if (c == null) return '';
-    final rows = await c
-        .from('listings')
-        .select('id')
-        .eq('agent_id', userId)
-        .order('listed_at', ascending: false)
-        .limit(1);
-    for (final row in (rows as List)) {
-      final id = Map<String, dynamic>.from(row as Map)['id'];
-      if (id is String && id.isNotEmpty) return id;
-    }
-    return '';
-  }
-
   Future<Listing> create(AgentListingInput input, {required String status}) async {
     final c = client;
     if (c == null) throw StateError('Supabase is not configured.');

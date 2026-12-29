@@ -367,7 +367,7 @@ class _MakeOfferFormState extends ConsumerState<_MakeOfferForm> {
           ],
           const SizedBox(height: 20),
           KsnTextField(
-            label: 'Note to the seller (optional)',
+            label: 'Note to the advisor (optional)',
             hint: 'Timeline, conditions, or why this parcel fits.',
             controller: _message,
             maxLines: 4,
@@ -411,7 +411,7 @@ class _MakeOfferFormState extends ConsumerState<_MakeOfferForm> {
           const SizedBox(height: 16),
           const KsnNotice(
             message:
-                "Offers are saved to your account. In this prototype, the seller's response is simulated — no real seller is notified.",
+                "Offers are saved to your account and sent to the listing's advisor for review.",
           ),
         ],
       ),
@@ -581,9 +581,9 @@ class _MyOffersScreenState extends ConsumerState<MyOffersScreen> {
         ? (offer.amount / price * 100).round()
         : null;
     final detail = offer.isActive && offer.isCountered
-        ? 'Seller countered at ${php(offer.counterAmount ?? 0)}'
+        ? 'Advisor countered at ${php(offer.counterAmount ?? 0)}'
         : offer.isSubmitted
-        ? 'Submitted ${negotiationDateLabel(offer.createdAt)} · awaiting seller'
+        ? 'Submitted ${negotiationDateLabel(offer.createdAt)} · awaiting advisor response'
         : '${negotiationDateLabel(offer.respondedAt ?? offer.createdAt)} · no action needed';
     return KsnCard(
       onTap: () => context.push('/buyer/offers/${offer.reference}'),
@@ -659,35 +659,6 @@ class OfferDetailScreen extends ConsumerStatefulWidget {
 
 class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
   String? _busy;
-
-  Future<void> _simulate(Offer offer) async {
-    if (_busy != null) return;
-    setState(() => _busy = 'simulate');
-    try {
-      final updated = await ref
-          .read(offersProvider.notifier)
-          .simulateReview(offer.reference);
-      if (!mounted) return;
-      final counter = updated.counterAmount;
-      showKsnToast(
-        context,
-        counter != null
-            ? 'Simulated seller counter at ${php(counter)}.'
-            : 'Simulated seller response recorded.',
-      );
-    } on KsnActionException catch (e) {
-      if (mounted) showKsnToast(context, e.message);
-    } catch (_) {
-      if (mounted) {
-        showKsnToast(
-          context,
-          'Something went wrong with your offer. Please try again.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
 
   Future<void> _respond(Offer offer, {required bool accept}) async {
     if (_busy != null) return;
@@ -959,7 +930,7 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "SELLER'S COUNTER",
+                          "ADVISOR'S COUNTER",
                           style: KsnText.labelSm
                               .colored(KsnColors.secondary)
                               .weight(FontWeight.w700),
@@ -1005,7 +976,7 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
                   const KsnDivider(),
                   const SizedBox(height: 12),
                   Text(
-                    'YOUR NOTE TO THE SELLER',
+                    'YOUR NOTE TO THE ADVISOR',
                     style: KsnText.labelSm.variant.copyWith(
                       letterSpacing: 1.1,
                     ),
@@ -1044,18 +1015,26 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
                   const SizedBox(height: 8),
                   const KsnDivider(),
                   const SizedBox(height: 10),
-                  Text(
-                    "Prototype control — record the seller's simulated response to this offer.",
-                    style: KsnText.labelSm.variant,
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.hourglass_top_rounded,
+                        size: 18,
+                        color: KsnColors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Awaiting advisor response',
+                          style: KsnText.titleMd,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                  KsnButton(
-                    label: _busy == 'simulate'
-                        ? 'Recording…'
-                        : 'Simulate seller response',
-                    style: KsnButtonStyle.outlined,
-                    height: 44,
-                    onPressed: busy ? null : () => _simulate(offer!),
+                  const SizedBox(height: 4),
+                  Text(
+                    "The listing's advisor will accept, counter, or decline this offer. The outcome appears here as soon as they respond.",
+                    style: KsnText.labelSm.variant,
                   ),
                 ],
               ],
@@ -1085,7 +1064,7 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
           ],
           const SizedBox(height: 16),
           Text(
-            'Offers are saved to your account. In this prototype, seller responses are simulated and no real seller is notified.',
+            "Offers are saved to your account and sent to the listing's advisor. You'll be notified when the advisor responds.",
             style: KsnText.labelSm.variant,
           ),
         ],

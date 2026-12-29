@@ -9,8 +9,10 @@ String _rawMessage(Object? error) {
 
 const _viewingCodes = {
   'SLOT_TAKEN': 'That time was just taken. Please pick another slot.',
+  'INVALID_SLOT': 'Pick one of the available visit times.',
   'DATE_OUT_OF_WINDOW': 'Pick a date within the next 75 days.',
   'DATE_CLOSED': 'Advisors do not hold visits on Sundays.',
+  'LISTING_NOT_FOUND': 'This listing is no longer available.',
   'INVALID_STATE': 'This visit can no longer be changed.',
   'VIEWING_NOT_FOUND': 'We could not find that visit.',
   'NAME_REQUIRED': 'Please enter your name.',
@@ -26,13 +28,24 @@ const _messageCodes = {
 };
 
 const _offerCodes = {
+  'AGENT_ACCESS_REQUIRED': 'Only active KSN advisors can respond to offers.',
+  'INVALID_ACTION': 'That offer action is not supported.',
+  'INVALID_COUNTER':
+      'Enter a counteroffer at or above the buyer’s offer and no more than 120% of the asking price.',
+  'RESERVATION_ACTIVE':
+      'This listing has an active reservation from another buyer. Resolve it before accepting or releasing this offer.',
+  'LISTING_RESERVED':
+      'This parcel is already reserved and is not accepting new offers.',
+  'LISTING_UNDER_OFFER':
+      'This parcel is already under an accepted offer.',
+  'INVALID_STATE': 'This offer can no longer be changed.',
   'OFFER_ALREADY_ACTIVE':
       'This parcel already has an active offer from another buyer.',
   'OFFER_TOO_HIGH': 'Your offer cannot exceed 120% of the asking price.',
   'CANNOT_OFFER_OWN_LISTING': 'You cannot make an offer on your own listing.',
   'INVALID_AMOUNT': 'Enter an offer of at least ₱100,000.',
   'INVALID_TERMS': 'Choose how you plan to pay.',
-  'INVALID_MESSAGE': 'Keep your note to the seller under 400 characters.',
+  'INVALID_MESSAGE': 'Keep your note under 400 characters.',
   'INVALID_NAME': 'Enter the name for this offer.',
   'INVALID_EMAIL': 'Enter a valid email address.',
   'INVALID_PHONE': 'Enter a valid phone number.',
@@ -47,6 +60,12 @@ const _offerCodes = {
 };
 
 const _reservationCodes = {
+  'AGENT_ACCESS_REQUIRED': 'Only active KSN advisors can manage reservations.',
+  'ADVISOR_ONLY': 'Only the listing’s advisor can advance a reservation.',
+  'INVALID_ACTION': 'That reservation action is not supported.',
+  'LISTING_RESERVED': 'This parcel is already reserved.',
+  'LISTING_UNDER_OFFER': 'This parcel is already under an accepted offer.',
+  'RESERVATION_ACTIVE': 'This reservation is still active.',
   'RESERVATION_ALREADY_ACTIVE':
       'This parcel already has an active reservation.',
   'CANNOT_RESERVE_OWN_LISTING': 'You cannot reserve your own listing.',
@@ -75,6 +94,8 @@ const _agentListingCodes = {
   'INVALID_STATUS_TRANSITION': 'That status change is not allowed.',
   'INVALID_STATUS': 'That status is not allowed.',
   'LISTING_NOT_FOUND': 'We could not find that listing.',
+  'LISTING_CREATE_CONFLICT':
+      'We could not create your listing because of a title conflict. Please try again.',
   'LISTING_NOT_DRAFT':
       'Only drafts can be deleted. Pause or mark the listing sold instead.',
 };
@@ -98,7 +119,7 @@ const _agentServicesCodes = {
   'UNAUTHENTICATED': 'Please sign in to manage agent services.',
   'AGENT_ACCESS_REQUIRED':
       'Only active KSN advisors have a services workspace.',
-  'ADMIN_REQUIRED': 'Only KSN admins can review verification.',
+  'ADMIN_REQUIRED': 'Only KSN admins can review this.',
   'VERIFICATION_LOCKED':
       'Your verification is locked while it is under review.',
   'VERIFICATION_INCOMPLETE':
@@ -112,7 +133,10 @@ const _agentServicesCodes = {
   'INVOICE_NOT_FOUND': 'We could not find that invoice.',
   'INVALID_PACKAGE': 'Choose a valid boost package.',
   'BOOST_ALREADY_ACTIVE': 'This listing already has an active boost.',
+  'BOOST_REQUEST_OPEN':
+      'This listing already has a payment request awaiting confirmation. Complete or cancel it first.',
   'BOOST_NOT_FOUND': 'We could not find that boost.',
+  'INVALID_RESPONSE': 'Choose whether to approve or reject.',
   'LISTING_NOT_FOUND': 'Choose one of your live listings to boost.',
 };
 

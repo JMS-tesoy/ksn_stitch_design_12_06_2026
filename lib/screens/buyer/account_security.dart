@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../auth/auth_controller.dart';
-import '../../auth/auth_errors.dart';
 import '../../auth/auth_policy.dart';
 import '../../auth/auth_service.dart';
 import '../../router/navigation.dart';
@@ -43,10 +42,6 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
       _error = null;
       _success = null;
     });
-    if (isProtectedDemoEmail(email)) {
-      setState(() => _error = 'Demo account passwords are fixed.');
-      return;
-    }
     if (_current.text.isEmpty) {
       setState(() => _error = 'Enter your current password.');
       return;
@@ -178,8 +173,7 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
         ),
       );
     }
-    final demo = isProtectedDemoEmail(profile.email);
-    final fieldsEnabled = !demo && !_busy;
+    final fieldsEnabled = !_busy;
     return KsnPage(
       title: 'Account security',
       onBack: () => ksnPop(context),
@@ -236,14 +230,6 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
           ],
           Text('Change password', style: KsnText.headlineSm),
           const SizedBox(height: 8),
-          if (demo) ...[
-            const KsnNotice(
-              message:
-                  'Demo account passwords are fixed so the shared demo login keeps working. Create your own account to test password changes.',
-              tone: KsnNoticeTone.info,
-            ),
-            const SizedBox(height: 12),
-          ],
           KsnTextField(
             key: const ValueKey('current-password'),
             controller: _current,
@@ -274,14 +260,12 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
               onPressed: () => setState(() => _obscure = !_obscure),
             ),
           ),
-          if (!demo) ...[
-            const SizedBox(height: 12),
-            KsnPasswordRequirements(
-              password: _newPassword.text,
-              email: profile.email,
-              name: profile.name,
-            ),
-          ],
+          const SizedBox(height: 12),
+          KsnPasswordRequirements(
+            password: _newPassword.text,
+            email: profile.email,
+            name: profile.name,
+          ),
           const SizedBox(height: 12),
           KsnTextField(
             key: const ValueKey('security-confirm-password'),
@@ -295,7 +279,7 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
           const SizedBox(height: 16),
           KsnButton(
             label: _busy ? 'Updating…' : 'Update password',
-            onPressed: demo || _busy
+            onPressed: _busy
                 ? null
                 : () => _changePassword(profile.email, profile.name),
           ),
@@ -316,19 +300,11 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
             style: KsnText.bodyMd.variant,
           ),
           const SizedBox(height: 12),
-          if (demo) ...[
-            const KsnNotice(
-              message:
-                  'Demo accounts cannot be deleted so the prototype stays available for everyone.',
-              tone: KsnNoticeTone.info,
-            ),
-            const SizedBox(height: 12),
-          ],
           KsnButton(
             label: _deleting ? 'Deleting…' : 'Delete account',
             style: KsnButtonStyle.outlined,
             icon: Icons.delete_outline,
-            onPressed: (demo || _deleting) ? null : _confirmDelete,
+            onPressed: _deleting ? null : _confirmDelete,
           ),
           const SizedBox(height: 24),
         ],

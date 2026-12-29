@@ -285,7 +285,6 @@ class SupabaseAuthService implements AuthService {
   @override
   Future<void> requestPasswordReset(String email) async {
     final normalized = normalizeEmail(email);
-    if (isProtectedDemoEmail(normalized)) return;
     try {
       await _client.auth.resetPasswordForEmail(
         normalized,
@@ -299,7 +298,6 @@ class SupabaseAuthService implements AuthService {
   @override
   Future<void> resendConfirmation(String email) async {
     final normalized = normalizeEmail(email);
-    if (isProtectedDemoEmail(normalized)) return;
     try {
       await _client.auth.resend(
         type: OtpType.signup,
@@ -341,9 +339,6 @@ class SupabaseAuthService implements AuthService {
     required String currentPassword,
     required String newPassword,
   }) async {
-    if (isProtectedDemoEmail(email)) {
-      throw const AuthFailure('Demo account passwords are fixed.');
-    }
     try {
       await _client.auth.signInWithPassword(
         email: normalizeEmail(email),

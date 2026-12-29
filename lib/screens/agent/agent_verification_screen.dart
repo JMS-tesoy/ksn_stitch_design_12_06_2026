@@ -150,7 +150,7 @@ class _AgentVerificationScreenState
                       Text('Required documents', style: KsnText.headlineSm),
                       const SizedBox(height: 2),
                       Text(
-                        'Mark each document you have ready. Files are not uploaded in this prototype.',
+                        'Mark each document you have ready. Files are not uploaded yet; KSN admins review your checklist before verification is granted.',
                         style: KsnText.labelMd.variant,
                       ),
                     ],
@@ -171,7 +171,7 @@ class _AgentVerificationScreenState
               ),
             const SizedBox(height: 8),
             Text(
-              'Prototype verification — "attached" is a saved flag on your account, no file is uploaded yet, and KSN admins review the flagged documents before verification is granted.',
+              'Verification is review-based — "attached" records that you have the document ready on your account. No file is uploaded yet; KSN admins review your flagged documents before verification is granted.',
               style: KsnText.labelSm.variant,
             ),
             if (profile != null) ...[

@@ -10,7 +10,9 @@ import '../config/supabase_config.dart';
 import '../screens/agent/agent_billing_screen.dart';
 import '../screens/agent/agent_boost_screen.dart';
 import '../screens/agent/agent_leads_screen.dart';
+import '../screens/agent/agent_offers_screen.dart';
 import '../screens/agent/agent_profile_screen.dart';
+import '../screens/agent/agent_reservations_screen.dart';
 import '../screens/agent/agent_screens.dart';
 import '../screens/agent/agent_verification_screen.dart';
 import '../screens/agent/agent_visits_screen.dart';
@@ -342,6 +344,8 @@ GoRouter createAppRouter(
     ),
     _r('/agent/verification', (c, s) => const AgentVerificationScreen()),
     _r('/agent/visits', (c, s) => const AgentVisitsScreen()),
+    _r('/agent/offers', (c, s) => const AgentOffersScreen()),
+    _r('/agent/reservations', (c, s) => const AgentReservationsScreen()),
     _r('/agent/profile', (c, s) => const AgentProfileScreen()),
     _r('/agent/billing', (c, s) => const AgentBillingScreen()),
   ],
