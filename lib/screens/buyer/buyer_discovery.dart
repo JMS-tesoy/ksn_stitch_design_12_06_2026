@@ -1230,19 +1230,76 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
-  int _tab = 0;
+  static const _filters = <(String, String)>[
+    ('all', 'All'),
+    ('unread', 'Unread'),
+    ('visit', 'Visits'),
+    ('listing', 'Listings'),
+    ('message', 'Messages'),
+    ('system', 'System'),
+  ];
 
-  IconData _iconFor(String type) {
+  String _filter = 'all';
+
+  static String _categoryOf(String type) {
     final t = type.toLowerCase();
-    if (t.contains('price')) return Icons.trending_down;
     if (t.contains('visit') || t.contains('viewing') || t.contains('schedule')) {
-      return Icons.event_available_outlined;
+      return 'visit';
     }
     if (t.contains('message') || t.contains('inquiry') || t.contains('chat')) {
-      return Icons.chat_bubble_outline;
+      return 'message';
     }
-    if (t.contains('listing')) return Icons.notifications_active_outlined;
-    return Icons.notifications_none;
+    if (t.contains('listing') ||
+        t.contains('offer') ||
+        t.contains('reservation') ||
+        t.contains('price')) {
+      return 'listing';
+    }
+    return 'system';
+  }
+
+  static String _labelOf(String type) {
+    switch (_categoryOf(type)) {
+      case 'visit':
+        return 'Visit';
+      case 'listing':
+        return 'Listing';
+      case 'message':
+        return 'Message';
+      default:
+        return 'System';
+    }
+  }
+
+  static IconData _iconFor(String type) {
+    switch (_categoryOf(type)) {
+      case 'visit':
+        return Icons.event_available_outlined;
+      case 'listing':
+        return Icons.local_offer_outlined;
+      case 'message':
+        return Icons.chat_bubble_outline;
+      default:
+        return Icons.verified_user_outlined;
+    }
+  }
+
+  bool _matches(AppNotification n) {
+    switch (_filter) {
+      case 'all':
+        return true;
+      case 'unread':
+        return !n.read;
+      default:
+        return _categoryOf(n.type) == _filter;
+    }
+  }
+
+  String get _emptyCopy {
+    if (_filter == 'all') return 'No notifications yet.';
+    if (_filter == 'unread') return 'You are all caught up.';
+    final label = _filters.firstWhere((f) => f.$1 == _filter).$2;
+    return 'No ${label.toLowerCase()} updates.';
   }
 
   Future<void> _open(AppNotification n) async {
@@ -1257,9 +1314,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final async = ref.watch(notificationsProvider);
     final all = async.valueOrNull ?? const <AppNotification>[];
     final unread = ref.watch(unreadNotificationsProvider);
-    final shown = _tab == 0
-        ? all
-        : all.where((n) => !n.read).toList();
+    final counts = <String, int>{
+      'all': all.length,
+      'unread': unread,
+      for (final f in _filters.skip(2))
+        f.$1: all.where((n) => _categoryOf(n.type) == f.$1).length,
+    };
+    final shown = all.where(_matches).toList();
 
     return KsnPage(
       title: 'Notifications',
@@ -1279,12 +1340,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ),
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: KsnTabBarLite(
-              tabs: ['All (${all.length})', 'Unread ($unread)'],
-              index: _tab,
-              onChanged: (i) => setState(() => _tab = i),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Row(
+              children: [
+                for (final f in _filters) ...[
+                  KsnChip(
+                    '${f.$2} (${counts[f.$1]})',
+                    compact: true,
+                    selected: _filter == f.$1,
+                    onTap: () => setState(() => _filter = f.$1),
+                  ),
+                  if (f != _filters.last) const SizedBox(width: 8),
+                ],
+              ],
             ),
           ),
           Expanded(
@@ -1300,9 +1370,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               data: (_) {
                 if (shown.isEmpty) {
                   return KsnEmptyView(
-                    message: _tab == 0
-                        ? 'No notifications yet.'
-                        : 'You are all caught up.',
+                    message: _emptyCopy,
                     icon: Icons.notifications_none,
                   );
                 }
@@ -1358,7 +1426,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      relativeTimeLabel(n.createdAt),
+                                      '${_labelOf(n.type)} · ${relativeTimeLabel(n.createdAt)}',
                                       style: KsnText.labelSm.colored(
                                         KsnColors.outline,
                                       ),

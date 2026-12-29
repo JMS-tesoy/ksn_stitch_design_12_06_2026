@@ -1479,6 +1479,118 @@ void main() {
     });
   });
 
+  group('notification filters', () {
+    FakeNotificationsRepository sample() => FakeNotificationsRepository([
+      const AppNotification(
+        id: 'f-visit',
+        type: 'visit',
+        title: 'Visit confirmed',
+        body: 'Your visit is confirmed.',
+        createdAt: '2026-12-23T01:00:00Z',
+        read: false,
+      ),
+      const AppNotification(
+        id: 'f-listing',
+        type: 'listing',
+        title: 'Offer received',
+        body: 'An offer arrived on your lot.',
+        createdAt: '2026-12-23T00:30:00Z',
+        read: true,
+      ),
+      const AppNotification(
+        id: 'f-message',
+        type: 'message',
+        title: 'New reply',
+        body: 'The advisor replied to your inquiry.',
+        createdAt: '2026-12-22T23:00:00Z',
+        read: true,
+      ),
+      const AppNotification(
+        id: 'f-system',
+        type: 'system',
+        title: 'Verification update',
+        body: 'Your documents were reviewed.',
+        createdAt: '2026-12-22T22:00:00Z',
+        read: false,
+      ),
+    ]);
+
+    testWidgets('type chips show counts and filter the list', (tester) async {
+      final container = await _container(
+        agent: false,
+        notifications: sample(),
+      );
+      await _preload(container, agent: false);
+      await _pump(tester, container, '/notifications');
+
+      for (final chip in [
+        'All (4)',
+        'Unread (2)',
+        'Visits (1)',
+        'Listings (1)',
+        'Messages (1)',
+        'System (1)',
+      ]) {
+        expect(find.text(chip), findsOneWidget, reason: chip);
+      }
+      expect(find.text('Visit confirmed'), findsOneWidget);
+      expect(find.text('Offer received'), findsOneWidget);
+      expect(find.text('New reply'), findsOneWidget);
+      expect(find.text('Verification update'), findsOneWidget);
+
+      await _tap(tester, find.text('Visits (1)'));
+      expect(find.text('Visit confirmed'), findsOneWidget);
+      expect(find.text('Offer received'), findsNothing);
+      expect(find.text('New reply'), findsNothing);
+      expect(find.text('Verification update'), findsNothing);
+
+      await _tap(tester, find.text('Unread (2)'));
+      expect(find.text('Visit confirmed'), findsOneWidget);
+      expect(find.text('Verification update'), findsOneWidget);
+      expect(find.text('Offer received'), findsNothing);
+      expect(find.text('New reply'), findsNothing);
+
+      await _tap(tester, find.text('Messages (1)'));
+      expect(find.text('New reply'), findsOneWidget);
+      expect(find.text('Visit confirmed'), findsNothing);
+
+      await _tap(tester, find.text('Listings (1)'));
+      expect(find.text('Offer received'), findsOneWidget);
+      expect(find.text('New reply'), findsNothing);
+
+      await _tap(tester, find.text('System (1)'));
+      expect(find.text('Verification update'), findsOneWidget);
+      expect(find.text('Offer received'), findsNothing);
+
+      await _tap(tester, find.text('All (4)'));
+      expect(find.text('Visit confirmed'), findsOneWidget);
+      expect(find.text('Offer received'), findsOneWidget);
+    });
+
+    testWidgets('empty type chip shows its empty copy', (tester) async {
+      final container = await _container(
+        agent: false,
+        notifications: FakeNotificationsRepository([
+          const AppNotification(
+            id: 'e-visit',
+            type: 'visit',
+            title: 'Visit confirmed',
+            body: 'Your visit is confirmed.',
+            createdAt: '2026-12-23T01:00:00Z',
+            read: false,
+          ),
+        ]),
+      );
+      await _preload(container, agent: false);
+      await _pump(tester, container, '/notifications');
+
+      expect(find.text('Messages (0)'), findsOneWidget);
+      await _tap(tester, find.text('Messages (0)'));
+      expect(find.text('No messages updates.'), findsOneWidget);
+      expect(find.text('Visit confirmed'), findsNothing);
+    });
+  });
+
   group('narrow layout', () {
     testWidgets('agent screens fit narrow screens with larger text', (
       tester,
