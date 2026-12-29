@@ -224,26 +224,61 @@ Map<String, int> leadStatusCounts(List<AgentLead> leads) {
   return counts;
 }
 
+class AgentVerificationFile {
+  const AgentVerificationFile({
+    required this.name,
+    required this.path,
+    this.uploadedAt,
+  });
+
+  final String name, path;
+  final String? uploadedAt;
+
+  static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
+
+  factory AgentVerificationFile.fromRow(Map<String, dynamic> row) {
+    final name = _s(row['original_name']).trim();
+    final uploaded = _s(row['uploaded_at']).trim();
+    return AgentVerificationFile(
+      name: name.isEmpty ? 'Uploaded document' : name,
+      path: _s(row['storage_path']).trim(),
+      uploadedAt: uploaded.isEmpty ? null : uploaded,
+    );
+  }
+}
+
 class AgentVerification {
   const AgentVerification({
     required this.status,
     required this.documents,
+    this.files = const {},
     this.submittedAt,
     this.reviewedAt,
+    this.reviewNote,
   });
 
   final String status;
   final Map<String, bool> documents;
-  final String? submittedAt, reviewedAt;
+  final Map<String, AgentVerificationFile> files;
+  final String? submittedAt, reviewedAt, reviewNote;
 
   factory AgentVerification.initial() => const AgentVerification(
     status: 'action_required',
     documents: {'identity': false, 'license': false, 'authority': false},
   );
 
-  factory AgentVerification.fromRow(Map<String, dynamic> row) {
+  factory AgentVerification.fromRow(
+    Map<String, dynamic> row, {
+    List<Map<String, dynamic>> docs = const [],
+  }) {
     String? stamp(dynamic v) =>
-        v is String && v.trim().isNotEmpty ? v : null;
+        v is String && v.trim().isNotEmpty ? v.trim() : null;
+    final files = <String, AgentVerificationFile>{};
+    for (final doc in docs) {
+      final id = doc['doc']?.toString() ?? '';
+      final file = AgentVerificationFile.fromRow(doc);
+      if (id.isNotEmpty && file.path.isNotEmpty) files[id] = file;
+    }
     return AgentVerification(
       status: row['status']?.toString() ?? 'action_required',
       documents: {
@@ -251,13 +286,21 @@ class AgentVerification {
         'license': row['doc_license'] == true,
         'authority': row['doc_authority'] == true,
       },
+      files: files,
       submittedAt: stamp(row['submitted_at']),
       reviewedAt: stamp(row['reviewed_at']),
+      reviewNote: stamp(row['review_note']),
     );
   }
 
   bool attached(String docId) => documents[docId] == true;
+  bool hasFile(String docId) => files.containsKey(docId);
+  AgentVerificationFile? fileFor(String docId) => files[docId];
 }
+
+const String kVerificationBucket = 'verification-docs';
+const int kVerificationDocMaxBytes = 5 * 1024 * 1024;
+const String kVerificationDocHint = 'JPEG, PNG, WebP, or PDF, up to 5 MB.';
 
 const List<({String id, String label, String description})> kVerificationDocs =
     [
@@ -284,13 +327,12 @@ const List<({String id, String label, String description})> kVerificationDocs =
 const Map<String, ({String label, String note})> kVerificationStatusMeta = {
   'action_required': (
     label: 'Action needed',
-    note:
-        'Mark the remaining documents as attached, then submit for KSN review.',
+    note: 'Upload the remaining documents, then submit for KSN review.',
   ),
   'in_review': (
     label: 'In review',
     note:
-        'Your submission is saved to your account and is waiting for a KSN admin to review it.',
+        'Your documents are submitted and waiting for a KSN admin to review them.',
   ),
   'verified': (
     label: 'Verified',
@@ -689,7 +731,7 @@ class AgentServicesState {
   BillingPlan get plan => planById(planId);
 
   int get missingDocCount =>
-      kVerificationDocs.where((doc) => !verification.attached(doc.id)).length;
+      kVerificationDocs.where((doc) => !verification.hasFile(doc.id)).length;
 
   Set<String> get boostedListingIds => {
     for (final boost in boosts)

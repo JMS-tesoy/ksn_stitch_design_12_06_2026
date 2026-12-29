@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/repo_errors.dart';
@@ -99,15 +101,55 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
   AgentServicesState _current() =>
       state.valueOrNull ?? AgentServicesState.initial();
 
-  Future<AgentVerification> toggleDocument(String docId) async {
+  Future<AgentVerification> uploadDocument(
+    String docId, {
+    required Uint8List bytes,
+    required String fileName,
+    required String mime,
+    required String extension,
+  }) async {
+    final userId = ref.read(authUserIdProvider);
+    if (userId == null) {
+      throw const KsnActionException('Please sign in to manage agent services.');
+    }
     final repo = ref.read(agentServicesRepositoryProvider);
+    final current = _current();
     final AgentVerification verification;
     try {
-      verification = await repo.toggleDocument(docId);
+      verification = await repo.uploadVerificationDocument(
+        uid: userId,
+        docId: docId,
+        bytes: bytes,
+        fileName: fileName,
+        mime: mime,
+        extension: extension,
+        previousPath: current.verification.fileFor(docId)?.path,
+      );
     } catch (error) {
       throw KsnActionException(agentServicesErrorMessage(error));
     }
-    state = AsyncData(_current().copyWith(verification: verification));
+    state = AsyncData(current.copyWith(verification: verification));
+    return verification;
+  }
+
+  Future<AgentVerification> removeDocument(String docId) async {
+    final userId = ref.read(authUserIdProvider);
+    if (userId == null) {
+      throw const KsnActionException('Please sign in to manage agent services.');
+    }
+    final repo = ref.read(agentServicesRepositoryProvider);
+    final current = _current();
+    final AgentVerification verification;
+    try {
+      verification = await repo.removeVerificationDocument(
+        uid: userId,
+        docId: docId,
+        previousPath: current.verification.fileFor(docId)?.path,
+      );
+    } catch (error) {
+      throw KsnActionException(agentServicesErrorMessage(error));
+    }
+    state = AsyncData(current.copyWith(verification: verification));
     return verification;
   }
 

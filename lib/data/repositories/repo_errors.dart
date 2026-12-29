@@ -123,7 +123,17 @@ const _agentServicesCodes = {
   'VERIFICATION_LOCKED':
       'Your verification is locked while it is under review.',
   'VERIFICATION_INCOMPLETE':
-      'Mark all three documents as attached before submitting.',
+      'Upload all three documents before submitting for review.',
+  'VERIFICATION_PATH_NOT_OWNED':
+      'We could not attach that document. Upload it again from your account.',
+  'VERIFICATION_OBJECT_NOT_FOUND':
+      'We could not attach that document. Upload it again from your account.',
+  'VERIFICATION_OBJECT_INVALID':
+      'We could not attach that document. Upload it again from your account.',
+  'VERIFICATION_UPLOAD_TOO_LARGE':
+      'That file is larger than the 5 MB upload limit.',
+  'VERIFICATION_UPLOAD_FAILED':
+      'We could not upload that document. Check your connection and try again.',
   'INVALID_DOCUMENT': 'That document type is not recognised.',
   'INVALID_STATE': 'This item can no longer be changed in its current state.',
   'INVALID_PLAN': 'Choose a valid plan.',

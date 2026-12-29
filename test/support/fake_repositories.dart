@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_applications_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_leads_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_listings_repository.dart';
@@ -9,6 +11,7 @@ import 'package:ksn_stitch_design_12_06_2026/data/repositories/notifications_rep
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/offers_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/reservations_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/viewings_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/verification_docs.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/agent_application.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/agent_services.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/listing.dart';
@@ -806,14 +809,30 @@ AgentVerification testVerification({
     'license': false,
     'authority': false,
   },
+  Map<String, AgentVerificationFile> files = const {},
   String? submittedAt,
   String? reviewedAt,
+  String? reviewNote,
 }) => AgentVerification(
   status: status,
   documents: documents,
+  files: files,
   submittedAt: submittedAt,
   reviewedAt: reviewedAt,
+  reviewNote: reviewNote,
 );
+
+Map<String, AgentVerificationFile> testVerificationFiles(
+  Iterable<String> docIds, {
+  String prefix = 'agent-1',
+}) => {
+  for (final id in docIds)
+    id: AgentVerificationFile(
+      name: '$id-document.pdf',
+      path: '$prefix/$id-0000-0000-0000-000000000000.pdf',
+      uploadedAt: '2026-12-23T06:00:00Z',
+    ),
+};
 
 AgentBilling testBilling({
   String planId = 'pro',
@@ -1113,7 +1132,8 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
   List<AgentBoostRequest> boostRequests;
   final List<String> log = [];
   Object? ensureError;
-  Object? toggleError;
+  Object? uploadError;
+  Object? removeError;
   Object? submitError;
   Object? planError;
   Object? submitInvoiceError;
@@ -1147,17 +1167,54 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
       List.of(boostRequests);
 
   @override
-  Future<AgentVerification> toggleDocument(String docId) async {
-    log.add('toggle:$docId');
-    final error = toggleError;
+  Future<AgentVerification> uploadVerificationDocument({
+    required String uid,
+    required String docId,
+    required Uint8List bytes,
+    required String fileName,
+    required String mime,
+    required String extension,
+    String? previousPath,
+  }) async {
+    log.add('upload:$docId');
+    final error = uploadError;
     if (error != null) throw error;
-    final docs = {...verification.documents};
-    docs[docId] = !(docs[docId] ?? false);
+    final trimmed = fileName.trim();
+    final name = trimmed.length > 160 ? trimmed.substring(0, 160) : trimmed;
     verification = testVerification(
       status: verification.status,
-      documents: docs,
+      documents: {...verification.documents, docId: true},
+      files: {
+        ...verification.files,
+        docId: AgentVerificationFile(
+          name: name.isEmpty ? 'Uploaded document' : name,
+          path: newVerificationDocPath(uid, extension),
+          uploadedAt: '2026-12-23T06:00:00Z',
+        ),
+      },
       submittedAt: verification.submittedAt,
       reviewedAt: verification.reviewedAt,
+      reviewNote: verification.reviewNote,
+    );
+    return verification;
+  }
+
+  @override
+  Future<AgentVerification> removeVerificationDocument({
+    required String uid,
+    required String docId,
+    String? previousPath,
+  }) async {
+    log.add('remove:$docId');
+    final error = removeError;
+    if (error != null) throw error;
+    verification = testVerification(
+      status: verification.status,
+      documents: {...verification.documents, docId: false},
+      files: {...verification.files}..remove(docId),
+      submittedAt: verification.submittedAt,
+      reviewedAt: verification.reviewedAt,
+      reviewNote: verification.reviewNote,
     );
     return verification;
   }
@@ -1167,13 +1224,15 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
     log.add('submit');
     final error = submitError;
     if (error != null) throw error;
-    final allAttached = kVerificationDocs.every(
-      (doc) => verification.attached(doc.id),
+    final allUploaded = kVerificationDocs.every(
+      (doc) =>
+          verification.attached(doc.id) && verification.hasFile(doc.id),
     );
-    if (!allAttached) throw StateError('VERIFICATION_INCOMPLETE');
+    if (!allUploaded) throw StateError('VERIFICATION_INCOMPLETE');
     verification = testVerification(
       status: 'in_review',
       documents: verification.documents,
+      files: verification.files,
       submittedAt: '2026-12-23T06:00:00Z',
     );
     return verification;

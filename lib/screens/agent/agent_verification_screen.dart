@@ -6,6 +6,7 @@ import '../../auth/auth_controller.dart';
 import '../../auth/auth_models.dart';
 import '../../config/supabase_config.dart';
 import '../../data/schedule.dart';
+import '../../data/verification_docs.dart';
 import '../../models/agent_services.dart';
 import '../../router/navigation.dart';
 import '../../state/agent_services_providers.dart';
@@ -22,8 +23,18 @@ import 'agent_common.dart';
   _ => (bg: KsnColors.secondaryContainer, fg: KsnColors.onSecondaryContainer),
 };
 
+String _docLabel(String docId) {
+  for (final doc in kVerificationDocs) {
+    if (doc.id == docId) return doc.label;
+  }
+  return 'Document';
+}
+
 class AgentVerificationScreen extends ConsumerStatefulWidget {
-  const AgentVerificationScreen({super.key});
+  const AgentVerificationScreen({super.key, this.pickDocument});
+
+  /// Overrides the native file picker in widget tests.
+  final Future<VerificationDocPick?> Function()? pickDocument;
 
   @override
   ConsumerState<AgentVerificationScreen> createState() =>
@@ -51,11 +62,52 @@ class _AgentVerificationScreenState
     }
   }
 
-  Future<void> _toggle(String docId) async {
+  Future<void> _upload(String docId) async {
+    if (_busy != null) return;
+    final picker = widget.pickDocument ?? pickVerificationDocument;
+    final VerificationDocPick? pick;
+    try {
+      pick = await picker();
+    } catch (_) {
+      if (mounted) {
+        showKsnToast(context, 'We could not open your files. Please try again.');
+      }
+      return;
+    }
+    if (pick == null || !mounted || _busy != null) return;
+    final problem = verificationDocPickError(pick);
+    if (problem != null) {
+      showKsnToast(context, problem);
+      return;
+    }
+    final detected = detectVerificationDocMime(pick.bytes)!;
+    setState(() => _busy = docId);
+    try {
+      await ref
+          .read(agentServicesProvider.notifier)
+          .uploadDocument(
+            docId,
+            bytes: pick.bytes,
+            fileName: pick.name,
+            mime: detected.mime,
+            extension: detected.extension,
+          );
+      if (!mounted) return;
+      showKsnToast(context, '${_docLabel(docId)} uploaded.');
+    } catch (error) {
+      if (mounted) showKsnToast(context, agentActionError(error));
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<void> _remove(String docId) async {
     if (_busy != null) return;
     setState(() => _busy = docId);
     try {
-      await ref.read(agentServicesProvider.notifier).toggleDocument(docId);
+      await ref.read(agentServicesProvider.notifier).removeDocument(docId);
+      if (!mounted) return;
+      showKsnToast(context, '${_docLabel(docId)} removed.');
     } catch (error) {
       if (mounted) showKsnToast(context, agentActionError(error));
     } finally {
@@ -81,12 +133,13 @@ class _AgentVerificationScreenState
     final locked = verification.status != 'action_required';
     final submitted = verification.submittedAt?.trim() ?? '';
     final reviewed = verification.reviewedAt?.trim() ?? '';
+    final reviewNote = verification.reviewNote?.trim() ?? '';
 
     final docTag = verification.status == 'verified'
         ? 'Verified'
         : verification.status == 'in_review'
         ? 'Submitted'
-        : 'Marked as attached';
+        : 'Uploaded';
 
     return KsnPage(
       title: 'Verification',
@@ -117,7 +170,7 @@ class _AgentVerificationScreenState
           ),
           const SizedBox(height: 8),
           Text(
-            'Mark each document as attached, submit it to KSN, and follow the review from your account.',
+            'Upload each document, submit it to KSN, and follow the review from your account.',
             style: KsnText.bodyMd.variant,
           ),
           const SizedBox(height: 12),
@@ -138,6 +191,7 @@ class _AgentVerificationScreenState
               locked: locked,
               submitted: submitted,
               reviewed: reviewed,
+              reviewNote: reviewNote,
             ),
             const SizedBox(height: 22),
             Row(
@@ -150,7 +204,7 @@ class _AgentVerificationScreenState
                       Text('Required documents', style: KsnText.headlineSm),
                       const SizedBox(height: 2),
                       Text(
-                        'Mark each document you have ready. Files are not uploaded yet; KSN admins review your checklist before verification is granted.',
+                        'Upload clear copies of each document. Files are stored privately and reviewed only by KSN admins. $kVerificationDocHint',
                         style: KsnText.labelMd.variant,
                       ),
                     ],
@@ -158,7 +212,7 @@ class _AgentVerificationScreenState
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '$attachedCount of ${kVerificationDocs.length} attached',
+                  '$attachedCount of ${kVerificationDocs.length} uploaded',
                   style: KsnText.labelMd.variant,
                 ),
               ],
@@ -167,11 +221,16 @@ class _AgentVerificationScreenState
             for (final doc in kVerificationDocs)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: _docRow(doc, verification.attached(doc.id), locked, docTag),
+                child: _docRow(
+                  doc,
+                  verification.fileFor(doc.id),
+                  locked,
+                  docTag,
+                ),
               ),
             const SizedBox(height: 8),
             Text(
-              'Verification is review-based — "attached" records that you have the document ready on your account. No file is uploaded yet; KSN admins review your flagged documents before verification is granted.',
+              'Documents are stored in private, account-scoped storage. Only you and KSN admins can view them, and uploads lock while a submission is under review or once verified.',
               style: KsnText.labelSm.variant,
             ),
             if (profile != null) ...[
@@ -191,7 +250,7 @@ class _AgentVerificationScreenState
                   ),
                   const SizedBox(height: 10),
                   for (final item in const [
-                    'Mark each document as attached, then submit for review.',
+                    'Upload each document, then submit for review.',
                     'A KSN admin approves your submission or asks for changes.',
                     'Your status is saved to your account and shown on the workspace strip.',
                   ])
@@ -233,6 +292,7 @@ class _AgentVerificationScreenState
     required bool locked,
     required String submitted,
     required String reviewed,
+    required String reviewNote,
   }) {
     final verified = verification.status == 'verified';
     final icon = verified
@@ -320,7 +380,7 @@ class _AgentVerificationScreenState
                       style: KsnText.headlineSm.tabular,
                     ),
                     Text(
-                      'ATTACHED',
+                      'UPLOADED',
                       style: KsnText.labelSm.variant.weight(FontWeight.w700),
                     ),
                   ],
@@ -328,6 +388,53 @@ class _AgentVerificationScreenState
               ),
             ],
           ),
+          if (!verified &&
+              verification.status == 'action_required' &&
+              reviewNote.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: KsnColors.secondaryContainer,
+                borderRadius: BorderRadius.circular(KsnRadius.md),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.rate_review_outlined,
+                      size: 18,
+                      color: KsnColors.onSecondaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Changes requested by KSN review',
+                          style: KsnText.labelMd.colored(
+                            KsnColors.onSecondaryContainer,
+                          ).weight(FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          reviewNote,
+                          style: KsnText.labelMd.colored(
+                            KsnColors.onSecondaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (verification.status == 'action_required') ...[
             const SizedBox(height: 14),
             const KsnDivider(),
@@ -349,8 +456,8 @@ class _AgentVerificationScreenState
             const SizedBox(height: 12),
             Text(
               missingDocCount == 0
-                  ? 'All documents are marked as attached. Ready to submit for review.'
-                  : 'Attach $missingDocCount more ${missingDocCount == 1 ? 'document' : 'documents'} to submit for review.',
+                  ? 'All documents are uploaded. Ready to submit for review.'
+                  : 'Upload $missingDocCount more ${missingDocCount == 1 ? 'document' : 'documents'} to submit for review.',
               style: KsnText.labelMd.variant,
             ),
             const SizedBox(height: 10),
@@ -391,10 +498,12 @@ class _AgentVerificationScreenState
 
   Widget _docRow(
     ({String id, String label, String description}) doc,
-    bool attached,
+    AgentVerificationFile? file,
     bool locked,
     String tag,
   ) {
+    final attached = file != null;
+    final working = _busy == doc.id;
     final iconBox = Container(
       width: 40,
       height: 40,
@@ -416,22 +525,50 @@ class _AgentVerificationScreenState
         Text(doc.label, style: KsnText.labelLg.weight(FontWeight.w700)),
         const SizedBox(height: 2),
         Text(doc.description, style: KsnText.labelMd.variant),
-        if (attached) ...[
+        if (file != null) ...[
           const SizedBox(height: 6),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.attach_file,
-                size: 13,
-                color: KsnColors.primary,
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.upload_file_outlined,
+                  size: 13,
+                  color: KsnColors.primary,
+                ),
               ),
               const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  tag,
-                  style: KsnText.labelSm
-                      .colored(KsnColors.primary)
-                      .weight(FontWeight.w600),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      file.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: KsnText.labelSm
+                          .colored(KsnColors.primary)
+                          .weight(FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: KsnColors.primaryContainer,
+                        borderRadius: BorderRadius.circular(KsnRadius.full),
+                      ),
+                      child: Text(
+                        tag,
+                        style: KsnText.labelSm
+                            .colored(KsnColors.onPrimaryContainer)
+                            .weight(FontWeight.w700),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -444,18 +581,49 @@ class _AgentVerificationScreenState
       padding: const EdgeInsets.all(14),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final stackAction = !locked && constraints.maxWidth < 340;
-          Widget? action;
+          final stackAction = !locked && constraints.maxWidth < 420;
+          final uploadButton = KsnButton(
+            label: working ? 'Uploading…' : (attached ? 'Replace' : 'Upload'),
+            icon: working ? null : Icons.upload_outlined,
+            style: attached
+                ? KsnButtonStyle.outlined
+                : KsnButtonStyle.primary,
+            height: 36,
+            expand: stackAction,
+            onPressed: _busy == null ? () => _upload(doc.id) : null,
+          );
+          final removeButton = attached
+              ? KsnButton(
+                  label: 'Remove',
+                  style: KsnButtonStyle.text,
+                  height: 36,
+                  expand: stackAction,
+                  onPressed: _busy == null ? () => _remove(doc.id) : null,
+                )
+              : null;
+          Widget? actions;
           if (!locked) {
-            action = KsnButton(
-              label: attached ? 'Remove' : 'Mark attached',
-              style: attached
-                  ? KsnButtonStyle.text
-                  : KsnButtonStyle.outlined,
-              height: 36,
-              expand: stackAction,
-              onPressed: _busy == null ? () => _toggle(doc.id) : null,
-            );
+            actions = stackAction
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      uploadButton,
+                      if (removeButton != null) ...[
+                        const SizedBox(height: 6),
+                        removeButton,
+                      ],
+                    ],
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      uploadButton,
+                      if (removeButton != null) ...[
+                        const SizedBox(width: 4),
+                        removeButton,
+                      ],
+                    ],
+                  );
           }
           final summary = Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -463,16 +631,16 @@ class _AgentVerificationScreenState
               iconBox,
               const SizedBox(width: 12),
               Expanded(child: details),
-              if (action != null && !stackAction) ...[
+              if (actions != null && !stackAction) ...[
                 const SizedBox(width: 8),
-                action,
+                actions,
               ],
             ],
           );
           if (!stackAction) return summary;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [summary, const SizedBox(height: 10), action!],
+            children: [summary, const SizedBox(height: 10), actions!],
           );
         },
       ),

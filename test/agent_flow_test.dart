@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ksn_stitch_design_12_06_2026/auth/auth_controller.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/verification_docs.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/listing.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/models.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/negotiation.dart';
@@ -1001,62 +1004,194 @@ void main() {
   });
 
   group('agent services', () {
-    testWidgets('verification gates submit until every document is attached', (
+    testWidgets(
+      'verification uploads, replaces and removes documents before submit',
+      (tester) async {
+        final services = FakeAgentServicesRepository();
+        final container = await _container(agentServices: services);
+        await _preload(container);
+        final pdf = Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46, 0x2D]);
+        final picks = <VerificationDocPick?>[];
+        await _pumpScreen(
+          tester,
+          container,
+          AgentVerificationScreen(
+            pickDocument: () async =>
+                picks.isEmpty ? null : picks.removeAt(0),
+          ),
+          size: const Size(390 * 3, 2600 * 3),
+          textScale: 1,
+        );
+
+        expect(find.text('Action needed'), findsOneWidget);
+        expect(find.text('Finish your verification'), findsOneWidget);
+        expect(
+          find.text('Upload 3 more documents to submit for review.'),
+          findsOneWidget,
+        );
+        expect(find.text('0 of 3 uploaded'), findsOneWidget);
+        expect(_buttonEnabled(tester, 'Submit for review'), isFalse);
+        expect(find.widgetWithText(KsnButton, 'Upload'), findsNWidgets(3));
+        expect(find.widgetWithText(KsnButton, 'Remove'), findsNothing);
+
+        // Cancelling the picker leaves the checklist untouched.
+        await _tap(tester, find.widgetWithText(KsnButton, 'Upload').first);
+        expect(services.log, ['ensure']);
+        expect(find.text('0 of 3 uploaded'), findsOneWidget);
+
+        picks.add(VerificationDocPick(bytes: pdf, name: 'passport.pdf'));
+        await _tap(tester, find.widgetWithText(KsnButton, 'Upload').first);
+        expect(services.log, contains('upload:identity'));
+        expect(find.text('1 of 3 uploaded'), findsOneWidget);
+        expect(find.text('passport.pdf'), findsOneWidget);
+        expect(find.text('Government ID uploaded.'), findsOneWidget);
+        expect(
+          find.text('Upload 2 more documents to submit for review.'),
+          findsOneWidget,
+        );
+        expect(_buttonEnabled(tester, 'Submit for review'), isFalse);
+
+        // Unsupported files are rejected before any upload call.
+        picks.add(
+          VerificationDocPick(
+            bytes: Uint8List.fromList(const [0x00, 0x01]),
+            name: 'notes.txt',
+          ),
+        );
+        await _tap(tester, find.widgetWithText(KsnButton, 'Upload').first);
+        expect(
+          find.text('Choose a JPEG, PNG, WebP, or PDF document.'),
+          findsOneWidget,
+        );
+        expect(find.text('1 of 3 uploaded'), findsOneWidget);
+        expect(services.log.where((e) => e.startsWith('upload:')).length, 1);
+
+        picks.add(VerificationDocPick(bytes: pdf, name: 'passport-v2.pdf'));
+        await _tap(tester, find.widgetWithText(KsnButton, 'Replace').first);
+        expect(find.text('passport-v2.pdf'), findsOneWidget);
+        expect(find.text('passport.pdf'), findsNothing);
+        expect(services.log.where((e) => e == 'upload:identity').length, 2);
+
+        picks.add(VerificationDocPick(bytes: pdf, name: 'prc-licence.pdf'));
+        await _tap(tester, find.widgetWithText(KsnButton, 'Upload').first);
+        picks.add(
+          VerificationDocPick(bytes: pdf, name: 'seller-authority.pdf'),
+        );
+        await _tap(tester, find.widgetWithText(KsnButton, 'Upload').first);
+        expect(services.log, containsAll(['upload:license', 'upload:authority']));
+        expect(find.text('3 of 3 uploaded'), findsOneWidget);
+        expect(find.widgetWithText(KsnButton, 'Upload'), findsNothing);
+        expect(find.widgetWithText(KsnButton, 'Replace'), findsNWidgets(3));
+        expect(find.widgetWithText(KsnButton, 'Remove'), findsNWidgets(3));
+        expect(
+          find.text('All documents are uploaded. Ready to submit for review.'),
+          findsOneWidget,
+        );
+        expect(_buttonEnabled(tester, 'Submit for review'), isTrue);
+
+        await _tap(tester, find.widgetWithText(KsnButton, 'Remove').last);
+        expect(services.log, contains('remove:authority'));
+        expect(find.text('2 of 3 uploaded'), findsOneWidget);
+        expect(
+          find.text('Upload 1 more document to submit for review.'),
+          findsOneWidget,
+        );
+        expect(_buttonEnabled(tester, 'Submit for review'), isFalse);
+
+        picks.add(
+          VerificationDocPick(bytes: pdf, name: 'authority-signed.pdf'),
+        );
+        await _tap(tester, find.widgetWithText(KsnButton, 'Upload'));
+        expect(find.text('3 of 3 uploaded'), findsOneWidget);
+
+        await _tap(
+          tester,
+          find.widgetWithText(KsnButton, 'Submit for review'),
+        );
+        expect(services.log.last, 'submit');
+        expect(find.text('Submitted for review'), findsOneWidget);
+        expect(find.text('In review'), findsOneWidget);
+        expect(find.widgetWithText(KsnButton, 'Submit for review'), findsNothing);
+        expect(find.widgetWithText(KsnButton, 'Upload'), findsNothing);
+        expect(find.widgetWithText(KsnButton, 'Replace'), findsNothing);
+        expect(find.widgetWithText(KsnButton, 'Remove'), findsNothing);
+      },
+    );
+
+    testWidgets('verification shows the review note after changes are requested', (
       tester,
     ) async {
-      final services = FakeAgentServicesRepository();
+      final services = FakeAgentServicesRepository(
+        verification: testVerification(
+          status: 'action_required',
+          documents: const {
+            'identity': true,
+            'license': false,
+            'authority': false,
+          },
+          files: testVerificationFiles(const ['identity']),
+          reviewedAt: '2026-12-24T03:00:00Z',
+          reviewNote: 'The licence photo is blurry. Upload a clearer copy.',
+        ),
+      );
       final container = await _container(agentServices: services);
       await _preload(container);
-      await _pump(tester, container, '/agent/verification');
-
-      expect(find.text('Verification'), findsOneWidget);
-      expect(find.text('Action needed'), findsOneWidget);
-      expect(find.text('Finish your verification'), findsOneWidget);
-      expect(
-        find.text('Attach 3 more documents to submit for review.'),
-        findsOneWidget,
-      );
-      expect(find.text('0 of 3 attached'), findsOneWidget);
-      expect(_buttonEnabled(tester, 'Submit for review'), isFalse);
-
-      await _tap(tester, find.widgetWithText(KsnButton, 'Mark attached').first);
-      expect(services.log, contains('toggle:identity'));
-      expect(find.text('1 of 3 attached'), findsOneWidget);
-      expect(
-        find.text('Attach 2 more documents to submit for review.'),
-        findsOneWidget,
-      );
-      expect(_buttonEnabled(tester, 'Submit for review'), isFalse);
-
-      await _tap(tester, find.widgetWithText(KsnButton, 'Mark attached').first);
-      expect(services.log, contains('toggle:license'));
-      expect(find.text('2 of 3 attached'), findsOneWidget);
-      expect(
-        find.text('Attach 1 more document to submit for review.'),
-        findsOneWidget,
-      );
-
-      await _tap(tester, find.widgetWithText(KsnButton, 'Mark attached'));
-      expect(services.log, contains('toggle:authority'));
-      expect(find.text('3 of 3 attached'), findsOneWidget);
-      expect(
-        find.text(
-          'All documents are marked as attached. Ready to submit for review.',
-        ),
-        findsOneWidget,
-      );
-      expect(_buttonEnabled(tester, 'Submit for review'), isTrue);
-
-      await _tap(
+      await _pumpScreen(
         tester,
-        find.widgetWithText(KsnButton, 'Submit for review'),
+        container,
+        const AgentVerificationScreen(),
+        size: const Size(390 * 3, 2600 * 3),
+        textScale: 1,
       );
-      expect(services.log.last, 'submit');
-      expect(find.text('Submitted for review'), findsOneWidget);
+
+      expect(find.text('Changes requested by KSN review'), findsOneWidget);
+      expect(
+        find.text('The licence photo is blurry. Upload a clearer copy.'),
+        findsOneWidget,
+      );
+      expect(find.text('1 of 3 uploaded'), findsOneWidget);
+      expect(find.text('identity-document.pdf'), findsOneWidget);
+      expect(find.widgetWithText(KsnButton, 'Replace'), findsOneWidget);
+      expect(find.widgetWithText(KsnButton, 'Upload'), findsNWidgets(2));
+      expect(_buttonEnabled(tester, 'Submit for review'), isFalse);
+    });
+
+    testWidgets('verification hides upload controls once submitted', (
+      tester,
+    ) async {
+      final services = FakeAgentServicesRepository(
+        verification: testVerification(
+          status: 'in_review',
+          documents: const {
+            'identity': true,
+            'license': true,
+            'authority': true,
+          },
+          files: testVerificationFiles(const [
+            'identity',
+            'license',
+            'authority',
+          ]),
+          submittedAt: '2026-12-23T06:00:00Z',
+        ),
+      );
+      final container = await _container(agentServices: services);
+      await _preload(container);
+      await _pumpScreen(
+        tester,
+        container,
+        const AgentVerificationScreen(),
+        size: const Size(390 * 3, 2600 * 3),
+        textScale: 1,
+      );
+
       expect(find.text('In review'), findsOneWidget);
-      expect(find.widgetWithText(KsnButton, 'Submit for review'), findsNothing);
-      expect(find.widgetWithText(KsnButton, 'Mark attached'), findsNothing);
+      expect(find.text('Submitted for review'), findsOneWidget);
+      expect(find.widgetWithText(KsnButton, 'Upload'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Replace'), findsNothing);
       expect(find.widgetWithText(KsnButton, 'Remove'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Submit for review'), findsNothing);
+      expect(find.text('Submitted'), findsNWidgets(3));
     });
 
     testWidgets('billing switches cycle and plan', (tester) async {

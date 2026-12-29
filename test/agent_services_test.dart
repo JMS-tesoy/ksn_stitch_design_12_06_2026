@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ksn_stitch_design_12_06_2026/auth/auth_controller.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_listings_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/repo_errors.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/schedule.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/verification_docs.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/agent_services.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/listing.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/models.dart';
@@ -301,6 +304,117 @@ void main() {
       );
       expect(kVerificationStatusMeta['in_review']!.label, 'In review');
       expect(kVerificationStatusMeta['verified']!.label, 'Verified');
+
+      final withDocs = AgentVerification.fromRow(
+        {
+          'status': 'action_required',
+          'doc_identity': true,
+          'doc_license': false,
+          'doc_authority': false,
+          'review_note': '  Upload a clearer ID photo.  ',
+        },
+        docs: const [
+          {
+            'doc': 'identity',
+            'storage_path': 'agent-1/11111111-1111-4111-8111-111111111111.jpg',
+            'original_name': 'passport.jpg',
+            'uploaded_at': '2026-12-23T06:00:00Z',
+          },
+          {
+            'doc': 'license',
+            'storage_path': '',
+            'original_name': 'ignored.pdf',
+          },
+        ],
+      );
+      expect(withDocs.hasFile('identity'), isTrue);
+      expect(withDocs.hasFile('license'), isFalse);
+      expect(withDocs.fileFor('identity')?.name, 'passport.jpg');
+      expect(
+        withDocs.fileFor('identity')?.path,
+        'agent-1/11111111-1111-4111-8111-111111111111.jpg',
+      );
+      expect(withDocs.reviewNote, 'Upload a clearer ID photo.');
+
+      final fallback = AgentVerificationFile.fromRow({
+        'storage_path': 'agent-1/x.pdf',
+        'original_name': '   ',
+      });
+      expect(fallback.name, 'Uploaded document');
+      expect(fallback.uploadedAt, isNull);
+    });
+
+    test('verification document sniffing and validation', () {
+      ({String mime, String extension})? sniff(List<int> bytes) =>
+          detectVerificationDocMime(Uint8List.fromList(bytes));
+
+      expect(sniff([0xFF, 0xD8, 0xFF, 0xE0])?.mime, 'image/jpeg');
+      expect(sniff([0xFF, 0xD8, 0xFF, 0xE0])?.extension, 'jpg');
+      expect(
+        sniff([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])?.mime,
+        'image/png',
+      );
+      expect(
+        sniff([
+          0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42,
+          0x50,
+        ])?.mime,
+        'image/webp',
+      );
+      expect(sniff([0x25, 0x50, 0x44, 0x46, 0x2D])?.mime, 'application/pdf');
+      expect(sniff([0x25, 0x50, 0x44, 0x46, 0x2D])?.extension, 'pdf');
+      expect(sniff([0x00, 0x01, 0x02]), isNull);
+
+      expect(
+        verificationDocPickError(
+          VerificationDocPick(bytes: Uint8List(0), name: 'empty.pdf'),
+        ),
+        'That file is empty. Choose a JPEG, PNG, WebP, or PDF document.',
+      );
+      expect(
+        verificationDocPickError(
+          VerificationDocPick(
+            bytes: Uint8List(kVerificationDocMaxBytes + 1)..[0] = 0x25,
+            name: 'huge.pdf',
+          ),
+        ),
+        'That file is larger than 5 MB. Choose a smaller document.',
+      );
+      expect(
+        verificationDocPickError(
+          VerificationDocPick(
+            bytes: Uint8List.fromList(const [0x00, 0x01]),
+            name: 'notes.txt',
+          ),
+        ),
+        'Choose a JPEG, PNG, WebP, or PDF document.',
+      );
+      expect(
+        verificationDocPickError(
+          VerificationDocPick(
+            bytes: Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46]),
+            name: 'authority.pdf',
+          ),
+        ),
+        isNull,
+      );
+
+      const owner = '11111111-1111-4111-8111-111111111111';
+      final path = newVerificationDocPath(owner.toUpperCase(), 'pdf');
+      expect(path, startsWith('$owner/'));
+      expect(path, endsWith('.pdf'));
+      expect(isOwnVerificationDocPath(path, owner), isTrue);
+      expect(
+        isOwnVerificationDocPath(
+          path,
+          '22222222-2222-4222-8222-222222222222',
+        ),
+        isFalse,
+      );
+      expect(
+        isOwnVerificationDocPath('$owner/not-a-uuid.pdf', owner),
+        isFalse,
+      );
     });
 
     test('billing plans price monthly and annual (10 months)', () {
@@ -472,6 +586,7 @@ void main() {
             'license': true,
             'authority': false,
           },
+          files: testVerificationFiles(const ['identity', 'license']),
         ),
         boosts: [
           testBoost(id: 'BST-2001', listingId: 'KSN01', status: 'active'),
@@ -544,7 +659,7 @@ void main() {
       );
       expect(
         agentServicesErrorMessage(StateError('VERIFICATION_INCOMPLETE')),
-        'Mark all three documents as attached before submitting.',
+        'Upload all three documents before submitting for review.',
       );
       expect(
         agentServicesErrorMessage(const KsnActionException('shown as is')),
@@ -913,6 +1028,11 @@ void main() {
               'license': true,
               'authority': true,
             },
+            files: testVerificationFiles(const [
+              'identity',
+              'license',
+              'authority',
+            ]),
             submittedAt: '2026-12-23T06:00:00Z',
           ),
           billing: testBilling(planId: 'brokerage', cycle: 'annual'),
@@ -955,7 +1075,7 @@ void main() {
       expect(state.planId, 'starter');
     });
 
-    test('toggles documents and submits complete verification', () async {
+    test('uploads documents, removes one, and submits complete verification', () async {
       final s = await _setup();
       await s.container.read(agentServicesProvider.future);
       final notifier = s.container.read(agentServicesProvider.notifier);
@@ -966,29 +1086,97 @@ void main() {
           isA<KsnActionException>().having(
             (e) => e.message,
             'message',
-            'Mark all three documents as attached before submitting.',
+            'Upload all three documents before submitting for review.',
           ),
         ),
       );
 
+      final bytes = Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46, 0x2D]);
       for (final doc in kVerificationDocs) {
-        await notifier.toggleDocument(doc.id);
+        await notifier.uploadDocument(
+          doc.id,
+          bytes: bytes,
+          fileName: '${doc.id}.pdf',
+          mime: 'application/pdf',
+          extension: 'pdf',
+        );
       }
       expect(
         s.container.read(agentServicesProvider).valueOrNull!.missingDocCount,
         0,
       );
+      final uploaded = s.container
+          .read(agentServicesProvider)
+          .valueOrNull!
+          .verification
+          .fileFor('identity');
+      expect(uploaded?.name, 'identity.pdf');
+      expect(uploaded?.path, startsWith('agent-1/'));
+
+      await notifier.removeDocument('authority');
+      expect(
+        s.container.read(agentServicesProvider).valueOrNull!.missingDocCount,
+        1,
+      );
+      await notifier.uploadDocument(
+        'authority',
+        bytes: bytes,
+        fileName: 'seller-authority.pdf',
+        mime: 'application/pdf',
+        extension: 'pdf',
+      );
       final submitted = await notifier.submitVerification();
       expect(submitted.status, 'in_review');
       expect(submitted.submittedAt, isNotNull);
+      expect(submitted.files.keys, containsAll(['identity', 'license', 'authority']));
       expect(s.services.log, [
         'ensure',
         'submit',
-        'toggle:identity',
-        'toggle:license',
-        'toggle:authority',
+        'upload:identity',
+        'upload:license',
+        'upload:authority',
+        'remove:authority',
+        'upload:authority',
         'submit',
       ]);
+    });
+
+    test('upload and remove failures surface mapped messages', () async {
+      final s = await _setup();
+      await s.container.read(agentServicesProvider.future);
+      final notifier = s.container.read(agentServicesProvider.notifier);
+      final bytes = Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46]);
+
+      s.services.uploadError = StateError('VERIFICATION_LOCKED');
+      await expectLater(
+        notifier.uploadDocument(
+          'identity',
+          bytes: bytes,
+          fileName: 'id.pdf',
+          mime: 'application/pdf',
+          extension: 'pdf',
+        ),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Your verification is locked while it is under review.',
+          ),
+        ),
+      );
+
+      s.services.uploadError = null;
+      s.services.removeError = StateError('VERIFICATION_LOCKED');
+      await expectLater(
+        notifier.removeDocument('identity'),
+        throwsA(
+          isA<KsnActionException>().having(
+            (e) => e.message,
+            'message',
+            'Your verification is locked while it is under review.',
+          ),
+        ),
+      );
     });
 
     test(

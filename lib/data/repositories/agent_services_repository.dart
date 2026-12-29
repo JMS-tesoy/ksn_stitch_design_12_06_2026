@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:supabase/supabase.dart';
 
 import '../../models/agent_services.dart';
+import '../verification_docs.dart';
 
 class AgentServicesRepository {
   AgentServicesRepository(this.client);
@@ -12,6 +15,28 @@ class AgentServicesRepository {
     await c.rpc('ensure_agent_services');
   }
 
+  Future<List<Map<String, dynamic>>> _fetchVerificationDocs(
+    SupabaseClient c,
+  ) async {
+    try {
+      final rows = await c.from('agent_verification_docs').select('*');
+      return [
+        for (final row in rows as List) Map<String, dynamic>.from(row as Map),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _removeVerificationObject(String ownerId, String path) async {
+    final c = client;
+    if (c == null) return;
+    if (!isOwnVerificationDocPath(path, ownerId)) return;
+    try {
+      await c.storage.from(kVerificationBucket).remove([path]);
+    } catch (_) {}
+  }
+
   Future<AgentVerification?> fetchVerification() async {
     final c = client;
     if (c == null) return null;
@@ -20,7 +45,8 @@ class AgentServicesRepository {
         .select('*')
         .maybeSingle();
     if (row == null) return null;
-    return AgentVerification.fromRow(Map<String, dynamic>.from(row));
+    final docs = await _fetchVerificationDocs(c);
+    return AgentVerification.fromRow(Map<String, dynamic>.from(row), docs: docs);
   }
 
   Future<AgentBilling?> fetchBilling() async {
@@ -75,14 +101,78 @@ class AgentServicesRepository {
         .toList();
   }
 
-  Future<AgentVerification> toggleDocument(String docId) async {
+  Future<AgentVerification> uploadVerificationDocument({
+    required String uid,
+    required String docId,
+    required Uint8List bytes,
+    required String fileName,
+    required String mime,
+    required String extension,
+    String? previousPath,
+  }) async {
+    final c = client;
+    if (c == null) throw StateError('Supabase is not configured.');
+    final path = newVerificationDocPath(uid, extension);
+    try {
+      await c.storage
+          .from(kVerificationBucket)
+          .uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              cacheControl: '300',
+              contentType: mime,
+              upsert: false,
+            ),
+          );
+    } catch (error) {
+      final text = error.toString().toLowerCase();
+      if (text.contains('413') ||
+          text.contains('too large') ||
+          text.contains('maximum allowed size')) {
+        throw StateError('VERIFICATION_UPLOAD_TOO_LARGE');
+      }
+      throw StateError('VERIFICATION_UPLOAD_FAILED');
+    }
+    final trimmed = fileName.trim();
+    final name = trimmed.length > 160 ? trimmed.substring(0, 160) : trimmed;
+    final Map<String, dynamic> row;
+    try {
+      final data = await c.rpc(
+        'set_verification_document',
+        params: {'p_doc': docId, 'p_path': path, 'p_name': name},
+      );
+      row = Map<String, dynamic>.from(data as Map);
+    } catch (_) {
+      await _removeVerificationObject(uid, path);
+      rethrow;
+    }
+    if (previousPath != null && previousPath != path) {
+      await _removeVerificationObject(uid, previousPath);
+    }
+    final docs = await _fetchVerificationDocs(c);
+    return AgentVerification.fromRow(row, docs: docs);
+  }
+
+  Future<AgentVerification> removeVerificationDocument({
+    required String uid,
+    required String docId,
+    String? previousPath,
+  }) async {
     final c = client;
     if (c == null) throw StateError('Supabase is not configured.');
     final data = await c.rpc(
-      'toggle_verification_doc',
-      params: {'p_doc': docId},
+      'set_verification_document',
+      params: {'p_doc': docId, 'p_path': null, 'p_name': null},
     );
-    return AgentVerification.fromRow(Map<String, dynamic>.from(data as Map));
+    if (previousPath != null) {
+      await _removeVerificationObject(uid, previousPath);
+    }
+    final docs = await _fetchVerificationDocs(c);
+    return AgentVerification.fromRow(
+      Map<String, dynamic>.from(data as Map),
+      docs: docs,
+    );
   }
 
   Future<AgentVerification> submitVerification() async {
