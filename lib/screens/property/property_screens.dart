@@ -13,6 +13,7 @@ import '../../data/schedule.dart';
 import '../../data/visit_invite.dart';
 import '../../models/listing.dart';
 import '../../router/navigation.dart';
+import '../../state/compare_providers.dart';
 import '../../state/favorites_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/messages_providers.dart';
@@ -21,6 +22,7 @@ import '../../state/reservations_providers.dart';
 import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_live_map.dart';
+import '../../widgets/ksn_compare.dart';
 import '../../widgets/ksn_widgets.dart';
 import '../buyer/buyer_account.dart' show LotSummary;
 import '../buyer/buyer_discovery.dart' show toggleSavedLot;
@@ -115,6 +117,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
 
     final saved =
         ref.watch(favoritesProvider).valueOrNull?.contains(listing.id) ?? false;
+    final comparing = ref.watch(compareIdsProvider).contains(listing.id);
     final photos = listing.photoUrls;
     final activeReservation = ref.watch(
       activeReservationForListingProvider(listing.id),
@@ -300,9 +303,20 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                KsnButton(
+                  label: comparing ? 'Comparing' : 'Compare',
+                  icon: Icons.compare_arrows,
+                  style: comparing
+                      ? KsnButtonStyle.tonal
+                      : KsnButtonStyle.outlined,
+                  height: 46,
+                  onPressed: () => toggleCompareLot(context, ref, listing),
+                ),
               ],
             ),
           ),
+          const CompareTray(),
         ],
       ),
     );

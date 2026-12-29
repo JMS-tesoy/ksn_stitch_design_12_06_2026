@@ -152,6 +152,7 @@ GoRouter createAppRouter(
           : '/messages';
     }
     if (path == '/reservation-confirmed') return '/buyer/reservations';
+    if (path == '/compare') return '/compare-lots';
 
     final notice = auth.linkNotice;
     if (notice != null) {

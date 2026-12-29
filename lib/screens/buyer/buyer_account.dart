@@ -10,7 +10,6 @@ import '../../auth/auth_policy.dart';
 import '../../auth/auth_service.dart';
 import '../../auth/avatar_prep.dart';
 import '../../config/supabase_config.dart';
-import '../../data/mock_data.dart';
 import '../../data/repositories/repo_errors.dart';
 import '../../data/repositories/viewings_repository.dart';
 import '../../data/schedule.dart';
@@ -20,6 +19,7 @@ import '../../models/listing.dart';
 import '../../models/models.dart';
 import '../../router/navigation.dart';
 import '../../state/agent_application_providers.dart';
+import '../../state/compare_providers.dart';
 import '../../state/favorites_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/messages_providers.dart';
@@ -346,174 +346,361 @@ class _SavedCard extends ConsumerWidget {
 
 // ───────────────────────── Compare lots ─────────────────────────
 
-class CompareLotsScreen extends StatefulWidget {
-  const CompareLotsScreen({super.key});
-  @override
-  State<CompareLotsScreen> createState() => _CompareLotsScreenState();
+const double _compareLabelWidth = 112;
+const double _compareColumnWidth = 190;
+
+class _CompareRowSpec {
+  const _CompareRowSpec(this.label, this.value, {this.best, this.flag});
+  final String label;
+  final String Function(Listing) value;
+  final bool Function(Listing)? best;
+  final String? flag;
 }
 
-class _CompareLotsScreenState extends State<CompareLotsScreen> {
-  int _pair = 0;
-  static const _pairs = [
-    ('silay-500', 'bacolod-1200'),
-    ('silay-500', 'valencia-750'),
+String _listedOnLabel(String? raw) {
+  final d = DateTime.tryParse(raw ?? '');
+  if (d == null) return 'Not provided';
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
+  final local = d.toLocal();
+  return '${months[local.month - 1]} ${local.day}, ${local.year}';
+}
 
-  static const _extras = {
-    'silay-500': [
-      '18m cemented road',
-      'Water, Power, Fiber',
-      'Cash / Bank / Pag-IBIG',
-    ],
-    'bacolod-1200': [
-      '22m corner lot',
-      'Water, Power, Gated',
-      'Cash / Bank Loan',
-    ],
-    'valencia-750': ['Barangay road access', 'Water, Power', 'Cash / In-house'],
-  };
+class CompareLotsScreen extends ConsumerWidget {
+  const CompareLotsScreen({super.key});
+
+  static int? _perSqm(Listing l) => l.effectivePricePerSqm?.round();
+
+  void _remove(BuildContext context, WidgetRef ref, Listing l) {
+    ref.read(compareIdsProvider.notifier).remove(l.id);
+    showKsnToast(context, '${l.title} removed from compare.');
+  }
+
+  void _clear(BuildContext context, WidgetRef ref) {
+    ref.read(compareIdsProvider.notifier).clear();
+    showKsnToast(context, 'Comparison cleared.');
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final a = lotById(_pairs[_pair].$1), b = lotById(_pairs[_pair].$2);
-    final cheaper = a.pricePerSqm <= b.pricePerSqm ? a : b;
-    final rows = <(String, String, String)>[
-      (
-        'Price per sqm',
-        '${php(a.pricePerSqm)} / sqm${cheaper == a ? ' ✓' : ''}',
-        '${php(b.pricePerSqm)} / sqm${cheaper == b ? ' ✓' : ''}',
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(compareListingsProvider);
+    if (items.isEmpty) {
+      return KsnPage(
+        title: 'Compare lots',
+        onBack: () => ksnPop(context),
+        child: Column(
+          children: [
+            const SizedBox(height: 24),
+            const KsnEmptyView(
+              message:
+                  'Tap the compare icon on any listing to add it here. Compare up to four parcels at a time — your selection lasts for this session.',
+              icon: Icons.compare_arrows,
+            ),
+            KsnButton(
+              label: 'Browse listings',
+              onPressed: () => context.push('/results'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final showBests = items.length > 1;
+    int? lowestPrice;
+    int? lowestPerSqm;
+    double? largestArea;
+    if (showBests) {
+      for (final l in items) {
+        if (l.price != null &&
+            (lowestPrice == null || l.price! < lowestPrice)) {
+          lowestPrice = l.price;
+        }
+        final rate = _perSqm(l);
+        if (rate != null && (lowestPerSqm == null || rate < lowestPerSqm)) {
+          lowestPerSqm = rate;
+        }
+        if (largestArea == null || l.areaSqm > largestArea) {
+          largestArea = l.areaSqm;
+        }
+      }
+    }
+
+    final rows = <_CompareRowSpec>[
+      _CompareRowSpec(
+        'Asking price',
+        listingPrice,
+        best: (l) => l.price != null && l.price == lowestPrice,
+        flag: 'Lowest price',
       ),
-      (
-        'Title status',
-        a.titleStatus == TitleStatus.clean
-            ? 'Clean Title (TCT)'
-            : 'Tax Declaration',
-        b.titleStatus == TitleStatus.clean
-            ? 'Clean Title (TCT)'
-            : 'Tax Declaration',
+      _CompareRowSpec(
+        'Price per m²',
+        (l) {
+          final rate = _perSqm(l);
+          return rate == null ? 'Not provided' : '${php(rate)} / sqm';
+        },
+        best: (l) => _perSqm(l) != null && _perSqm(l) == lowestPerSqm,
+        flag: 'Best per m²',
       ),
-      ('Road frontage', _extras[a.id]![0], _extras[b.id]![0]),
-      ('Utilities', _extras[a.id]![1], _extras[b.id]![1]),
-      ('Payment options', _extras[a.id]![2], _extras[b.id]![2]),
+      _CompareRowSpec(
+        'Lot area',
+        (l) => sqm(l.areaSqm.round()),
+        best: (l) => l.areaSqm == largestArea,
+        flag: 'Largest',
+      ),
+      _CompareRowSpec('Property type', (l) => l.propertyType),
+      _CompareRowSpec(
+        'Verification',
+        (l) =>
+            l.titleStatus ??
+            (l.verificationStatus == 'needs_verification'
+                ? 'Needs verification'
+                : 'Verification not shown'),
+      ),
+      _CompareRowSpec(
+        'Access',
+        (l) => l.accessibility.isNotEmpty
+            ? l.accessibility.join(' · ')
+            : (l.roadAccess ?? 'Not provided'),
+      ),
+      _CompareRowSpec(
+        'Legal details',
+        (l) => l.legalDetails.isEmpty
+            ? 'Not provided'
+            : '${l.legalDetails.first}${l.legalDetails.length > 1 ? ' (+${l.legalDetails.length - 1} more)' : ''}',
+      ),
+      _CompareRowSpec(
+        'Payment terms',
+        (l) =>
+            l.paymentTerms.isNotEmpty ? l.paymentTerms.join(' · ') : 'Not provided',
+      ),
+      _CompareRowSpec('Listed on', (l) => _listedOnLabel(l.listedAt)),
+      _CompareRowSpec('Advisor', (l) => 'KSN advisory desk'),
     ];
+
     return KsnPage(
       title: 'Compare lots',
-      subtitle: '2 selected',
+      subtitle: '${items.length} of $kMaxCompare selected',
       onBack: () => ksnPop(context),
-      bottom: Row(
-        children: [
-          Expanded(
-            child: KsnButton(
-              label: 'Visit ${a.cityShort} lot',
-              style: KsnButtonStyle.outlined,
-              onPressed: () => context.push('/property/${a.id}/schedule-visit'),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: KsnButton(
-              label: 'Visit ${b.cityShort} lot',
-              onPressed: () => context.push('/property/${b.id}/schedule-visit'),
-            ),
-          ),
-        ],
+      trailing: TextButton(
+        onPressed: () => _clear(context, ref),
+        child: Text(
+          'Clear all',
+          style: KsnText.labelMd.colored(KsnColors.primary),
+        ),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < _pairs.length; i++)
-                KsnChip(
-                  ['Silay vs. Bacolod', 'Silay vs. Valencia'][i],
-                  selected: _pair == i,
-                  onTap: () => setState(() => _pair = i),
-                ),
-            ],
+          Text(
+            '${items.length} ${items.length == 1 ? 'parcel' : 'parcels'} compared',
+            style: KsnText.titleMd,
           ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(width: 0),
-              Expanded(child: _head(a)),
-              const SizedBox(width: 12),
-              Expanded(child: _head(b)),
-            ],
+          const SizedBox(height: 4),
+          Text(
+            'Best values are highlighted when two or more lots are selected.',
+            style: KsnText.labelMd.variant,
           ),
-          const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(KsnRadius.lg),
-              border: Border.all(color: KsnColors.outlineVariant),
+          if (items.length == 1) ...[
+            const SizedBox(height: 12),
+            const KsnNotice(
+              message: 'Add at least one more parcel to see them side by side.',
             ),
-            child: Column(
-              children: [
-                for (var i = 0; i < rows.length; i++) ...[
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    color: i.isEven ? KsnColors.surfaceLow : null,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          ],
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: _compareLabelWidth + _compareColumnWidth * items.length,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(KsnRadius.lg),
+                child: Table(
+                  defaultVerticalAlignment: TableCellVerticalAlignment.top,
+                  border: TableBorder.all(color: KsnColors.outlineVariant),
+                  columnWidths: {
+                    0: const FixedColumnWidth(_compareLabelWidth),
+                    for (var i = 0; i < items.length; i++)
+                      i + 1: const FixedColumnWidth(_compareColumnWidth),
+                  },
+                  children: [
+                    TableRow(
+                      decoration: const BoxDecoration(
+                        color: KsnColors.surfaceLow,
+                      ),
                       children: [
-                        Text(rows[i].$1, style: KsnText.labelSm.variant),
-                        const SizedBox(height: 4),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                rows[i].$2,
-                                style: KsnText.labelLg.tabular,
+                        Container(
+                          color: KsnColors.surfaceContainer,
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Parcel',
+                                style: KsnText.labelSm.colored(
+                                  KsnColors.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                rows[i].$3,
-                                style: KsnText.labelLg.tabular,
-                              ),
-                            ),
-                          ],
+                              const SizedBox(height: 4),
+                              Text('Details', style: KsnText.labelSm.variant),
+                            ],
+                          ),
                         ),
+                        for (final l in items) _headerCard(context, ref, l),
                       ],
                     ),
-                  ),
-                ],
-              ],
+                    for (final row in rows)
+                      TableRow(
+                        children: [
+                          Container(
+                            color: KsnColors.surfaceLow,
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              row.label,
+                              style: KsnText.labelSm.colored(
+                                KsnColors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          for (final l in items) _valueCell(l, row, showBests),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
+          const SizedBox(height: 12),
+          const KsnNotice(
+            message:
+                'Comparison reflects listing data only. Visit in person and verify title documents with your KSN advisor before making an offer.',
+          ),
+          if (items.length < kMaxCompare) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => context.push('/results'),
+                child: Text(
+                  'Add another parcel',
+                  style: KsnText.labelMd.colored(KsnColors.primary),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _head(LotListing l) => GestureDetector(
-    onTap: () => context.push('/property/${l.id}'),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AspectRatio(
-          aspectRatio: 4 / 3,
-          child: KsnImage(
-            l.cover,
-            radius: KsnRadius.md,
-            width: double.infinity,
+  Widget _headerCard(BuildContext context, WidgetRef ref, Listing l) =>
+      Container(
+        color: KsnColors.surface,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: KsnImage(
+                    l.cover,
+                    radius: KsnRadius.md,
+                    width: double.infinity,
+                  ),
+                ),
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: Semantics(
+                    button: true,
+                    label: 'Remove ${l.title} from compare',
+                    child: GestureDetector(
+                      key: ValueKey('compare-remove-${l.id}'),
+                      onTap: () => _remove(context, ref, l),
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: .92),
+                        ),
+                        child: const Icon(
+                          Icons.close,
+                          size: 16,
+                          color: KsnColors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l.propertyType.toUpperCase(),
+              style: KsnText.labelSm.colored(KsnColors.onSurfaceVariant),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 4),
+            GestureDetector(
+              onTap: () => context.push('/property/${l.id}'),
+              child: Text(l.title, style: KsnText.titleMd.copyWith(fontSize: 15)),
+            ),
+            const SizedBox(height: 2),
+            Text('${l.city}, ${l.province}', style: KsnText.labelSm.variant),
+            const SizedBox(height: 10),
+            KsnButton(
+              label: 'Request a visit',
+              height: 40,
+              onPressed: () =>
+                  context.push('/property/${l.id}/schedule-visit'),
+            ),
+            const SizedBox(height: 6),
+            KsnButton(
+              label: 'View listing',
+              style: KsnButtonStyle.outlined,
+              height: 40,
+              onPressed: () => context.push('/property/${l.id}'),
+            ),
+          ],
+        ),
+      );
+
+  Widget _valueCell(Listing l, _CompareRowSpec row, bool showBests) {
+    final highlighted = showBests && (row.best?.call(l) ?? false);
+    return Container(
+      color: highlighted
+          ? KsnColors.primaryContainer.withValues(alpha: .55)
+          : null,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            row.value(l),
+            style: KsnText.bodyMd.copyWith(fontWeight: FontWeight.w600),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${l.cityShort} · ${sqm(l.areaSqm)}',
-          style: KsnText.labelMd.variant,
-        ),
-        Text(
-          php(l.pricePhp),
-          style: KsnText.titleMd.tabular.colored(KsnColors.primary),
-        ),
-      ],
-    ),
-  );
+          if (highlighted && row.flag != null) ...[
+            const SizedBox(height: 6),
+            KsnPill(row.flag!),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 // ───────────────────────── Messages ─────────────────────────

@@ -9,6 +9,7 @@ import 'package:ksn_stitch_design_12_06_2026/router/app_router.dart';
 import 'package:ksn_stitch_design_12_06_2026/router/navigation.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_account.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_discovery.dart';
+import 'package:ksn_stitch_design_12_06_2026/state/compare_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/listings_providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/providers.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/visits_providers.dart';
@@ -704,5 +705,249 @@ void main() {
     await tester.tap(find.text('back'));
     await tester.pumpAndSettle();
     expect(find.text('agent home'), findsOneWidget);
+  });
+
+  group('compare', () {
+    testWidgets('shows an empty state without selections', (tester) async {
+      final container = await _container(
+        listings: FakeListingsRepository([testListing()]),
+      );
+      await _pumpApp(tester, container, '/compare-lots');
+
+      expect(find.text('Compare lots'), findsOneWidget);
+      expect(
+        find.textContaining('Tap the compare icon on any listing'),
+        findsOneWidget,
+      );
+      expect(find.text('Browse listings'), findsOneWidget);
+    });
+
+    testWidgets('/compare redirects to /compare-lots', (tester) async {
+      final container = await _container();
+      final router = await _pumpApp(tester, container, '/compare');
+      expect(_location(router), '/compare-lots');
+    });
+
+    testWidgets('compares real listings with best-value flags and removal', (
+      tester,
+    ) async {
+      final listings = [
+        testListing(
+          id: 'KSN01',
+          title: 'Bunga coastal lot',
+          price: 2500000,
+          areaSqm: 1000,
+          titleStatus: 'Clean Title (TCT)',
+          accessibility: const ['Cemented road'],
+          legalDetails: const ['TCT No. 123', 'Tax Declaration'],
+          paymentTerms: const ['Cash', 'Bank loan'],
+          listedAt: '2026-12-01T12:00:00Z',
+        ),
+        testListing(
+          id: 'KSN02',
+          slug: 'ksn02',
+          title: 'Talisay ridge lot',
+          price: 3000000,
+          areaSqm: 1500,
+          propertyType: 'Agricultural Lot',
+          verificationStatus: 'needs_verification',
+          roadAccess: 'Barangay road',
+          listedAt: null,
+        ),
+        testListing(
+          id: 'KSN03',
+          slug: 'ksn03',
+          title: 'Dumaguete corner lot',
+          price: 2000000,
+          areaSqm: 800,
+          titleStatus: 'Transfer Certificate of Title',
+          accessibility: const ['National highway'],
+          legalDetails: const ['TCT 456'],
+          paymentTerms: const ['Cash'],
+          listedAt: '2026-11-15T12:00:00Z',
+        ),
+      ];
+      final container = await _container(
+        listings: FakeListingsRepository(listings),
+      );
+      await container.read(listingsProvider.future);
+      final notifier = container.read(compareIdsProvider.notifier);
+      notifier.toggle('KSN01');
+      notifier.toggle('KSN02');
+      notifier.toggle('KSN03');
+      await _pumpApp(tester, container, '/compare-lots');
+
+      expect(find.text('3 of 4 selected'), findsOneWidget);
+      expect(find.text('3 parcels compared'), findsOneWidget);
+      for (final label in [
+        'Asking price',
+        'Price per m²',
+        'Lot area',
+        'Property type',
+        'Verification',
+        'Access',
+        'Legal details',
+        'Payment terms',
+        'Listed on',
+        'Advisor',
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      expect(find.text('Bunga coastal lot'), findsOneWidget);
+      expect(find.text('Talisay ridge lot'), findsOneWidget);
+      expect(find.text('Dumaguete corner lot'), findsOneWidget);
+      expect(find.text('₱2,000,000'), findsOneWidget);
+      expect(find.text('₱2,000 / sqm'), findsOneWidget);
+      expect(find.text('1,500 sqm'), findsOneWidget);
+      expect(find.text('Clean Title (TCT)'), findsOneWidget);
+      expect(find.text('Needs verification'), findsOneWidget);
+      expect(find.text('Cemented road'), findsOneWidget);
+      expect(find.text('Barangay road'), findsOneWidget);
+      expect(find.text('TCT No. 123 (+1 more)'), findsOneWidget);
+      expect(find.text('Cash · Bank loan'), findsOneWidget);
+      expect(find.text('Dec 1, 2026'), findsOneWidget);
+      expect(find.text('Nov 15, 2026'), findsOneWidget);
+      expect(find.text('Lowest price'), findsOneWidget);
+      expect(find.text('Best per m²'), findsOneWidget);
+      expect(find.text('Largest'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('compare-remove-KSN01')));
+      await tester.pump();
+      expect(container.read(compareIdsProvider), ['KSN02', 'KSN03']);
+      expect(find.text('2 of 4 selected'), findsOneWidget);
+      expect(find.text('Bunga coastal lot'), findsNothing);
+      expect(
+        find.text('Bunga coastal lot removed from compare.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Clear all'));
+      await tester.pump();
+      expect(container.read(compareIdsProvider), isEmpty);
+      expect(find.text('Browse listings'), findsOneWidget);
+    });
+
+    testWidgets('highlights every tie for best value', (tester) async {
+      final container = await _container(
+        listings: FakeListingsRepository([
+          testListing(id: 'KSN01', title: 'Alpha lot', price: 1000000),
+          testListing(
+            id: 'KSN02',
+            slug: 'ksn02',
+            title: 'Beta lot',
+            price: 1000000,
+          ),
+        ]),
+      );
+      await container.read(listingsProvider.future);
+      final notifier = container.read(compareIdsProvider.notifier);
+      notifier.toggle('KSN01');
+      notifier.toggle('KSN02');
+      await _pumpApp(tester, container, '/compare-lots');
+
+      expect(find.text('Lowest price'), findsNWidgets(2));
+      expect(find.text('Best per m²'), findsNWidgets(2));
+      expect(find.text('Largest'), findsNWidgets(2));
+    });
+
+    testWidgets('single selection explains how to add another parcel', (
+      tester,
+    ) async {
+      final container = await _container(
+        listings: FakeListingsRepository([testListing()]),
+      );
+      await container.read(listingsProvider.future);
+      container.read(compareIdsProvider.notifier).toggle('KSN01');
+      await _pumpApp(tester, container, '/compare-lots');
+
+      expect(find.text('1 of 4 selected'), findsOneWidget);
+      expect(
+        find.text('Add at least one more parcel to see them side by side.'),
+        findsOneWidget,
+      );
+      expect(find.text('Add another parcel'), findsOneWidget);
+      expect(find.text('Lowest price'), findsNothing);
+      expect(find.text('Best per m²'), findsNothing);
+      expect(find.text('Largest'), findsNothing);
+    });
+
+    testWidgets('listing cards toggle compare and reveal the tray', (
+      tester,
+    ) async {
+      final auth = FakeAuthService()
+        ..restoreProfile = testProfile(id: 'buyer-1');
+      final container = await _container(
+        auth: auth,
+        listings: FakeListingsRepository([
+          testListing(featured: true),
+          testListing(id: 'KSN02', slug: 'ksn02', title: 'Second lot'),
+        ]),
+      );
+      await container.read(listingsProvider.future);
+      await _pumpApp(tester, container, '/buyer/home');
+
+      expect(find.textContaining('selected'), findsNothing);
+      await tester.tap(find.byType(KsnCompareButton).first);
+      await tester.pump();
+      expect(container.read(compareIdsProvider), ['KSN01']);
+      expect(
+        find.text('Bunga coastal lot added to compare (1 of 4).'),
+        findsOneWidget,
+      );
+      expect(find.text('1 of 4 selected'), findsOneWidget);
+
+      await tester.tap(find.byType(KsnCompareButton).first);
+      await tester.pump();
+      expect(container.read(compareIdsProvider), isEmpty);
+      expect(find.text('1 of 4 selected'), findsNothing);
+    });
+
+    testWidgets('property detail toggles compare and explains a full compare', (
+      tester,
+    ) async {
+      final auth = FakeAuthService()
+        ..restoreProfile = testProfile(id: 'buyer-1');
+      final container = await _container(
+        auth: auth,
+        listings: FakeListingsRepository([
+          testListing(id: 'KSN01'),
+          testListing(
+            id: 'KSN02',
+            slug: 'ksn02',
+            title: 'Second lot',
+            price: 2000000,
+            areaSqm: 900,
+          ),
+        ]),
+      );
+      await container.read(listingsProvider.future);
+      await _pumpApp(tester, container, '/property/KSN01');
+
+      expect(find.text('Compare'), findsOneWidget);
+      await tester.tap(find.text('Compare'));
+      await tester.pump();
+      expect(container.read(compareIdsProvider), ['KSN01']);
+      expect(find.text('Comparing'), findsOneWidget);
+      expect(find.text('1 of 4 selected'), findsOneWidget);
+
+      await tester.tap(find.text('Comparing'));
+      await tester.pump();
+      expect(container.read(compareIdsProvider), isEmpty);
+      expect(find.text('1 of 4 selected'), findsNothing);
+      expect(find.text('Compare'), findsOneWidget);
+
+      final notifier = container.read(compareIdsProvider.notifier);
+      for (final id in ['a', 'b', 'c', 'd']) {
+        notifier.toggle(id);
+      }
+      await tester.pump();
+      await tester.tap(find.text('Compare'));
+      await tester.pump();
+      expect(container.read(compareIdsProvider), ['a', 'b', 'c', 'd']);
+      expect(
+        find.text('Compare holds 4 lots. Remove one to add another.'),
+        findsOneWidget,
+      );
+    });
   });
 }

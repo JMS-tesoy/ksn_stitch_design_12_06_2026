@@ -8,12 +8,14 @@ import '../../data/schedule.dart';
 import '../../models/listing.dart';
 import '../../models/models.dart';
 import '../../router/navigation.dart';
+import '../../state/compare_providers.dart';
 import '../../state/favorites_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/notifications_providers.dart';
 import '../../state/providers.dart';
 import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/ksn_compare.dart';
 import '../../widgets/ksn_live_map.dart';
 import '../../widgets/ksn_overlay.dart';
 import '../../widgets/ksn_widgets.dart';
@@ -47,6 +49,8 @@ Widget _lotCard(
   bool perSqm = false,
 }) {
   final saved = ref.watch(favoritesProvider).valueOrNull?.contains(l.id) ?? false;
+  final comparing =
+      ref.watch(compareIdsProvider).contains(l.id);
   return KsnLotCard(
     lot: l,
     width: width,
@@ -55,6 +59,8 @@ Widget _lotCard(
     saved: saved,
     onTap: () => context.push('/property/${l.id}'),
     onToggleSaved: () => toggleSavedLot(context, ref, l.id),
+    comparing: comparing,
+    onToggleCompare: () => toggleCompareLot(context, ref, l),
   );
 }
 
@@ -1107,6 +1113,7 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
               },
             ),
           ),
+          const CompareTray(),
         ],
       ),
     );

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../state/messages_providers.dart';
 import '../theme/app_theme.dart';
+import 'ksn_compare.dart';
 import 'ksn_widgets.dart';
 
 class DockItem {
@@ -128,27 +129,36 @@ class BuyerShell extends ConsumerWidget {
               bottom: 0,
               child: SafeArea(
                 top: false,
-                child: KsnFloatingDock(
-                  items: [
-                    const DockItem(Icons.home_outlined, 'Home'),
-                    const DockItem(Icons.map_outlined, 'Map'),
-                    const DockItem(Icons.favorite_border, 'Saved'),
-                    DockItem(
-                      Icons.chat_bubble_outline,
-                      'Messages',
-                      badge: unread,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CompareTray(),
+                    KsnFloatingDock(
+                      items: [
+                        const DockItem(Icons.home_outlined, 'Home'),
+                        const DockItem(Icons.map_outlined, 'Map'),
+                        const DockItem(Icons.favorite_border, 'Saved'),
+                        DockItem(
+                          Icons.chat_bubble_outline,
+                          'Messages',
+                          badge: unread,
+                        ),
+                        const DockItem(Icons.person_outline, 'Profile'),
+                      ],
+                      selected: branch == 3 ? 4 : branch,
+                      onSelect: (i) {
+                        if (i == 3) {
+                          context.push('/messages');
+                          return;
+                        }
+                        final b = i == 4 ? 3 : i;
+                        navigationShell.goBranch(
+                          b,
+                          initialLocation: b == branch,
+                        );
+                      },
                     ),
-                    const DockItem(Icons.person_outline, 'Profile'),
                   ],
-                  selected: branch == 3 ? 4 : branch,
-                  onSelect: (i) {
-                    if (i == 3) {
-                      context.push('/messages');
-                      return;
-                    }
-                    final b = i == 4 ? 3 : i;
-                    navigationShell.goBranch(b, initialLocation: b == branch);
-                  },
                 ),
               ),
             ),

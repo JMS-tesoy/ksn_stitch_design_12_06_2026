@@ -57,6 +57,12 @@ const _matrix = <_MatrixEntry>[
     _Persona.pendingAgent: _Outcome.stay,
     _Persona.activeAgent: _Outcome.stay,
   }),
+  _MatrixEntry('/compare-lots', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
   _MatrixEntry('/buyer/inquiries', {
     _Persona.signedOut: _Outcome.login,
     _Persona.buyer: _Outcome.stay,

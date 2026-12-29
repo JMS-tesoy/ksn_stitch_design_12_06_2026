@@ -989,6 +989,42 @@ class KsnFavoriteButton extends StatelessWidget {
   );
 }
 
+class KsnCompareButton extends StatelessWidget {
+  const KsnCompareButton({
+    super.key,
+    required this.comparing,
+    required this.onTap,
+    this.size = 36,
+  });
+  final bool comparing;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: comparing ? 'Remove from compare' : 'Compare',
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: comparing
+              ? KsnColors.primary
+              : Colors.white.withValues(alpha: .92),
+        ),
+        child: Icon(
+          Icons.compare_arrows,
+          size: 18,
+          color: comparing ? KsnColors.onPrimary : KsnColors.onSurface,
+        ),
+      ),
+    ),
+  );
+}
+
 /// Elevated lot card: photo header, price + area, location line.
 class KsnLotCard extends StatelessWidget {
   const KsnLotCard({
@@ -997,6 +1033,8 @@ class KsnLotCard extends StatelessWidget {
     required this.saved,
     required this.onTap,
     required this.onToggleSaved,
+    this.comparing = false,
+    this.onToggleCompare,
     this.width,
     this.aspect = 16 / 9,
     this.showPerSqm = false,
@@ -1005,6 +1043,8 @@ class KsnLotCard extends StatelessWidget {
   final Listing lot;
   final bool saved;
   final VoidCallback onTap, onToggleSaved;
+  final bool comparing;
+  final VoidCallback? onToggleCompare;
   final double? width;
   final double aspect;
   final bool showPerSqm;
@@ -1051,6 +1091,15 @@ class KsnLotCard extends StatelessWidget {
                       onTap: onToggleSaved,
                     ),
                   ),
+                  if (onToggleCompare != null)
+                    Positioned(
+                      right: 12,
+                      top: 56,
+                      child: KsnCompareButton(
+                        comparing: comparing,
+                        onTap: onToggleCompare!,
+                      ),
+                    ),
                 ],
               ),
             ),

@@ -56,6 +56,8 @@ String? notificationRoute(String? href) {
       return rest.isEmpty ? '/become-agent' : null;
     case 'messages':
       return rest.isEmpty ? target('/messages') : null;
+    case 'compare':
+      return rest.isEmpty ? '/compare-lots' : null;
     case 'agent':
       if (rest.isEmpty) return '/agent/dashboard';
       switch (rest.first) {
