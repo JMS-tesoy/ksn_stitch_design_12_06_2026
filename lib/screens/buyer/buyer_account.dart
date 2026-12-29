@@ -14,6 +14,7 @@ import '../../data/mock_data.dart';
 import '../../data/repositories/repo_errors.dart';
 import '../../data/repositories/viewings_repository.dart';
 import '../../data/schedule.dart';
+import '../../data/visit_invite.dart';
 import '../../models/agent_application.dart';
 import '../../models/listing.dart';
 import '../../models/models.dart';
@@ -2320,6 +2321,16 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
     );
   }
 
+  Future<void> _addToCalendar(Viewing v, Listing lot) async {
+    try {
+      await shareVisitInvite(lot, v);
+    } catch (_) {
+      if (mounted) {
+        showKsnToast(context, 'Unable to share the calendar invite.');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(visitsProvider);
@@ -2556,7 +2567,7 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (v.isActive)
+          if (v.isActive) ...[
             Row(
               children: [
                 Expanded(
@@ -2585,8 +2596,18 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
                   ),
                 ),
               ],
-            )
-          else
+            ),
+            if (lot != null) ...[
+              const SizedBox(height: 8),
+              KsnButton(
+                label: 'Add to calendar',
+                icon: Icons.calendar_month_outlined,
+                style: KsnButtonStyle.outlined,
+                height: 44,
+                onPressed: () => _addToCalendar(v, lot),
+              ),
+            ],
+          ] else
             Row(
               children: [
                 Expanded(

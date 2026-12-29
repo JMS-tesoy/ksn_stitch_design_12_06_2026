@@ -10,6 +10,7 @@ import '../../data/geo.dart';
 import '../../data/repositories/repo_errors.dart';
 import '../../data/repositories/viewings_repository.dart';
 import '../../data/schedule.dart';
+import '../../data/visit_invite.dart';
 import '../../models/listing.dart';
 import '../../router/navigation.dart';
 import '../../state/favorites_providers.dart';
@@ -2187,6 +2188,24 @@ class BookingConfirmationScreen extends ConsumerWidget {
                 label: 'Message $kAdvisoryDesk',
                 icon: Icons.chat_bubble_outline,
                 onPressed: () => context.push('/messages'),
+              ),
+              const SizedBox(height: 8),
+              KsnButton(
+                label: 'Add to calendar',
+                icon: Icons.calendar_month_outlined,
+                style: KsnButtonStyle.outlined,
+                onPressed: () async {
+                  try {
+                    await shareVisitInvite(listing, viewing!);
+                  } catch (_) {
+                    if (context.mounted) {
+                      showKsnToast(
+                        context,
+                        'Unable to share the calendar invite.',
+                      );
+                    }
+                  }
+                },
               ),
               const SizedBox(height: 8),
               KsnButton(
