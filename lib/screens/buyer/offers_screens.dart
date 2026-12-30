@@ -6,10 +6,12 @@ import 'package:go_router/go_router.dart';
 import '../../auth/auth_controller.dart';
 import '../../auth/auth_policy.dart';
 import '../../data/repositories/repo_errors.dart';
+import '../../data/schedule.dart';
 import '../../models/listing.dart';
 import '../../models/negotiation.dart';
 import '../../router/navigation.dart';
 import '../../state/listings_providers.dart';
+import '../../state/messages_providers.dart';
 import '../../state/offers_providers.dart';
 import '../../state/reservations_providers.dart';
 import '../../theme/app_theme.dart';
@@ -18,25 +20,26 @@ import 'buyer_account.dart' show LotSummary;
 import 'negotiation_common.dart';
 
 class OfferStatusBadge extends StatelessWidget {
-  const OfferStatusBadge(this.status, {super.key});
+  const OfferStatusBadge(this.status, {super.key, this.label});
   final String status;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
-    final label = offerStatusLabel(status);
+    final resolved = label ?? offerStatusLabel(status);
     switch (status) {
       case 'accepted':
-        return KsnPill(label, icon: Icons.check_circle_outline);
+        return KsnPill(resolved, icon: Icons.check_circle_outline);
       case 'declined':
-        return KsnPill.error(label);
+        return KsnPill.error(resolved);
       case 'withdrawn':
         return KsnPill(
-          label,
+          resolved,
           bg: KsnColors.surfaceContainer,
           fg: KsnColors.onSurfaceVariant,
         );
       default:
-        return KsnPill.sand(label);
+        return KsnPill.sand(resolved);
     }
   }
 }
@@ -75,15 +78,14 @@ class MakeOfferScreen extends ConsumerWidget {
               KsnHeader(title: 'Make an offer', onBack: () => ksnPop(context)),
               Expanded(
                 child: switch (async) {
-                  AsyncLoading() => const KsnLoading(
-                    label: 'Loading listing…',
-                  ),
+                  AsyncLoading() => const KsnLoading(label: 'Loading listing…'),
                   AsyncError(:final error) => KsnErrorView(
                     message: repositoryErrorMessage(
                       error,
                       'Unable to load this listing. Check your connection and try again.',
                     ),
-                    onRetry: () => ref.read(listingsProvider.notifier).refresh(),
+                    onRetry: () =>
+                        ref.read(listingsProvider.notifier).refresh(),
                   ),
                   _ => const KsnEmptyView(
                     message: 'This listing is no longer available.',
@@ -138,7 +140,10 @@ class _ExistingOfferScreen extends StatelessWidget {
         const SizedBox(height: 16),
         Text('Offer in progress', style: KsnText.labelMd.variant),
         const SizedBox(height: 4),
-        Text('You already have an offer on this lot.', style: KsnText.headlineSm),
+        Text(
+          'You already have an offer on this lot.',
+          style: KsnText.headlineSm,
+        ),
         const SizedBox(height: 8),
         Text(
           '${offer.reference} · ${php(offer.amount)} · waiting on the table. One active negotiation per parcel keeps things clear.',
@@ -446,10 +451,7 @@ class _SelectionTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                label,
-                style: KsnText.bodyMd.weight(FontWeight.w700),
-              ),
+              Text(label, style: KsnText.bodyMd.weight(FontWeight.w700)),
               const SizedBox(height: 2),
               Text(note, style: KsnText.labelSm.variant),
             ],
@@ -476,17 +478,149 @@ class MyOffersScreen extends ConsumerStatefulWidget {
 
 class _MyOffersScreenState extends ConsumerState<MyOffersScreen> {
   int _tab = 0;
+  String? _counterRef;
+  String? _counterError;
+  String? _busyRef;
+  final _revision = TextEditingController();
+
+  @override
+  void dispose() {
+    _revision.dispose();
+    super.dispose();
+  }
+
+  int _suggestedRevision(Offer offer) {
+    final counter = offer.counterAmount ?? offer.amount;
+    final midpoint = ((offer.amount + counter) / 2 / 10000).round() * 10000;
+    if (midpoint < offer.amount) return offer.amount;
+    if (midpoint > counter) return counter;
+    return midpoint;
+  }
+
+  void _toggleCounter(Offer offer) {
+    setState(() {
+      if (_counterRef == offer.reference) {
+        _counterRef = null;
+        _counterError = null;
+      } else {
+        _counterRef = offer.reference;
+        _counterError = null;
+        _revision.text = '${_suggestedRevision(offer)}';
+      }
+    });
+  }
+
+  Future<void> _sendCounter(Offer offer) async {
+    if (_busyRef != null) return;
+    final amount = int.tryParse(
+      _revision.text.replaceAll(RegExp(r'[^0-9]'), ''),
+    );
+    final counter = offer.counterAmount ?? 0;
+    String? error;
+    if (amount == null || amount < 100000) {
+      error = 'Enter a revised offer of at least ₱100,000.';
+    } else if (amount < offer.amount) {
+      error = 'Your revised offer cannot be lower than your current offer.';
+    } else if (amount > counter) {
+      error = 'Enter no more than the seller’s counter of ${php(counter)}.';
+    }
+    if (error != null) {
+      setState(() => _counterError = error);
+      return;
+    }
+    setState(() {
+      _busyRef = offer.reference;
+      _counterError = null;
+    });
+    try {
+      await ref
+          .read(offersProvider.notifier)
+          .counter(offer.reference, amount: amount!);
+      if (!mounted) return;
+      setState(() {
+        _counterRef = null;
+        _revision.clear();
+      });
+      showKsnToast(
+        context,
+        'Sent revised offer ${php(amount)} to your advisor',
+      );
+    } on KsnActionException catch (e) {
+      if (mounted) setState(() => _counterError = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _counterError =
+              'Something went wrong with your offer. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyRef = null);
+    }
+  }
+
+  Future<void> _respond(Offer offer, {required bool accept}) async {
+    if (_busyRef != null) return;
+    setState(() => _busyRef = offer.reference);
+    try {
+      await ref
+          .read(offersProvider.notifier)
+          .respond(offer.reference, accept: accept);
+      if (!mounted) return;
+      showKsnToast(
+        context,
+        accept
+            ? 'Counteroffer accepted! Proceed to lock ₱20k GCash hold.'
+            : 'Counteroffer declined',
+      );
+    } on KsnActionException catch (e) {
+      if (mounted) showKsnToast(context, e.message);
+    } catch (_) {
+      if (mounted) {
+        showKsnToast(
+          context,
+          'Something went wrong with your offer. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyRef = null);
+    }
+  }
+
+  String? _advisorNote(Offer offer) {
+    for (final event in offer.history.reversed) {
+      if (event.label.startsWith('Advisor countered') &&
+          event.note != null &&
+          event.note!.trim().isNotEmpty) {
+        return event.note!.trim();
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final async = ref.watch(offersProvider);
-    final catalog = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final catalog =
+        ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
     final offers = async.valueOrNull ?? const <Offer>[];
-    final active = offers.where((o) => o.isActive).toList();
-    final settled = offers.where((o) => !o.isActive).toList();
-    final tab = _tab.clamp(0, 1);
-    final shown = tab == 0 ? active : settled;
+    final threads =
+        ref.watch(messagesProvider).valueOrNull ?? const <InquiryThread>[];
+    final counters = offers.where((o) => o.isCountered).toList();
+    final pending = offers.where((o) => o.isSubmitted).toList();
+    final tab = _tab.clamp(0, 2);
+    final selected = switch (tab) {
+      0 => offers,
+      1 => counters,
+      _ => pending,
+    };
+    final shown = [...selected]
+      ..sort((a, b) {
+        final active = (a.isActive ? 0 : 1) - (b.isActive ? 0 : 1);
+        if (active != 0) return active;
+        return b.createdAt.compareTo(a.createdAt);
+      });
 
     Widget body;
     if (!auth.isSignedIn) {
@@ -530,8 +664,9 @@ class _MyOffersScreenState extends ConsumerState<MyOffersScreen> {
         children: [
           KsnTabBarLite(
             tabs: [
-              'Active (${active.length})',
-              'Settled (${settled.length})',
+              'All (${offers.length})',
+              'Counter Received (${counters.length})',
+              'Pending (${pending.length})',
             ],
             index: tab,
             onChanged: (i) => setState(() => _tab = i),
@@ -541,9 +676,12 @@ class _MyOffersScreenState extends ConsumerState<MyOffersScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
               child: KsnEmptyView(
-                message: tab == 0
-                    ? 'No active offers. Open any parcel and choose Make an offer.'
-                    : 'No settled offers yet. Declined, withdrawn, and accepted offers appear here.',
+                message: switch (tab) {
+                  0 =>
+                    'No offers yet. Open any parcel and choose Make an offer.',
+                  1 => 'No seller counters waiting for your response.',
+                  _ => 'No offers awaiting a seller response.',
+                },
                 icon: Icons.handshake_outlined,
               ),
             )
@@ -552,6 +690,7 @@ class _MyOffersScreenState extends ConsumerState<MyOffersScreen> {
               _offerCard(
                 offer,
                 findNegotiationListing(catalog, offer.listingId),
+                threads,
               ),
               const SizedBox(height: 12),
             ],
@@ -566,25 +705,407 @@ class _MyOffersScreenState extends ConsumerState<MyOffersScreen> {
     }
 
     return KsnPage(
-      title: 'Your offers',
-      subtitle: active.isEmpty
-          ? 'Negotiations saved to your account'
-          : '${active.length} active negotiation${active.length == 1 ? '' : 's'}',
+      title: 'Offers & counters',
+      trailing: counters.isEmpty
+          ? null
+          : KsnPill(
+              '${counters.length} counter${counters.length == 1 ? '' : 's'}',
+            ),
       onBack: () => ksnPop(context),
       child: body,
     );
   }
 
-  Widget _offerCard(Offer offer, Listing? listing) {
+  Widget _offerCard(
+    Offer offer,
+    Listing? listing,
+    List<InquiryThread> threads,
+  ) {
+    if (offer.isCountered && offer.counterAmount != null) {
+      return _counterCard(offer, listing, offer.counterAmount!);
+    }
+    if (offer.isAccepted) {
+      return _acceptedCard(offer, listing);
+    }
+    if (offer.isSubmitted) {
+      return _pendingCard(offer, listing, threads);
+    }
+    return _settledCard(offer, listing);
+  }
+
+  Widget _counterCard(Offer offer, Listing? listing, int counter) {
+    final price = listing?.price;
+    final expiry = offer.expiryLabel();
+    final expired = offer.isExpired();
+    final note = _advisorNote(offer);
+    final busy = _busyRef != null;
+    final showForm = _counterRef == offer.reference;
+    final delta = counter - offer.amount;
+    final ask = _askPercentLabel(counter, price);
+    return KsnCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: KsnPill(
+                  expired ? 'Counter Expired' : 'Counter Received',
+                  wrapLabel: true,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  expiry ?? 'Awaiting your response',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KsnText.labelSm.variant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          NegotiationListingSummary(
+            listing: listing,
+            listingId: offer.listingId,
+            onTap: listing == null
+                ? null
+                : () => context.push('/property/${listing.id}'),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Agent: KSN Property Finder · Verified advisor',
+            style: KsnText.labelSm.variant,
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: KsnColors.surface,
+              borderRadius: BorderRadius.circular(KsnRadius.md),
+              border: Border.all(
+                color: KsnColors.outlineVariant.withValues(alpha: .6),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _figureColumn(
+                    'Your offer',
+                    php(offer.amount),
+                    offerTermsLabel(offer.terms),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _figureColumn(
+                    'Seller counter',
+                    php(counter),
+                    ask.isEmpty
+                        ? _signedDelta(delta)
+                        : '${_signedDelta(delta)} ($ask)',
+                    highlight: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 10),
+            Text('“$note”', style: KsnText.bodyMd.variant),
+          ],
+          if (showForm && !expired) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: KsnColors.surface,
+                borderRadius: BorderRadius.circular(KsnRadius.md),
+                border: Border.all(color: KsnColors.primary),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  KsnTextField(
+                    label: 'Your revised offer (₱)',
+                    controller: _revision,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9]')),
+                    ],
+                    errorText: _counterError,
+                    onChanged: (_) {
+                      if (_counterError != null) {
+                        setState(() => _counterError = null);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: KsnButton(
+                          label: 'Cancel',
+                          style: KsnButtonStyle.outlined,
+                          height: 44,
+                          onPressed: busy ? null : () => _toggleCounter(offer),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: KsnButton(
+                          label: _busyRef == offer.reference
+                              ? 'Sending…'
+                              : 'Send counter',
+                          height: 44,
+                          onPressed: busy ? null : () => _sendCounter(offer),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (expired)
+            Text(
+              'This counteroffer has expired. Make a new offer to continue.',
+              style: KsnText.labelMd.variant,
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: KsnButton(
+                    label: 'Decline',
+                    style: KsnButtonStyle.outlined,
+                    height: 44,
+                    onPressed: busy
+                        ? null
+                        : () => _respond(offer, accept: false),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: KsnButton(
+                    label: 'Counter',
+                    style: KsnButtonStyle.tonal,
+                    height: 44,
+                    onPressed: busy ? null : () => _toggleCounter(offer),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: KsnButton(
+                    label: 'Accept',
+                    height: 44,
+                    onPressed: busy
+                        ? null
+                        : () => _respond(offer, accept: true),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pendingCard(
+    Offer offer,
+    Listing? listing,
+    List<InquiryThread> threads,
+  ) {
+    final price = listing?.price;
+    final ask = price == null ? '' : _askPercentLabel(offer.amount, price);
+    final badge = offer.isCounterSent ? 'Counter Sent' : 'Awaiting Seller';
+    return KsnCard(
+      onTap: () => context.push('/buyer/offers/${offer.reference}'),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(child: KsnPill.sand(badge)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Sent ${relativeTimeLabel(offer.respondedAt ?? offer.createdAt).toLowerCase()}',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KsnText.labelSm.variant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          NegotiationListingSummary(
+            listing: listing,
+            listingId: offer.listingId,
+            onTap: listing == null
+                ? null
+                : () => context.push('/property/${listing.id}'),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Agent: KSN Property Finder · Verified advisor',
+            style: KsnText.labelSm.variant,
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: KsnColors.surface,
+              borderRadius: BorderRadius.circular(KsnRadius.md),
+              border: Border.all(
+                color: KsnColors.outlineVariant.withValues(alpha: .6),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Your offer (Negotiable)',
+                        style: KsnText.labelSm.variant,
+                      ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          php(offer.amount),
+                          style: KsnText.titleMd
+                              .colored(KsnColors.primary)
+                              .tabular,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (price != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    ask.isEmpty
+                        ? 'Asking ${phpShort(price)}'
+                        : 'Asking ${phpShort(price)} ($ask)',
+                    style: KsnText.labelSm.variant,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: KsnButton(
+                  label: 'Message agent',
+                  style: KsnButtonStyle.tonal,
+                  height: 44,
+                  onPressed: () => _messageAgent(offer, threads),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: KsnButton(
+                  label: 'View lot',
+                  style: KsnButtonStyle.outlined,
+                  height: 44,
+                  onPressed: listing == null
+                      ? null
+                      : () => context.push('/property/${listing.id}'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _acceptedCard(Offer offer, Listing? listing) {
+    final reservation = ref.watch(
+      activeReservationForListingProvider(offer.listingId),
+    );
+    return KsnCard(
+      onTap: () => context.push('/buyer/offers/${offer.reference}'),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const KsnPill('Accepted', icon: Icons.check_circle_outline),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  negotiationDateLabel(offer.respondedAt ?? offer.createdAt),
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KsnText.labelSm.variant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          NegotiationListingSummary(
+            listing: listing,
+            listingId: offer.listingId,
+            onTap: listing == null
+                ? null
+                : () => context.push('/property/${listing.id}'),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  php(offer.amount),
+                  style: KsnText.headlineSm.tabular,
+                ),
+              ),
+              Text('Offer ${offer.reference}', style: KsnText.labelSm.variant),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (reservation != null)
+            KsnButton(
+              label: 'View reservation',
+              icon: Icons.verified_user_outlined,
+              height: 44,
+              onPressed: () =>
+                  context.push('/buyer/reservations/${reservation.reference}'),
+            )
+          else if (listing != null)
+            KsnButton(
+              label: 'Proceed to ₱20k GCash Hold',
+              icon: Icons.lock_outline,
+              height: 44,
+              onPressed: () => context.push('/property/${listing.id}/reserve'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _settledCard(Offer offer, Listing? listing) {
     final price = listing?.price;
     final percent = price != null && price > 0
         ? (offer.amount / price * 100).round()
         : null;
-    final detail = offer.isActive && offer.isCountered
-        ? 'Advisor countered at ${php(offer.counterAmount ?? 0)}'
-        : offer.isSubmitted
-        ? 'Submitted ${negotiationDateLabel(offer.createdAt)} · awaiting advisor response'
-        : '${negotiationDateLabel(offer.respondedAt ?? offer.createdAt)} · no action needed';
     return KsnCard(
       onTap: () => context.push('/buyer/offers/${offer.reference}'),
       padding: const EdgeInsets.all(14),
@@ -640,11 +1161,72 @@ class _MyOffersScreenState extends ConsumerState<MyOffersScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(detail, style: KsnText.labelMd.variant),
+          Text(
+            '${negotiationDateLabel(offer.respondedAt ?? offer.createdAt)} · no action needed',
+            style: KsnText.labelMd.variant,
+          ),
         ],
       ),
     );
   }
+
+  void _messageAgent(Offer offer, List<InquiryThread> threads) {
+    for (final thread in threads) {
+      if (thread.listingId == offer.listingId) {
+        context.push('/messages?thread=${thread.id}');
+        return;
+      }
+    }
+    context.push('/messages');
+  }
+
+  Widget _figureColumn(
+    String label,
+    String amount,
+    String note, {
+    bool highlight = false,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: highlight
+            ? KsnText.labelSm.colored(KsnColors.primary)
+            : KsnText.labelSm.variant,
+      ),
+      const SizedBox(height: 2),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          amount,
+          style: KsnText.titleMd
+              .colored(highlight ? KsnColors.primary : KsnColors.onSurface)
+              .tabular,
+        ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        note,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: KsnText.labelSm.variant,
+      ),
+    ],
+  );
+}
+
+String _signedDelta(int delta) {
+  final abs = delta.abs();
+  final amount = abs >= 1000000 ? phpShort(abs) : '₱${(abs / 1000).round()}k';
+  return '${delta >= 0 ? '+' : '-'}$amount';
+}
+
+String _askPercentLabel(int value, int? price) {
+  if (price == null || price <= 0) return '';
+  final pct = (value - price) / price * 100;
+  final sign = pct >= 0 ? '+' : '';
+  return '$sign${pct.toStringAsFixed(1)}% ask';
 }
 
 // ───────────────────────── Offer detail ─────────────────────────
@@ -659,6 +1241,82 @@ class OfferDetailScreen extends ConsumerStatefulWidget {
 
 class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
   String? _busy;
+  bool _countering = false;
+  String? _counterError;
+  final _revision = TextEditingController();
+
+  @override
+  void dispose() {
+    _revision.dispose();
+    super.dispose();
+  }
+
+  int _suggestedRevision(Offer offer) {
+    final counter = offer.counterAmount ?? offer.amount;
+    final midpoint = ((offer.amount + counter) / 2 / 10000).round() * 10000;
+    if (midpoint < offer.amount) return offer.amount;
+    if (midpoint > counter) return counter;
+    return midpoint;
+  }
+
+  void _toggleCounter(Offer offer) {
+    setState(() {
+      _countering = !_countering;
+      _counterError = null;
+      if (_countering) {
+        _revision.text = '${_suggestedRevision(offer)}';
+      }
+    });
+  }
+
+  Future<void> _sendCounter(Offer offer) async {
+    if (_busy != null) return;
+    final amount = int.tryParse(
+      _revision.text.replaceAll(RegExp(r'[^0-9]'), ''),
+    );
+    final counter = offer.counterAmount ?? 0;
+    String? error;
+    if (amount == null || amount < 100000) {
+      error = 'Enter a revised offer of at least ₱100,000.';
+    } else if (amount < offer.amount) {
+      error = 'Your revised offer cannot be lower than your current offer.';
+    } else if (amount > counter) {
+      error = 'Enter no more than the seller’s counter of ${php(counter)}.';
+    }
+    if (error != null) {
+      setState(() => _counterError = error);
+      return;
+    }
+    setState(() {
+      _busy = 'counter';
+      _counterError = null;
+    });
+    try {
+      await ref
+          .read(offersProvider.notifier)
+          .counter(offer.reference, amount: amount!);
+      if (!mounted) return;
+      setState(() {
+        _countering = false;
+        _revision.clear();
+      });
+      showKsnToast(
+        context,
+        'Sent revised offer ${php(amount)} to your advisor',
+      );
+    } on KsnActionException catch (e) {
+      if (mounted) setState(() => _counterError = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _counterError =
+              'Something went wrong with your offer. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
 
   Future<void> _respond(Offer offer, {required bool accept}) async {
     if (_busy != null) return;
@@ -703,7 +1361,10 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
     try {
       await ref.read(offersProvider.notifier).withdraw(offer.reference);
       if (!mounted) return;
-      showKsnToast(context, 'Offer withdrawn. The parcel is open to other buyers.');
+      showKsnToast(
+        context,
+        'Offer withdrawn. The parcel is open to other buyers.',
+      );
     } on KsnActionException catch (e) {
       if (mounted) showKsnToast(context, e.message);
     } catch (_) {
@@ -721,7 +1382,8 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(offersProvider);
-    final catalog = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final catalog =
+        ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
     final offers = async.valueOrNull ?? const <Offer>[];
     Offer? offer;
     for (final item in offers) {
@@ -792,6 +1454,8 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
         : '—';
     final reversedHistory = offer.history.reversed.toList();
     final busy = _busy != null;
+    final expired = offer.isExpired();
+    final expiry = offer.expiryLabel();
 
     Widget? bottom;
     if (offer.isAccepted) {
@@ -828,7 +1492,10 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              OfferStatusBadge(offer.status),
+              OfferStatusBadge(
+                offer.status,
+                label: offer.isCounterSent ? 'Counter Sent' : null,
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -936,37 +1603,133 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
                               .weight(FontWeight.w700),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          php(offer.counterAmount!),
-                          style: KsnText.headlineSm.tabular,
-                        ),
-                        const SizedBox(height: 12),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Expanded(
-                              child: KsnButton(
-                                label: _busy == 'respond'
-                                    ? 'Saving…'
-                                    : 'Accept counter',
-                                height: 44,
-                                onPressed: busy
-                                    ? null
-                                    : () => _respond(offer!, accept: true),
+                              child: Text(
+                                php(offer.counterAmount!),
+                                style: KsnText.headlineSm.tabular,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: KsnButton(
-                                label: 'Decline',
-                                style: KsnButtonStyle.outlined,
-                                height: 44,
-                                onPressed: busy
-                                    ? null
-                                    : () => _respond(offer!, accept: false),
+                            if (expiry != null) ...[
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  expiry,
+                                  textAlign: TextAlign.right,
+                                  style: KsnText.labelSm.variant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (expired)
+                          Text(
+                            'This counteroffer has expired. Make a new offer to continue.',
+                            style: KsnText.labelMd.variant,
+                          )
+                        else ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: KsnButton(
+                                  label: _busy == 'respond'
+                                      ? 'Saving…'
+                                      : 'Accept counter',
+                                  height: 44,
+                                  onPressed: busy
+                                      ? null
+                                      : () => _respond(offer!, accept: true),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: KsnButton(
+                                  label: 'Decline',
+                                  style: KsnButtonStyle.outlined,
+                                  height: 44,
+                                  onPressed: busy
+                                      ? null
+                                      : () => _respond(offer!, accept: false),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          KsnButton(
+                            label: _countering
+                                ? 'Hide counter'
+                                : 'Counter offer',
+                            style: KsnButtonStyle.tonal,
+                            height: 44,
+                            onPressed: busy
+                                ? null
+                                : () => _toggleCounter(offer!),
+                          ),
+                          if (_countering) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: KsnColors.surface,
+                                borderRadius: BorderRadius.circular(
+                                  KsnRadius.md,
+                                ),
+                                border: Border.all(color: KsnColors.primary),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  KsnTextField(
+                                    label: 'Your revised offer (₱)',
+                                    controller: _revision,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9]'),
+                                      ),
+                                    ],
+                                    errorText: _counterError,
+                                    onChanged: (_) {
+                                      if (_counterError != null) {
+                                        setState(() => _counterError = null);
+                                      }
+                                    },
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: KsnButton(
+                                          label: 'Cancel',
+                                          style: KsnButtonStyle.outlined,
+                                          height: 44,
+                                          onPressed: busy
+                                              ? null
+                                              : () => _toggleCounter(offer!),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: KsnButton(
+                                          label: _busy == 'counter'
+                                              ? 'Sending…'
+                                              : 'Send counter',
+                                          height: 44,
+                                          onPressed: busy
+                                              ? null
+                                              : () => _sendCounter(offer!),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ],
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -977,9 +1740,7 @@ class _OfferDetailScreenState extends ConsumerState<OfferDetailScreen> {
                   const SizedBox(height: 12),
                   Text(
                     'YOUR NOTE TO THE ADVISOR',
-                    style: KsnText.labelSm.variant.copyWith(
-                      letterSpacing: 1.1,
-                    ),
+                    style: KsnText.labelSm.variant.copyWith(letterSpacing: 1.1),
                   ),
                   const SizedBox(height: 4),
                   Text(

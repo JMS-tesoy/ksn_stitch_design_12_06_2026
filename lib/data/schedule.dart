@@ -3,9 +3,9 @@
 const List<({String value, String label})> kTimeSlots = [
   (value: '09:00', label: '9:00 AM'),
   (value: '10:30', label: '10:30 AM'),
-  (value: '13:00', label: '1:00 PM'),
-  (value: '14:30', label: '2:30 PM'),
-  (value: '16:00', label: '4:00 PM'),
+  (value: '13:30', label: '1:30 PM'),
+  (value: '15:00', label: '3:00 PM'),
+  (value: '16:30', label: '4:30 PM'),
 ];
 
 const int kBookingWindowDays = 75;

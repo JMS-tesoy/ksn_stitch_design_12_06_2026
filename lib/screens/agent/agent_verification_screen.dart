@@ -24,7 +24,7 @@ import 'agent_common.dart';
 };
 
 String _docLabel(String docId) {
-  for (final doc in kVerificationDocs) {
+  for (final doc in [...kVerificationDocs, ...kOptionalVerificationDocs]) {
     if (doc.id == docId) return doc.label;
   }
   return 'Document';
@@ -122,13 +122,17 @@ class _AgentVerificationScreenState
     final services =
         servicesAsync.valueOrNull ?? AgentServicesState.initial();
     final verification = services.verification;
+    final sellerType = profile?.sellerType ?? services.sellerType;
+    final requiredDocs = verificationDocsForSellerType(sellerType);
+    final missingDocCount = requiredDocs
+        .where((doc) => !verification.hasFile(doc.id))
+        .length;
     final meta =
         kVerificationStatusMeta[verification.status] ??
         kVerificationStatusMeta['action_required']!;
-    final attachedCount = kVerificationDocs.length - services.missingDocCount;
+    final attachedCount = requiredDocs.length - missingDocCount;
     final canSubmit =
-        verification.status == 'action_required' &&
-        services.missingDocCount == 0;
+        verification.status == 'action_required' && missingDocCount == 0;
     final statusColors = _statusColors(verification.status);
     final locked = verification.status != 'action_required';
     final submitted = verification.submittedAt?.trim() ?? '';
@@ -186,7 +190,8 @@ class _AgentVerificationScreenState
               verification: verification,
               meta: meta,
               attachedCount: attachedCount,
-              missingDocCount: services.missingDocCount,
+              requiredDocCount: requiredDocs.length,
+              missingDocCount: missingDocCount,
               canSubmit: canSubmit,
               locked: locked,
               submitted: submitted,
@@ -204,7 +209,9 @@ class _AgentVerificationScreenState
                       Text('Required documents', style: KsnText.headlineSm),
                       const SizedBox(height: 2),
                       Text(
-                        'Upload clear copies of each document. Files are stored privately and reviewed only by KSN admins. $kVerificationDocHint',
+                        sellerType == kSellerTypeOwner
+                            ? 'Upload a clear copy of your government ID and the TCT for the lot you own. Files are stored privately and reviewed only by KSN admins. $kVerificationDocHint'
+                            : 'Upload clear copies of each document. Files are stored privately and reviewed only by KSN admins. $kVerificationDocHint',
                         style: KsnText.labelMd.variant,
                       ),
                     ],
@@ -212,13 +219,13 @@ class _AgentVerificationScreenState
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '$attachedCount of ${kVerificationDocs.length} uploaded',
+                  '$attachedCount of ${requiredDocs.length} uploaded',
                   style: KsnText.labelMd.variant,
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            for (final doc in kVerificationDocs)
+            for (final doc in requiredDocs)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _docRow(
@@ -226,6 +233,23 @@ class _AgentVerificationScreenState
                   verification.fileFor(doc.id),
                   locked,
                   docTag,
+                ),
+              ),
+            const SizedBox(height: 10),
+            Text(
+              'OPTIONAL DOCUMENT',
+              style: KsnText.labelSm.variant.weight(FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            for (final doc in kOptionalVerificationDocs)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _docRow(
+                  doc,
+                  verification.fileFor(doc.id),
+                  locked,
+                  docTag,
+                  optional: true,
                 ),
               ),
             const SizedBox(height: 8),
@@ -287,6 +311,7 @@ class _AgentVerificationScreenState
     required AgentVerification verification,
     required ({String label, String note}) meta,
     required int attachedCount,
+    required int requiredDocCount,
     required int missingDocCount,
     required bool canSubmit,
     required bool locked,
@@ -376,7 +401,7 @@ class _AgentVerificationScreenState
                 child: Column(
                   children: [
                     Text(
-                      '$attachedCount/${kVerificationDocs.length}',
+                      '$attachedCount/$requiredDocCount',
                       style: KsnText.headlineSm.tabular,
                     ),
                     Text(
@@ -446,9 +471,9 @@ class _AgentVerificationScreenState
                 color: KsnColors.surfaceContainer,
                 alignment: Alignment.centerLeft,
                 child: FractionallySizedBox(
-                  widthFactor: kVerificationDocs.isEmpty
+                  widthFactor: requiredDocCount == 0
                       ? 0
-                      : attachedCount / kVerificationDocs.length,
+                      : attachedCount / requiredDocCount,
                   child: Container(color: KsnColors.primary),
                 ),
               ),
@@ -497,11 +522,12 @@ class _AgentVerificationScreenState
   }
 
   Widget _docRow(
-    ({String id, String label, String description}) doc,
+    VerificationDocSpec doc,
     AgentVerificationFile? file,
     bool locked,
-    String tag,
-  ) {
+    String tag, {
+    bool optional = false,
+  }) {
     final attached = file != null;
     final working = _busy == doc.id;
     final iconBox = Container(
@@ -583,7 +609,9 @@ class _AgentVerificationScreenState
         builder: (context, constraints) {
           final stackAction = !locked && constraints.maxWidth < 420;
           final uploadButton = KsnButton(
-            label: working ? 'Uploading…' : (attached ? 'Replace' : 'Upload'),
+            label: working
+                ? 'Uploading…'
+                : (attached ? 'Replace' : (optional ? 'Attach' : 'Upload')),
             icon: working ? null : Icons.upload_outlined,
             style: attached
                 ? KsnButtonStyle.outlined

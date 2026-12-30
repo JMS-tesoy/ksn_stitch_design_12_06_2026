@@ -12,6 +12,7 @@ import '../../data/verification_docs.dart';
 import '../../models/listing.dart';
 import '../../models/negotiation.dart';
 import '../../router/navigation.dart';
+import '../../state/handover_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/reservations_providers.dart';
 import '../../theme/app_theme.dart';
@@ -1581,6 +1582,29 @@ class _ReservationDetailScreenState
             ),
           ),
           const SizedBox(height: 16),
+          if (!cancelled) ...[
+            Consumer(
+              builder: (context, ref, _) {
+                final packet = ref
+                    .watch(handoverPacketProvider(current.reference))
+                    .valueOrNull;
+                final readyLabel = packet == null
+                    ? ''
+                    : ' (${packet.readyCount}/${packet.total} ready)';
+                return KsnButton(
+                  key: const ValueKey('reservation-handover-link'),
+                  label: 'View my handover packet$readyLabel',
+                  icon: Icons.folder_open_outlined,
+                  style: KsnButtonStyle.tonal,
+                  height: 46,
+                  onPressed: () => context.push(
+                    '/buyer/reservations/${current.reference}/handover',
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
           KsnCard(
             padding: const EdgeInsets.all(14),
             child: Column(

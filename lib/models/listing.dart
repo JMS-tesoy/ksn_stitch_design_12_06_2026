@@ -1,5 +1,37 @@
 import '../config/supabase_config.dart';
 
+class ListingDocumentRef {
+  const ListingDocumentRef({required this.path, required this.name});
+
+  final String path, name;
+
+  Map<String, dynamic> toJson() => {'path': path, 'name': name};
+
+  static ListingDocumentRef? fromJson(dynamic raw, {required String ownerId}) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final path = map['path'] is String ? (map['path'] as String).trim() : '';
+    if (!isValidListingDocPath(path, ownerId)) return null;
+    final rawName = map['name'] is String ? (map['name'] as String).trim() : '';
+    final name = rawName.isEmpty ? 'listing-document' : rawName;
+    return ListingDocumentRef(path: path, name: name);
+  }
+}
+
+final RegExp _listingDocPathShape = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
+  r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.'
+  r'(pdf|jpg|png|webp)$',
+);
+
+bool isValidListingDocPath(String path, String ownerId) {
+  final lowered = path.trim().toLowerCase();
+  final owner = ownerId.trim().toLowerCase();
+  if (owner.isEmpty) return false;
+  return _listingDocPathShape.hasMatch(lowered) &&
+      lowered.startsWith('$owner/');
+}
+
 class ListingAmenities {
   const ListingAmenities({
     this.existing = const [],
@@ -64,6 +96,9 @@ class Listing {
     this.listedAt,
     this.latitude,
     this.longitude,
+    this.roadRightOfWayVerified = false,
+    this.floodFreeElevated = false,
+    this.documents = const {},
   });
 
   final String id, slug, agentId, status, title, city, province;
@@ -82,6 +117,8 @@ class Listing {
   final List<String> alternativeReportedValues, verificationNotes;
   final String verificationStatus;
   final double? latitude, longitude;
+  final bool roadRightOfWayVerified, floodFreeElevated;
+  final Map<String, ListingDocumentRef> documents;
 
   static String _str(dynamic v) => v is String ? v : (v == null ? '' : '$v');
   static String? _nstr(dynamic v) {
@@ -89,9 +126,8 @@ class Listing {
     return s.isEmpty ? null : s;
   }
 
-  static List<String> _list(dynamic v) => v is List
-      ? v.map((e) => e.toString()).toList()
-      : const [];
+  static List<String> _list(dynamic v) =>
+      v is List ? v.map((e) => e.toString()).toList() : const [];
   static double? _num(dynamic v) => v is num ? v.toDouble() : null;
   static int? _int(dynamic v) => v is num ? v.toInt() : null;
 
@@ -134,7 +170,20 @@ class Listing {
           : _str(row['verification_status']),
       latitude: _num(row['latitude']),
       longitude: _num(row['longitude']),
+      roadRightOfWayVerified: row['road_right_of_way_verified'] == true,
+      floodFreeElevated: row['flood_free_elevated'] == true,
+      documents: _documents(row['listing_docs'], _str(row['agent_id'])),
     );
+  }
+
+  static Map<String, ListingDocumentRef> _documents(dynamic raw, String owner) {
+    if (raw is! Map) return const {};
+    final out = <String, ListingDocumentRef>{};
+    for (final entry in raw.entries) {
+      final ref = ListingDocumentRef.fromJson(entry.value, ownerId: owner);
+      if (ref != null) out['${entry.key}'] = ref;
+    }
+    return out;
   }
 
   String get coverPath => images.isNotEmpty ? images.first : '';
@@ -167,6 +216,12 @@ class Listing {
   }
 }
 
+const String kVisitFormatInPerson = 'in_person';
+const String kVisitFormatLiveVideo = 'live_video';
+
+String visitFormatLabel(String value) =>
+    value == kVisitFormatLiveVideo ? 'Live video walk' : 'In-person';
+
 class Viewing {
   const Viewing({
     required this.id,
@@ -183,33 +238,45 @@ class Viewing {
     required this.note,
     required this.createdAt,
     this.rescheduledBy,
+    this.visitFormat = kVisitFormatInPerson,
+    this.localRepresentative = '',
   });
 
   final String id, reference, listingId, buyerId, agentId;
   final String dateKey, time, status;
   final String contactName, contactEmail, contactPhone, note, createdAt;
   final String? rescheduledBy;
+  final String visitFormat, localRepresentative;
 
   static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
 
-  factory Viewing.fromRow(Map<String, dynamic> row) => Viewing(
-    id: _s(row['id']),
-    reference: _s(row['reference']),
-    listingId: _s(row['listing_id']),
-    buyerId: _s(row['buyer_id']),
-    agentId: _s(row['agent_id']),
-    dateKey: _s(row['date_key']),
-    time: _s(row['time_slot']),
-    status: _s(row['status']),
-    contactName: _s(row['contact_name']),
-    contactEmail: _s(row['contact_email']),
-    contactPhone: _s(row['contact_phone']),
-    note: _s(row['note']),
-    createdAt: _s(row['created_at']),
-    rescheduledBy: row['rescheduled_by'] is String
-        ? row['rescheduled_by'] as String
-        : null,
-  );
+  factory Viewing.fromRow(Map<String, dynamic> row) {
+    final format = _s(row['visit_format']);
+    return Viewing(
+      id: _s(row['id']),
+      reference: _s(row['reference']),
+      listingId: _s(row['listing_id']),
+      buyerId: _s(row['buyer_id']),
+      agentId: _s(row['agent_id']),
+      dateKey: _s(row['date_key']),
+      time: _s(row['time_slot']),
+      status: _s(row['status']),
+      contactName: _s(row['contact_name']),
+      contactEmail: _s(row['contact_email']),
+      contactPhone: _s(row['contact_phone']),
+      note: _s(row['note']),
+      createdAt: _s(row['created_at']),
+      rescheduledBy: row['rescheduled_by'] is String
+          ? row['rescheduled_by'] as String
+          : null,
+      visitFormat: format == kVisitFormatLiveVideo
+          ? kVisitFormatLiveVideo
+          : kVisitFormatInPerson,
+      localRepresentative: _s(row['local_representative']),
+    );
+  }
+
+  bool get isLiveVideo => visitFormat == kVisitFormatLiveVideo;
 
   bool get isRequested => status == 'requested';
   bool get isConfirmed => status == 'confirmed';
@@ -267,11 +334,9 @@ class InquiryThread {
   final int unread, advisorUnread;
   final String buyerName;
 
-  InquiryMessage? get lastMessage =>
-      messages.isEmpty ? null : messages.last;
+  InquiryMessage? get lastMessage => messages.isEmpty ? null : messages.last;
 
-  String get lastMessageAt =>
-      lastMessage?.sentAt ?? createdAt;
+  String get lastMessageAt => lastMessage?.sentAt ?? createdAt;
 
   /// Rebuilds a thread from `inquiry_threads` + `inquiry_messages` rows the
   /// same way the web client does.
@@ -288,9 +353,8 @@ class InquiryThread {
         ? thread['agent_last_read_at'] as String
         : null;
 
-    final sorted = [...messageRows]..sort(
-      (a, b) => s(a['created_at']).compareTo(s(b['created_at'])),
-    );
+    final sorted = [...messageRows]
+      ..sort((a, b) => s(a['created_at']).compareTo(s(b['created_at'])));
     bool after(String stamp, String? marker) {
       if (marker == null || marker.isEmpty) return true;
       return DateTime.tryParse(stamp)?.isAfter(
@@ -311,13 +375,15 @@ class InquiryThread {
 
     final unread = sorted
         .where(
-          (m) => s(m['sender_id']) != buyerId &&
+          (m) =>
+              s(m['sender_id']) != buyerId &&
               after(s(m['created_at']), buyerRead),
         )
         .length;
     final advisorUnread = sorted
         .where(
-          (m) => s(m['sender_id']) == buyerId &&
+          (m) =>
+              s(m['sender_id']) == buyerId &&
               after(s(m['created_at']), agentRead),
         )
         .length;
@@ -339,18 +405,17 @@ class InquiryThread {
     List<InquiryMessage>? messages,
     int? unread,
     int? advisorUnread,
-  }) =>
-      InquiryThread(
-        id: id,
-        listingId: listingId,
-        buyerId: buyerId,
-        agentId: agentId,
-        createdAt: createdAt,
-        messages: messages ?? this.messages,
-        unread: unread ?? this.unread,
-        advisorUnread: advisorUnread ?? this.advisorUnread,
-        buyerName: buyerName,
-      );
+  }) => InquiryThread(
+    id: id,
+    listingId: listingId,
+    buyerId: buyerId,
+    agentId: agentId,
+    createdAt: createdAt,
+    messages: messages ?? this.messages,
+    unread: unread ?? this.unread,
+    advisorUnread: advisorUnread ?? this.advisorUnread,
+    buyerName: buyerName,
+  );
 }
 
 class AppNotification {

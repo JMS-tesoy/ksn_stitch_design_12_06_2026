@@ -23,6 +23,84 @@ const List<AccountIntentOption> kIntentOptions = [
   ),
 ];
 
+class AccountTypeOption {
+  const AccountTypeOption(
+    this.value,
+    this.label,
+    this.description,
+    this.signupTitle,
+  );
+
+  final String value;
+  final String label;
+  final String description;
+  final String signupTitle;
+}
+
+const String kAccountTypeBuyer = 'buyer';
+const String kAccountTypeAgent = 'agent';
+
+const List<AccountTypeOption> kAccountTypeOptions = [
+  AccountTypeOption(
+    kAccountTypeBuyer,
+    'Buyer',
+    'Looking for land',
+    "I'm looking for land / property",
+  ),
+  AccountTypeOption(
+    kAccountTypeAgent,
+    'Agent',
+    'Listing land',
+    "I'm an agent / owner",
+  ),
+];
+
+const List<String> kAccountTypeValues = [kAccountTypeBuyer, kAccountTypeAgent];
+
+const String kSellerTypeBroker = 'broker';
+const String kSellerTypeSalesperson = 'salesperson';
+const String kSellerTypeOwner = 'owner';
+
+class SellerTypeOption {
+  const SellerTypeOption(this.value, this.label);
+
+  final String value;
+  final String label;
+}
+
+const List<SellerTypeOption> kSellerTypeOptions = [
+  SellerTypeOption(kSellerTypeBroker, 'Broker'),
+  SellerTypeOption(kSellerTypeSalesperson, 'Salesperson'),
+  SellerTypeOption(kSellerTypeOwner, 'Direct Owner'),
+];
+
+const List<String> kSellerTypeValues = [
+  kSellerTypeBroker,
+  kSellerTypeSalesperson,
+  kSellerTypeOwner,
+];
+
+String accountTypeLabel(String value) {
+  for (final option in kAccountTypeOptions) {
+    if (option.value == value) return option.label;
+  }
+  return kAccountTypeOptions.first.label;
+}
+
+String accountTypeSignupTitle(String value) {
+  for (final option in kAccountTypeOptions) {
+    if (option.value == value) return option.signupTitle;
+  }
+  return kAccountTypeOptions.first.signupTitle;
+}
+
+String sellerTypeLabel(String value) {
+  for (final option in kSellerTypeOptions) {
+    if (option.value == value) return option.label;
+  }
+  return '';
+}
+
 const List<String> kPropertyTypeOptions = [
   'Residential Lot',
   'Agricultural Land',
@@ -45,6 +123,8 @@ class UserPreferences {
     this.newListings = true,
     this.priceDrops = false,
     this.advisorNotes = true,
+    this.preferredProvince = '',
+    this.targetCities = const [],
   });
 
   final List<String> propertyTypes;
@@ -55,6 +135,8 @@ class UserPreferences {
   final bool newListings;
   final bool priceDrops;
   final bool advisorNotes;
+  final String preferredProvince;
+  final List<String> targetCities;
 
   factory UserPreferences.fromJson(dynamic raw) {
     if (raw is! Map) return const UserPreferences();
@@ -76,6 +158,12 @@ class UserPreferences {
       newListings: map['newListings'] as bool? ?? true,
       priceDrops: map['priceDrops'] as bool? ?? false,
       advisorNotes: map['advisorNotes'] as bool? ?? true,
+      preferredProvince: map['preferredProvince'] is String
+          ? map['preferredProvince'] as String
+          : '',
+      targetCities: map['targetCities'] is List
+          ? (map['targetCities'] as List).map((e) => e.toString()).toList()
+          : const [],
     );
   }
 
@@ -88,6 +176,8 @@ class UserPreferences {
     'newListings': newListings,
     'priceDrops': priceDrops,
     'advisorNotes': advisorNotes,
+    'preferredProvince': preferredProvince,
+    'targetCities': targetCities,
   };
 
   UserPreferences copyWith({
@@ -99,6 +189,8 @@ class UserPreferences {
     bool? newListings,
     bool? priceDrops,
     bool? advisorNotes,
+    String? preferredProvince,
+    List<String>? targetCities,
   }) {
     return UserPreferences(
       propertyTypes: propertyTypes ?? this.propertyTypes,
@@ -109,6 +201,8 @@ class UserPreferences {
       newListings: newListings ?? this.newListings,
       priceDrops: priceDrops ?? this.priceDrops,
       advisorNotes: advisorNotes ?? this.advisorNotes,
+      preferredProvince: preferredProvince ?? this.preferredProvince,
+      targetCities: targetCities ?? this.targetCities,
     );
   }
 }
@@ -125,6 +219,14 @@ class KsnProfile {
     this.avatarPath,
     this.role = UserRole.buyer,
     this.agentStatus = 'none',
+    this.accountType = kAccountTypeBuyer,
+    this.sellerType = '',
+    this.agencyName = '',
+    this.prcLicenseNo = '',
+    this.dhsudRegNo = '',
+    this.supervisingBrokerPrc = '',
+    this.licenseValidUntil = '',
+    this.leadSmsAlerts = true,
     this.intent = 'browsing',
     this.preferences = const UserPreferences(),
     this.verified = false,
@@ -143,6 +245,14 @@ class KsnProfile {
   final String? avatarPath;
   final UserRole role;
   final String agentStatus;
+  final String accountType;
+  final String sellerType;
+  final String agencyName;
+  final String prcLicenseNo;
+  final String dhsudRegNo;
+  final String supervisingBrokerPrc;
+  final String licenseValidUntil;
+  final bool leadSmsAlerts;
   final String intent;
   final UserPreferences preferences;
   final bool verified;
@@ -151,9 +261,15 @@ class KsnProfile {
   final bool isAdmin;
 
   bool get isActiveAgent => role == UserRole.agent && agentStatus == 'active';
+  bool get isAgentAccount => accountType == kAccountTypeAgent;
 
   static String _str(dynamic value) =>
       value is String ? value : (value == null ? '' : value.toString());
+
+  static String _dateString(dynamic value) {
+    final raw = _str(value).trim();
+    return raw.length >= 10 ? raw.substring(0, 10) : raw;
+  }
 
   factory KsnProfile.fromRow(
     Map<String, dynamic> row, {
@@ -162,6 +278,17 @@ class KsnProfile {
     bool isAdmin = false,
   }) {
     final roleRaw = _str(row['role']);
+    final role = roleRaw == 'agent' ? UserRole.agent : UserRole.buyer;
+    final accountRaw = _str(row['account_type']).trim().toLowerCase();
+    final accountType = kAccountTypeValues.contains(accountRaw)
+        ? accountRaw
+        : (role == UserRole.agent ? kAccountTypeAgent : kAccountTypeBuyer);
+    final sellerRaw = _str(row['seller_type']).trim().toLowerCase();
+    final sellerType =
+        accountType == kAccountTypeAgent &&
+            kSellerTypeValues.contains(sellerRaw)
+        ? sellerRaw
+        : '';
     final tone = _str(row['avatar_tone']);
     final avatar = row['avatar_path'];
     return KsnProfile(
@@ -173,10 +300,18 @@ class KsnProfile {
       bio: _str(row['bio']),
       avatarTone: kAvatarTones.contains(tone) ? tone : 'forest',
       avatarPath: avatar is String && avatar.isNotEmpty ? avatar : null,
-      role: roleRaw == 'agent' ? UserRole.agent : UserRole.buyer,
+      role: role,
       agentStatus: _str(row['agent_status']).isEmpty
           ? 'none'
           : _str(row['agent_status']),
+      accountType: accountType,
+      sellerType: sellerType,
+      agencyName: _str(row['agency_name']).trim(),
+      prcLicenseNo: _str(row['prc_license_no']).trim(),
+      dhsudRegNo: _str(row['dhsud_reg_no']).trim(),
+      supervisingBrokerPrc: _str(row['supervising_broker_prc']).trim(),
+      licenseValidUntil: _dateString(row['license_valid_until']),
+      leadSmsAlerts: row['lead_sms_alerts'] as bool? ?? true,
       intent: _str(row['intent']).isEmpty ? 'browsing' : _str(row['intent']),
       preferences: UserPreferences.fromJson(row['preferences']),
       verified: row['verified'] as bool? ?? false,
@@ -197,6 +332,14 @@ class KsnProfile {
     bool clearAvatarPath = false,
     UserRole? role,
     String? agentStatus,
+    String? accountType,
+    String? sellerType,
+    String? agencyName,
+    String? prcLicenseNo,
+    String? dhsudRegNo,
+    String? supervisingBrokerPrc,
+    String? licenseValidUntil,
+    bool? leadSmsAlerts,
     String? intent,
     UserPreferences? preferences,
     bool? verified,
@@ -215,6 +358,15 @@ class KsnProfile {
       avatarPath: clearAvatarPath ? null : (avatarPath ?? this.avatarPath),
       role: role ?? this.role,
       agentStatus: agentStatus ?? this.agentStatus,
+      accountType: accountType ?? this.accountType,
+      sellerType: sellerType ?? this.sellerType,
+      agencyName: agencyName ?? this.agencyName,
+      prcLicenseNo: prcLicenseNo ?? this.prcLicenseNo,
+      dhsudRegNo: dhsudRegNo ?? this.dhsudRegNo,
+      supervisingBrokerPrc:
+          supervisingBrokerPrc ?? this.supervisingBrokerPrc,
+      licenseValidUntil: licenseValidUntil ?? this.licenseValidUntil,
+      leadSmsAlerts: leadSmsAlerts ?? this.leadSmsAlerts,
       intent: intent ?? this.intent,
       preferences: preferences ?? this.preferences,
       verified: verified ?? this.verified,
@@ -251,6 +403,19 @@ const List<String> _months = [
   'November',
   'December',
 ];
+
+String sellerTypeOrDefault(String value) =>
+    kSellerTypeValues.contains(value) ? value : kSellerTypeBroker;
+
+String formatLicenseValidUntil(String raw) {
+  final parsed = DateTime.tryParse(raw.trim());
+  if (parsed == null) return raw.trim();
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return '${months[parsed.month - 1]} ${parsed.year}';
+}
 
 String formatMemberSince(String raw) {
   final trimmed = raw.trim();

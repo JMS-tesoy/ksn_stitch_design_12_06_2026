@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/listing_uploads.dart';
 import '../data/repositories/agent_listings_repository.dart';
 import '../data/repositories/repo_errors.dart';
 import '../models/listing.dart';
@@ -111,6 +113,56 @@ class AgentListingsNotifier extends AsyncNotifier<List<Listing>> {
     return listing;
   }
 
+  Future<String> uploadPhoto({
+    required Uint8List bytes,
+    required String fileName,
+    required String mime,
+    required String extension,
+  }) async {
+    final uid = ref.read(authUserIdProvider);
+    if (uid == null) {
+      throw const KsnActionException('Please sign in to manage listings.');
+    }
+    try {
+      return await ref
+          .read(agentListingsRepositoryProvider)
+          .uploadPhoto(
+            uid: uid,
+            bytes: bytes,
+            fileName: fileName,
+            mime: mime,
+            extension: extension,
+          );
+    } catch (error) {
+      throw KsnActionException(agentListingErrorMessage(error));
+    }
+  }
+
+  Future<ListingDocumentRef> uploadDocument({
+    required Uint8List bytes,
+    required String fileName,
+    required String mime,
+    required String extension,
+  }) async {
+    final uid = ref.read(authUserIdProvider);
+    if (uid == null) {
+      throw const KsnActionException('Please sign in to manage listings.');
+    }
+    try {
+      return await ref
+          .read(agentListingsRepositoryProvider)
+          .uploadDocument(
+            uid: uid,
+            bytes: bytes,
+            fileName: fileName,
+            mime: mime,
+            extension: extension,
+          );
+    } catch (error) {
+      throw KsnActionException(agentListingErrorMessage(error));
+    }
+  }
+
   Future<void> remove(String id) async {
     final repo = ref.read(agentListingsRepositoryProvider);
     try {
@@ -132,10 +184,7 @@ final agentListingsProvider =
       AgentListingsNotifier.new,
     );
 
-final agentListingByIdProvider = Provider.family<Listing?, String>((
-  ref,
-  id,
-) {
+final agentListingByIdProvider = Provider.family<Listing?, String>((ref, id) {
   final items =
       ref.watch(agentListingsProvider).valueOrNull ?? const <Listing>[];
   for (final item in items) {
@@ -152,4 +201,12 @@ final liveAgentListingsProvider = Provider<List<Listing>>((ref) {
 
 final liveAgentListingsCountProvider = Provider<int>(
   (ref) => ref.watch(liveAgentListingsProvider).length,
+);
+
+final listingPhotoPickerProvider = Provider<ListingPhotoPicker>(
+  (ref) => pickListingPhotos,
+);
+
+final listingDocumentPickerProvider = Provider<ListingDocPicker>(
+  (ref) => pickListingDocument,
 );

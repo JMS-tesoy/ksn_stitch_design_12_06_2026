@@ -20,24 +20,41 @@ class AuthState {
     this.recovery = false,
     this.landing,
     this.linkNotice,
+    this.oauthFailure,
+    this.pendingProfileSetup = false,
+    this.pendingProfileAccountType = kAccountTypeBuyer,
   });
 
-  const AuthState.signedOut({this.linkNotice})
+  const AuthState.signedOut({this.linkNotice, this.oauthFailure})
     : status = AuthStatus.signedOut,
       profile = null,
       recovery = false,
-      landing = null;
+      landing = null,
+      pendingProfileSetup = false,
+      pendingProfileAccountType = kAccountTypeBuyer;
 
   final AuthStatus status;
   final KsnProfile? profile;
   final bool recovery;
   final AuthLanding? landing;
   final AuthLinkNotice? linkNotice;
+  final OAuthCallbackFailure? oauthFailure;
+
+  /// True after a new-account OAuth sign-in until the user finishes or skips
+  /// profile setup.
+  final bool pendingProfileSetup;
+  final String pendingProfileAccountType;
 
   bool get isSignedIn => status == AuthStatus.signedIn && profile != null;
   bool get isActiveAgent => isSignedIn && profile!.isActiveAgent;
+
+  /// True while an active advisor is working in the agent workspace. Switching
+  /// to the buyer persona keeps the server entitlement but returns the app to
+  /// buyer routes.
+  bool get isAgentMode =>
+      isActiveAgent && profile!.accountType == kAccountTypeAgent;
   bool get isAdmin => isSignedIn && profile!.isAdmin;
-  UserRole get role => isActiveAgent ? UserRole.agent : UserRole.buyer;
+  UserRole get role => isAgentMode ? UserRole.agent : UserRole.buyer;
   bool get isRecovery => isSignedIn && recovery;
 
   AuthState copyWith({
@@ -49,6 +66,10 @@ class AuthState {
     bool clearLanding = false,
     AuthLinkNotice? linkNotice,
     bool clearLinkNotice = false,
+    OAuthCallbackFailure? oauthFailure,
+    bool clearOAuthFailure = false,
+    bool? pendingProfileSetup,
+    String? pendingProfileAccountType,
   }) {
     return AuthState(
       status: status ?? this.status,
@@ -56,6 +77,12 @@ class AuthState {
       recovery: recovery ?? this.recovery,
       landing: clearLanding ? null : (landing ?? this.landing),
       linkNotice: clearLinkNotice ? null : (linkNotice ?? this.linkNotice),
+      oauthFailure: clearOAuthFailure
+          ? null
+          : (oauthFailure ?? this.oauthFailure),
+      pendingProfileSetup: pendingProfileSetup ?? this.pendingProfileSetup,
+      pendingProfileAccountType:
+          pendingProfileAccountType ?? this.pendingProfileAccountType,
     );
   }
 }
@@ -82,6 +109,10 @@ class AuthNotifier extends Notifier<AuthState> {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   bool _disposed = false;
   bool _avatarBusy = false;
+  bool _googlePending = false;
+  bool _googleSignUp = false;
+  String _googleAccountType = kAccountTypeBuyer;
+  int _googleAttempt = 0;
 
   @override
   AuthState build() {
@@ -115,9 +146,14 @@ class AuthNotifier extends Notifier<AuthState> {
     final service = _service;
     final landing = service.consumePendingLanding();
     final queuedNotice = service.takePendingLinkNotice();
+    final queuedOAuthFailure = queuedNotice?.oauthFailure;
+    final queuedLinkNotice = queuedOAuthFailure == null ? queuedNotice : null;
     AuthState next = state.copyWith(
-      linkNotice: queuedNotice,
-      clearLinkNotice: queuedNotice == null && state.linkNotice == null,
+      linkNotice: queuedLinkNotice,
+      clearLinkNotice: queuedLinkNotice == null && state.linkNotice == null,
+      oauthFailure: queuedOAuthFailure,
+      clearOAuthFailure:
+          queuedOAuthFailure == null && state.oauthFailure == null,
     );
     try {
       final snapshot = await service.restoreSession();
@@ -137,6 +173,7 @@ class AuthNotifier extends Notifier<AuthState> {
           recovery: landing == AuthLanding.recovery,
           landing: landing,
           linkNotice: next.linkNotice,
+          oauthFailure: next.oauthFailure,
         );
       }
     } catch (_) {
@@ -149,10 +186,18 @@ class AuthNotifier extends Notifier<AuthState> {
     final service = _service;
     switch (kind) {
       case AuthEventKind.signedOut:
+        _googlePending = false;
+        _googleAttempt++;
         _set(AuthState.signedOut(linkNotice: state.linkNotice));
       case AuthEventKind.signedIn:
         final landing = service.consumePendingLanding();
         final recovery = landing == AuthLanding.recovery;
+        final pendingProfileSetup = _googlePending && _googleSignUp;
+        final pendingAccountType = pendingProfileSetup
+            ? _googleAccountType
+            : kAccountTypeBuyer;
+        _googlePending = false;
+        _googleSignUp = false;
         KsnProfile? profile;
         try {
           profile = await service.refreshProfile();
@@ -171,6 +216,9 @@ class AuthNotifier extends Notifier<AuthState> {
             recovery: recovery,
             landing: landing,
             linkNotice: state.linkNotice,
+            oauthFailure: state.oauthFailure,
+            pendingProfileSetup: pendingProfileSetup,
+            pendingProfileAccountType: pendingAccountType,
           ),
         );
       case AuthEventKind.passwordRecovery:
@@ -207,11 +255,52 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   void _onLinkNotice(AuthLinkNotice notice) {
+    if (notice.oauthFailure != null) {
+      _googlePending = false;
+      _set(
+        state.copyWith(
+          oauthFailure: notice.oauthFailure,
+          clearLinkNotice: true,
+        ),
+      );
+      return;
+    }
     _set(state.copyWith(linkNotice: notice));
   }
 
   void clearLinkNotice() {
     _set(state.copyWith(clearLinkNotice: true));
+  }
+
+  void clearOAuthFailure() {
+    _set(state.copyWith(clearOAuthFailure: true));
+  }
+
+  void dismissProfileSetup() {
+    _set(state.copyWith(pendingProfileSetup: false));
+  }
+
+  Future<bool> signInWithGoogle({
+    required bool signUp,
+    String accountType = kAccountTypeBuyer,
+  }) async {
+    final attempt = ++_googleAttempt;
+    _googlePending = false;
+    _googleSignUp = signUp;
+    _googleAccountType = kAccountTypeValues.contains(accountType)
+        ? accountType
+        : kAccountTypeBuyer;
+    final launched = await _service.signInWithGoogle();
+    if (launched && attempt == _googleAttempt) {
+      _googlePending = true;
+    }
+    return launched;
+  }
+
+  void cancelGoogleSignIn() {
+    _googleAttempt++;
+    _googlePending = false;
+    _googleSignUp = false;
   }
 
   void consumeLanding() {
@@ -247,6 +336,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String name,
     String phone = '',
     String intent = 'browsing',
+    String accountType = kAccountTypeBuyer,
   }) async {
     final result = await _service.signUp(
       email: email,
@@ -254,6 +344,7 @@ class AuthNotifier extends Notifier<AuthState> {
       name: name,
       phone: phone,
       intent: intent,
+      accountType: accountType,
     );
     if (result.snapshot != null) {
       _set(
@@ -265,6 +356,21 @@ class AuthNotifier extends Notifier<AuthState> {
       );
     }
     return result;
+  }
+
+  Future<void> completeProfile({
+    required String accountType,
+    required String sellerType,
+    required String phone,
+  }) async {
+    final current = _requireProfile();
+    final updated = await _service.completeProfile(
+      current: current,
+      accountType: accountType,
+      sellerType: sellerType,
+      phone: phone,
+    );
+    _set(state.copyWith(profile: updated, pendingProfileSetup: false));
   }
 
   Future<void> signOut() async {
@@ -341,6 +447,46 @@ class AuthNotifier extends Notifier<AuthState> {
     final updated = await _service.updatePreferences(
       current: current,
       preferences: preferences,
+    );
+    _set(state.copyWith(profile: updated));
+  }
+
+  Future<void> updateAgentProfile({
+    required String name,
+    required String phone,
+    required String location,
+    required String bio,
+    required String agencyName,
+    required String sellerType,
+    required String prcLicenseNo,
+    required String dhsudRegNo,
+    required String supervisingBrokerPrc,
+    required String licenseValidUntil,
+    required bool leadSmsAlerts,
+  }) async {
+    final current = _requireProfile();
+    final updated = await _service.updateAgentProfile(
+      current: current,
+      name: name,
+      phone: phone,
+      location: location,
+      bio: bio,
+      agencyName: agencyName,
+      sellerType: sellerType,
+      prcLicenseNo: prcLicenseNo,
+      dhsudRegNo: dhsudRegNo,
+      supervisingBrokerPrc: supervisingBrokerPrc,
+      licenseValidUntil: licenseValidUntil,
+      leadSmsAlerts: leadSmsAlerts,
+    );
+    _set(state.copyWith(profile: updated));
+  }
+
+  Future<void> switchPersona(String accountType) async {
+    final current = _requireProfile();
+    final updated = await _service.setPersona(
+      current: current,
+      accountType: accountType,
     );
     _set(state.copyWith(profile: updated));
   }

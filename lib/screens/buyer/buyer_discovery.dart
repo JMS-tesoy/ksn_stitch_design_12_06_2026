@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/listing_filters.dart';
+import '../../data/map_area.dart';
 import '../../data/repositories/repo_errors.dart';
 import '../../data/schedule.dart';
 import '../../models/listing.dart';
@@ -13,12 +16,14 @@ import '../../state/favorites_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/notifications_providers.dart';
 import '../../state/providers.dart';
+import '../../state/search_history.dart';
 import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_compare.dart';
 import '../../widgets/ksn_live_map.dart';
 import '../../widgets/ksn_overlay.dart';
 import '../../widgets/ksn_widgets.dart';
+import '../../widgets/listing_impression_tracker.dart';
 
 Future<void> toggleSavedLot(
   BuildContext context,
@@ -51,16 +56,20 @@ Widget _lotCard(
   final saved = ref.watch(favoritesProvider).valueOrNull?.contains(l.id) ?? false;
   final comparing =
       ref.watch(compareIdsProvider).contains(l.id);
-  return KsnLotCard(
-    lot: l,
-    width: width,
-    aspect: aspect,
-    showPerSqm: perSqm,
-    saved: saved,
-    onTap: () => context.push('/property/${l.id}'),
-    onToggleSaved: () => toggleSavedLot(context, ref, l.id),
-    comparing: comparing,
-    onToggleCompare: () => toggleCompareLot(context, ref, l),
+  return ListingImpressionTracker(
+    listingId: l.id,
+    agentId: l.agentId,
+    child: KsnLotCard(
+      lot: l,
+      width: width,
+      aspect: aspect,
+      showPerSqm: perSqm,
+      saved: saved,
+      onTap: () => context.push('/property/${l.id}'),
+      onToggleSaved: () => toggleSavedLot(context, ref, l.id),
+      comparing: comparing,
+      onToggleCompare: () => toggleCompareLot(context, ref, l),
+    ),
   );
 }
 
@@ -196,7 +205,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Search city, barangay, or lot type',
+                              'Search Dauin, Bacong, or KSN ID',
                               style: KsnText.bodyMd.colored(KsnColors.outline),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -302,6 +311,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             : all.where((l) => !l.featured).toList())
         .take(2)
         .toList();
+    final barangays = <String>[];
+    for (final l in all) {
+      final b = l.barangay?.trim() ?? '';
+      if (b.isNotEmpty && !barangays.contains(b)) barangays.add(b);
+    }
+    final provincesShown = <String>[];
+    for (final l in all) {
+      if (l.province.isNotEmpty && !provincesShown.contains(l.province)) {
+        provincesShown.add(l.province);
+      }
+    }
 
     return [
       SingleChildScrollView(
@@ -322,6 +342,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           types: t == null ? const <String>{} : {t},
                         ),
                       );
+                  context.push('/results');
+                },
+              ),
+              const SizedBox(width: 8),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text('Title type', style: KsnText.labelMd.variant),
+            ),
+            for (final t in kTitleTypeOptions) ...[
+              KsnChip(
+                t,
+                icon: Icons.description_outlined,
+                compact: true,
+                onTap: () {
+                  ref
+                      .read(listingFiltersProvider.notifier)
+                      .set(ListingFilters(titleTypes: {t}));
                   context.push('/results');
                 },
               ),
@@ -357,9 +403,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
       ),
-      if (cities.isNotEmpty) ...[
+      if (cities.isNotEmpty || barangays.isNotEmpty) ...[
         const SizedBox(height: 24),
-        Text('Browse by city', style: KsnText.headlineSm),
+        Text('Browse by area', style: KsnText.headlineSm),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -373,6 +419,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ref
                         .read(listingFiltersProvider.notifier)
                         .set(ListingFilters(cities: {c}));
+                    context.push('/results');
+                  },
+                ),
+                const SizedBox(width: 8),
+              ],
+              for (final b in barangays.take(6)) ...[
+                KsnChip(
+                  '$b (${all.where((l) => l.barangay == b).length})',
+                  icon: Icons.place_outlined,
+                  compact: true,
+                  onTap: () {
+                    ref
+                        .read(listingFiltersProvider.notifier)
+                        .set(ListingFilters(query: b));
                     context.push('/results');
                   },
                 ),
@@ -403,6 +463,66 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
       ],
+      const SizedBox(height: 16),
+      KsnCard(
+        color: KsnColors.surfaceLow,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                color: KsnColors.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.verified_user_outlined,
+                size: 20,
+                color: KsnColors.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Verified listing agency',
+                          style: KsnText.titleMd,
+                        ),
+                      ),
+                      KsnPill(
+                        'verified',
+                        icon: Icons.verified,
+                        wrapLabel: true,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text('KSN Property Finder', style: KsnText.labelMd),
+                  const SizedBox(height: 2),
+                  Text(
+                    provincesShown.isEmpty
+                        ? '${all.length} active ${all.length == 1 ? 'listing' : 'listings'}'
+                        : '${provincesShown.join(' · ')} · ${all.length} active ${all.length == 1 ? 'listing' : 'listings'}',
+                    style: KsnText.labelSm.variant,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Credible. Reliable. Thorough. · Text-only inquiries',
+                    style: KsnText.labelSm.variant,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
       const SizedBox(height: 24),
       KsnSectionHeader(
         'Map pins',
@@ -467,7 +587,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ];
   }
 
-  Widget _newCard(Listing l) => GestureDetector(
+  Widget _newCard(Listing l) => ListingImpressionTracker(
+    listingId: l.id,
+    agentId: l.agentId,
+    child: GestureDetector(
     onTap: () => context.push('/property/${l.id}'),
     child: Container(
       decoration: BoxDecoration(
@@ -516,6 +639,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ],
       ),
     ),
+    ),
   );
 }
 
@@ -536,7 +660,6 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _c = TextEditingController();
-  final _recent = <String>[];
 
   @override
   void dispose() {
@@ -544,21 +667,34 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
-  void _go(String q, {String? queryValue}) {
+  void _go(String q, {String? queryValue, String subtitle = ''}) {
     final value = (queryValue ?? q).trim();
     final f = ref.read(listingFiltersProvider);
     ref
         .read(listingFiltersProvider.notifier)
         .set(f.copyWith(query: value));
-    if (q.trim().isNotEmpty && !_recent.contains(q.trim())) {
-      setState(() => _recent.insert(0, q.trim()));
+    final recent = q.trim();
+    if (recent.isNotEmpty) {
+      unawaited(
+        ref
+            .read(searchHistoryProvider.notifier)
+            .addRecent(recent, subtitle: subtitle),
+      );
     }
+    context.push('/results');
+  }
+
+  void _openSaved(ListingFilters filters) {
+    ref.read(listingFiltersProvider.notifier).set(filters);
     context.push('/results');
   }
 
   @override
   Widget build(BuildContext context) {
     final all = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final history =
+        ref.watch(searchHistoryProvider).valueOrNull ??
+        const SearchHistoryState();
     final typed = _c.text.trim().toLowerCase();
 
     final cities = <String>[];
@@ -582,6 +718,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final typeMatches = types
         .where((t) => typed.isEmpty || t.toLowerCase().contains(typed))
         .toList();
+    final idMatches = typed.isEmpty
+        ? const <Listing>[]
+        : all
+              .where(
+                (l) =>
+                    l.id.toLowerCase().contains(typed) ||
+                    l.slug.toLowerCase().contains(typed),
+              )
+              .take(6)
+              .toList();
 
     return Scaffold(
       body: SafeArea(
@@ -605,7 +751,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       onSubmitted: (v) => _go(v),
                       style: KsnText.bodyLg,
                       decoration: InputDecoration(
-                        hintText: 'Search city, barangay, or lot type',
+                        hintText: 'Search Dauin, Bacong, or KSN ID',
                         prefixIcon: const Icon(Icons.search, size: 20),
                         suffixIcon: _c.text.isEmpty
                             ? null
@@ -637,16 +783,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                 children: [
-                  if (_recent.isNotEmpty) ...[
+                  if (history.recents.isNotEmpty) ...[
                     KsnSectionHeader(
                       'Recent searches',
                       action: 'Clear all',
-                      onAction: () => setState(_recent.clear),
+                      onAction: () => unawaited(
+                        ref.read(searchHistoryProvider.notifier).clearRecents(),
+                      ),
                     ),
                     const SizedBox(height: 4),
-                    for (final r in _recent.toList())
+                    for (final r in history.recents)
                       InkWell(
-                        onTap: () => _go(r),
+                        onTap: () => _go(r.query, subtitle: r.subtitle),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Row(
@@ -658,13 +806,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Text(
-                                  r,
-                                  style: KsnText.titleMd.copyWith(fontSize: 15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      r.query,
+                                      style: KsnText.titleMd.copyWith(
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    if (r.subtitle.isNotEmpty)
+                                      Text(
+                                        r.subtitle,
+                                        style: KsnText.labelMd.variant,
+                                      ),
+                                  ],
                                 ),
                               ),
                               GestureDetector(
-                                onTap: () => setState(() => _recent.remove(r)),
+                                onTap: () => unawaited(
+                                  ref
+                                      .read(searchHistoryProvider.notifier)
+                                      .removeRecent(r.query),
+                                ),
                                 child: const Icon(
                                   Icons.close,
                                   size: 18,
@@ -677,24 +841,89 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ),
                     const SizedBox(height: 16),
                   ],
+                  if (history.saved.isNotEmpty) ...[
+                    Text('Saved searches', style: KsnText.headlineSm),
+                    const SizedBox(height: 4),
+                    for (final s in history.saved)
+                      InkWell(
+                        onTap: () => _openSaved(s.filters),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.bookmark_outline,
+                                size: 22,
+                                color: KsnColors.primary,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  listingFiltersSummary(s.filters),
+                                  style: KsnText.titleMd.copyWith(fontSize: 15),
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: () => unawaited(
+                                  ref
+                                      .read(searchHistoryProvider.notifier)
+                                      .removeSaved(s.id),
+                                ),
+                                child: const Icon(
+                                  Icons.close,
+                                  size: 18,
+                                  color: KsnColors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (idMatches.isNotEmpty) ...[
+                    Text('KSN ID lookup', style: KsnText.headlineSm),
+                    const SizedBox(height: 8),
+                    for (final l in idMatches)
+                      _suggestion(
+                        l.id,
+                        '${l.title} · ${l.locationLine}',
+                        listingPrice(l),
+                        () => _go(l.id, queryValue: l.id, subtitle: l.title),
+                        icon: Icons.tag,
+                      ),
+                    const SizedBox(height: 16),
+                  ],
                   Text(
-                    'Suggested cities and barangays',
+                    'KSN Property Finder locations',
                     style: KsnText.headlineSm,
                   ),
                   const SizedBox(height: 8),
                   for (final c in cityMatches)
                     _suggestion(
                       c,
-                      'City',
+                      [
+                        'City',
+                        ...all
+                            .where((l) => l.city == c)
+                            .map((l) => l.id)
+                            .take(3),
+                      ].join(' · '),
                       '${cityCount(c, all)} ${cityCount(c, all) == 1 ? 'lot' : 'lots'}',
-                      () => _go(c, queryValue: c),
+                      () => _go(c, queryValue: c, subtitle: 'City'),
                     ),
                   for (final b in barangayMatches)
                     _suggestion(
                       b,
-                      'Barangay',
+                      [
+                        'Barangay',
+                        ...all
+                            .where((l) => l.barangay == b)
+                            .map((l) => l.id)
+                            .take(3),
+                      ].join(' · '),
                       '${all.where((l) => l.barangay == b).length} lots',
-                      () => _go(b, queryValue: b),
+                      () => _go(b, queryValue: b, subtitle: 'Barangay'),
                     ),
                   if (typeMatches.isNotEmpty) ...[
                     const SizedBox(height: 16),
@@ -705,17 +934,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         t,
                         'Land type',
                         '${typeCount(t, all)} lots',
-                        () => _go(t, queryValue: t),
+                        () => _go(t, queryValue: t, subtitle: 'Land type'),
                       ),
                   ],
                   if (all.isNotEmpty &&
+                      idMatches.isEmpty &&
                       cityMatches.isEmpty &&
                       barangayMatches.isEmpty &&
                       typeMatches.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Text(
-                        'No suggested place matches “${_c.text.trim()}”.',
+                        'No place or KSN ID matches “${_c.text.trim()}”.',
                         style: KsnText.bodyMd.variant,
                       ),
                     ),
@@ -732,8 +962,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     String primary,
     String secondary,
     String trailing,
-    VoidCallback onTap,
-  ) => InkWell(
+    VoidCallback onTap, {
+    IconData icon = Icons.location_on_outlined,
+  }) => InkWell(
     onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -746,11 +977,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               color: KsnColors.surfaceLow,
               borderRadius: BorderRadius.circular(KsnRadius.md),
             ),
-            child: const Icon(
-              Icons.location_on_outlined,
-              size: 20,
-              color: KsnColors.primary,
-            ),
+            child: Icon(icon, size: 20, color: KsnColors.primary),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -758,10 +985,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(primary, style: KsnText.titleMd.copyWith(fontSize: 15)),
-                Text(secondary, style: KsnText.labelMd.variant),
+                Text(
+                  secondary,
+                  style: KsnText.labelMd.variant,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Text(trailing, style: KsnText.labelMd.variant),
         ],
       ),
@@ -778,9 +1011,11 @@ class FilterSheetScreen extends ConsumerStatefulWidget {
 }
 
 class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
-  late Set<String> _cities, _types;
-  late double _maxPrice;
-  late int _minArea;
+  late Set<String> _cities, _types, _titleTypes;
+  late double _minPrice, _maxPrice;
+  late int _minArea, _maxArea;
+  late bool _roadAccess, _water, _electricity;
+  late final TextEditingController _maxAreaController;
 
   @override
   void initState() {
@@ -788,8 +1023,26 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
     final f = ref.read(listingFiltersProvider);
     _cities = {...f.cities};
     _types = {...f.types};
+    _titleTypes = {...f.titleTypes};
+    _minPrice = (f.minPrice > 0 ? f.minPrice : kMinPrice)
+        .clamp(kMinPrice, kMaxPrice)
+        .toDouble();
     _maxPrice = f.maxPrice.clamp(kMinPrice, kMaxPrice).toDouble();
+    if (_minPrice > _maxPrice) _minPrice = _maxPrice;
     _minArea = f.minArea;
+    _maxArea = f.maxArea;
+    _roadAccess = f.roadAccess;
+    _water = f.water;
+    _electricity = f.electricity;
+    _maxAreaController = TextEditingController(
+      text: f.maxArea > 0 ? '${f.maxArea}' : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _maxAreaController.dispose();
+    super.dispose();
   }
 
   ListingFilters get _draft => ListingFilters(
@@ -798,6 +1051,12 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
     types: {..._types},
     maxPrice: _maxPrice.round(),
     minArea: _minArea,
+    minPrice: _minPrice.round() <= kMinPrice ? 0 : _minPrice.round(),
+    maxArea: _maxArea,
+    titleTypes: {..._titleTypes},
+    roadAccess: _roadAccess,
+    water: _water,
+    electricity: _electricity,
   );
 
   @override
@@ -809,6 +1068,11 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
       ListingSort.newest,
     ).length;
     final priceAtMax = _maxPrice.round() >= kMaxPrice;
+    final priceAtMin = _minPrice.round() <= kMinPrice;
+    final priceLabel = priceAtMin && priceAtMax
+        ? 'Any price'
+        : '${priceAtMin ? 'Up to' : '${phpShort(_minPrice)} –'} '
+              '${priceAtMax ? '${phpShort(kMaxPrice)}+' : phpShort(_maxPrice)}';
 
     return KsnOverlay(
       bottom: true,
@@ -850,12 +1114,10 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  Text('Maximum price', style: KsnText.titleMd),
+                  Text('Price range', style: KsnText.titleMd),
                   const SizedBox(height: 4),
                   Text(
-                    priceAtMax
-                        ? 'Any price'
-                        : 'Up to ${phpShort(_maxPrice)}',
+                    priceLabel,
                     style: KsnText.labelLg.tabular.colored(KsnColors.primary),
                   ),
                   SliderTheme(
@@ -865,12 +1127,15 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
                       thumbColor: KsnColors.primary,
                       overlayColor: KsnColors.primary.withValues(alpha: .12),
                     ),
-                    child: Slider(
+                    child: RangeSlider(
                       min: kMinPrice.toDouble(),
                       max: kMaxPrice.toDouble(),
                       divisions: 19,
-                      value: _maxPrice,
-                      onChanged: (v) => setState(() => _maxPrice = v),
+                      values: RangeValues(_minPrice, _maxPrice),
+                      onChanged: (v) => setState(() {
+                        _minPrice = v.start;
+                        _maxPrice = v.end;
+                      }),
                     ),
                   ),
                   Row(
@@ -895,6 +1160,16 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  KsnTextField(
+                    key: const ValueKey('filter-max-area'),
+                    label: 'Maximum lot area (m²)',
+                    hint: 'e.g. 5000',
+                    keyboardType: TextInputType.number,
+                    controller: _maxAreaController,
+                    onChanged: (v) =>
+                        setState(() => _maxArea = int.tryParse(v.trim()) ?? 0),
+                  ),
                   const SizedBox(height: 20),
                   Text('Property type', style: KsnText.titleMd),
                   const SizedBox(height: 8),
@@ -912,6 +1187,50 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
                                 : _types.add(t),
                           ),
                         ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Title type', style: KsnText.titleMd),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in kTitleTypeOptions)
+                        KsnChip(
+                          t,
+                          selected: _titleTypes.contains(t),
+                          onTap: () => setState(
+                            () => _titleTypes.contains(t)
+                                ? _titleTypes.remove(t)
+                                : _titleTypes.add(t),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Access & utilities', style: KsnText.titleMd),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      KsnChip(
+                        'Road access',
+                        selected: _roadAccess,
+                        onTap: () => setState(() => _roadAccess = !_roadAccess),
+                      ),
+                      KsnChip(
+                        'Water',
+                        selected: _water,
+                        onTap: () => setState(() => _water = !_water),
+                      ),
+                      KsnChip(
+                        'Electricity',
+                        selected: _electricity,
+                        onTap: () =>
+                            setState(() => _electricity = !_electricity),
+                      ),
                     ],
                   ),
                 ],
@@ -938,8 +1257,15 @@ class _FilterSheetScreenState extends ConsumerState<FilterSheetScreen> {
                     onPressed: () => setState(() {
                       _cities.clear();
                       _types.clear();
+                      _titleTypes.clear();
+                      _minPrice = kMinPrice.toDouble();
                       _maxPrice = kMaxPrice.toDouble();
                       _minArea = 0;
+                      _maxArea = 0;
+                      _maxAreaController.clear();
+                      _roadAccess = false;
+                      _water = false;
+                      _electricity = false;
                     }),
                   ),
                 ),
@@ -1073,6 +1399,7 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
             ),
           ),
           if (!filter.isEmpty) _activeFilterBar(filter),
+          if (!filter.isEmpty) _saveSearchBanner(filter),
           Expanded(
             child: listingsAsync.when(
               loading: () => const KsnLoading(),
@@ -1127,6 +1454,65 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
     );
   }
 
+  Widget _saveSearchBanner(ListingFilters filter) {
+    final history =
+        ref.watch(searchHistoryProvider).valueOrNull ??
+        const SearchHistoryState();
+    final isSaved = history.hasSavedSignature(filter.signature);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        decoration: BoxDecoration(
+          color: KsnColors.primaryContainer.withValues(alpha: .35),
+          borderRadius: BorderRadius.circular(KsnRadius.md),
+          border: Border.all(color: KsnColors.primaryContainer),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.notifications_active_outlined,
+              size: 20,
+              color: KsnColors.primary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Get notified on new KSN listings & price drops',
+                style: KsnText.labelMd,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            KsnButton(
+              key: const ValueKey('save-search-button'),
+              label: isSaved ? 'Saved' : 'Save search',
+              icon: isSaved ? Icons.bookmark : Icons.bookmark_outline,
+              style: KsnButtonStyle.outlined,
+              height: 38,
+              expand: false,
+              onPressed: isSaved
+                  ? null
+                  : () async {
+                      final added = await ref
+                          .read(searchHistoryProvider.notifier)
+                          .saveSearch(filter);
+                      if (!mounted) return;
+                      showKsnToast(
+                        context,
+                        added
+                            ? 'Search saved. Open it again from Search.'
+                            : 'This search is already saved.',
+                      );
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _activeFilterBar(ListingFilters filter) {
     final notifier = ref.read(listingFiltersProvider.notifier);
     final chips = <Widget>[
@@ -1154,10 +1540,42 @@ class _ResultsListScreenState extends ConsumerState<ResultsListScreen> {
           'Up to ${phpShort(filter.maxPrice)}',
           () => notifier.set(filter.copyWith(maxPrice: kMaxPrice)),
         ),
+      if (filter.minPrice > 0)
+        _filterChip(
+          'From ${phpShort(filter.minPrice)}',
+          () => notifier.set(filter.copyWith(minPrice: 0)),
+        ),
       if (filter.minArea > 0)
         _filterChip(
           '${sqm(filter.minArea)}+',
           () => notifier.set(filter.copyWith(minArea: 0)),
+        ),
+      if (filter.maxArea > 0)
+        _filterChip(
+          'Up to ${sqm(filter.maxArea)}',
+          () => notifier.set(filter.copyWith(maxArea: 0)),
+        ),
+      for (final t in filter.titleTypes)
+        _filterChip(
+          t,
+          () => notifier.set(
+            filter.copyWith(titleTypes: {...filter.titleTypes}..remove(t)),
+          ),
+        ),
+      if (filter.roadAccess)
+        _filterChip(
+          'Road access',
+          () => notifier.set(filter.copyWith(roadAccess: false)),
+        ),
+      if (filter.water)
+        _filterChip(
+          'Water',
+          () => notifier.set(filter.copyWith(water: false)),
+        ),
+      if (filter.electricity)
+        _filterChip(
+          'Electricity',
+          () => notifier.set(filter.copyWith(electricity: false)),
         ),
     ];
     return Padding(
@@ -1248,6 +1666,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   static const _filters = <(String, String)>[
     ('all', 'All'),
     ('unread', 'Unread'),
+    ('price', 'Price drops'),
     ('visit', 'Visits'),
     ('listing', 'Listings'),
     ('message', 'Messages'),
@@ -1255,6 +1674,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   ];
 
   String _filter = 'all';
+
+  static bool _matchesType(AppNotification n, String category) {
+    if (category == 'price') return n.type.toLowerCase().contains('price');
+    return _categoryOf(n.type) == category;
+  }
 
   static String _categoryOf(String type) {
     final t = type.toLowerCase();
@@ -1306,7 +1730,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       case 'unread':
         return !n.read;
       default:
-        return _categoryOf(n.type) == _filter;
+        return _matchesType(n, _filter);
     }
   }
 
@@ -1333,7 +1757,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       'all': all.length,
       'unread': unread,
       for (final f in _filters.skip(2))
-        f.$1: all.where((n) => _categoryOf(n.type) == f.$1).length,
+        f.$1: all.where((n) => _matchesType(n, f.$1)).length,
     };
     final shown = all.where(_matches).toList();
 
@@ -1486,14 +1910,26 @@ class MapViewScreen extends ConsumerStatefulWidget {
 
 class _MapViewScreenState extends ConsumerState<MapViewScreen> {
   int _fitToken = 0;
+  MapViewport? _viewport;
+  MapViewport? _areaViewport;
+  MapAreaScope? _lastAreaScope;
 
   @override
   Widget build(BuildContext context) {
     final mf = ref.watch(mapFilterProvider);
+    if (_lastAreaScope != mf.areaScope) {
+      _lastAreaScope = mf.areaScope;
+      _areaViewport = _viewport;
+    }
     final filters = ref.watch(listingFiltersProvider);
     final listingsAsync = ref.watch(listingsProvider);
     final all = listingsAsync.valueOrNull ?? const <Listing>[];
-    final filtered = applyListingFilters(all, filters, ListingSort.newest);
+    final baseFiltered = applyListingFilters(all, filters, ListingSort.newest);
+    final filtered = filterListingsByMapArea(
+      baseFiltered,
+      viewport: _areaViewport ?? _viewport,
+      scope: mf.areaScope,
+    );
     final selectedId = ref.watch(selectedMapLotProvider);
     final sel = selectedId == null ? null : _findListing(filtered, selectedId);
     final title = filters.cities.isNotEmpty
@@ -1510,7 +1946,9 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
             selectedId: sel?.id,
             mapStyle: mf.mapStyle,
             pinDisplay: mf.pinDisplay,
+            showLotBoundaries: mf.showLotBoundaries,
             fitToken: _fitToken,
+            onViewportChanged: (v) => _viewport = v,
             onPinTap: (id) =>
                 ref.read(selectedMapLotProvider.notifier).select(id),
             onDeselect: () =>
@@ -1534,7 +1972,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
                     KsnIconButton(
                       Icons.arrow_back,
                       filled: true,
-                      onTap: () => context.go('/buyer/home'),
+                      onTap: () => ksnPop(context, fallback: '/buyer/home'),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1582,9 +2020,29 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _mapChip(
-                      Icons.fit_screen_outlined,
-                      'Fit results',
-                      () => setState(() => _fitToken++),
+                      Icons.refresh,
+                      'Search this area',
+                      () {
+                        _areaViewport = _viewport;
+                        _lastAreaScope = mf.areaScope;
+                        if (mf.areaScope == MapAreaScope.negros) {
+                          final next = mf.copyWith(
+                            areaScope: MapAreaScope.visibleMap,
+                          );
+                          ref.read(mapFilterProvider.notifier).apply(next);
+                          _lastAreaScope = next.areaScope;
+                        }
+                        setState(() {});
+                        final count = filterListingsByMapArea(
+                          baseFiltered,
+                          viewport: _areaViewport ?? _viewport,
+                          scope: _lastAreaScope ?? mf.areaScope,
+                        ).length;
+                        showKsnToast(
+                          context,
+                          '$count ${count == 1 ? 'lot' : 'lots'} in this area.',
+                        );
+                      },
                     ),
                     _mapChip(
                       Icons.view_list,
@@ -1593,6 +2051,24 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
                     ),
                   ],
                 ),
+                if (mf.areaScope != MapAreaScope.negros) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: KsnChip(
+                      '${mapAreaScopeLabel(mf.areaScope)} · Clear',
+                      compact: true,
+                      selected: true,
+                      onTap: () {
+                        ref
+                            .read(mapFilterProvider.notifier)
+                            .apply(
+                              mf.copyWith(areaScope: MapAreaScope.negros),
+                            );
+                      },
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1622,9 +2098,12 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
               borderRadius: BorderRadius.circular(KsnRadius.sm),
             ),
             child: Text(
-              mf.mapStyle == MapStyle.minimal
-                  ? '© OpenStreetMap · © CARTO'
-                  : '© OpenStreetMap · OpenTopoMap',
+              switch (mf.mapStyle) {
+                MapStyle.minimal => '© OpenStreetMap · © CARTO',
+                MapStyle.satellite => '© Esri · Maxar · Earthstar Geographics',
+                MapStyle.street => '© OpenStreetMap contributors',
+                MapStyle.terrain => '© OpenStreetMap · OpenTopoMap',
+              },
               style: KsnText.labelSm.colored(KsnColors.onSurfaceVariant),
             ),
           ),
@@ -1779,7 +2258,7 @@ class _MapFilterOverlayScreenState
                   children: [
                     Text('Map display & pins', style: KsnText.headlineSm),
                     Text(
-                      'Choose the basemap and how lots are pinned',
+                      'Customize map view, overlays, and pins',
                       style: KsnText.labelMd.variant,
                     ),
                   ],
@@ -1801,7 +2280,8 @@ class _MapFilterOverlayScreenState
                   children: [
                     for (final (m, icon, label) in [
                       (MapStyle.terrain, Icons.terrain, 'Terrain'),
-                      (MapStyle.minimal, Icons.map_outlined, 'Minimal'),
+                      (MapStyle.satellite, Icons.satellite_alt_outlined, 'Satellite'),
+                      (MapStyle.street, Icons.map_outlined, 'Street'),
                     ])
                       Expanded(
                         child: Padding(
@@ -1818,7 +2298,56 @@ class _MapFilterOverlayScreenState
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Minimal follows your device light or dark theme.',
+                  'Satellite and street tiles need a network connection. Close-up labels stay readable in light mode.',
+                  style: KsnText.labelSm.variant,
+                ),
+                const SizedBox(height: 20),
+                Text('Map layers', style: KsnText.titleMd),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    KsnChip(
+                      'Lot boundaries',
+                      icon: Icons.crop_free,
+                      selected: _s.showLotBoundaries,
+                      onTap: () {
+                        setState(() {
+                          final layers = {..._s.layers};
+                          if (!layers.remove(MapLayer.lotBoundaries)) {
+                            layers.add(MapLayer.lotBoundaries);
+                          }
+                          _s = _s.copyWith(layers: layers);
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Lot boundaries draw an approximate outline from each listed area.',
+                  style: KsnText.labelSm.variant,
+                ),
+                const SizedBox(height: 20),
+                Text('Search area', style: KsnText.titleMd),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final scope in MapAreaScope.values)
+                      KsnChip(
+                        mapAreaScopeLabel(scope),
+                        selected: _s.areaScope == scope,
+                        onTap: () =>
+                            setState(() => _s = _s.copyWith(areaScope: scope)),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Radius scopes center on the current map view.',
                   style: KsnText.labelSm.variant,
                 ),
                 const SizedBox(height: 20),

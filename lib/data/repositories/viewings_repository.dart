@@ -10,9 +10,12 @@ class ViewingRequest {
     required this.contactEmail,
     required this.contactPhone,
     this.note = '',
+    this.visitFormat = kVisitFormatInPerson,
+    this.localRepresentative = '',
   });
 
   final String dateKey, time, contactName, contactEmail, contactPhone, note;
+  final String visitFormat, localRepresentative;
 }
 
 class ViewingsRepository {
@@ -70,6 +73,8 @@ class ViewingsRepository {
         'p_email': request.contactEmail,
         'p_phone': request.contactPhone,
         'p_note': request.note,
+        'p_visit_format': request.visitFormat,
+        'p_local_representative': request.localRepresentative,
       },
     );
     return Viewing.fromRow(Map<String, dynamic>.from(data as Map));
@@ -91,6 +96,8 @@ class ViewingsRepository {
         'p_email': request.contactEmail,
         'p_phone': request.contactPhone,
         'p_note': request.note,
+        'p_visit_format': request.visitFormat,
+        'p_local_representative': request.localRepresentative,
       },
     );
     return Viewing.fromRow(Map<String, dynamic>.from(data as Map));

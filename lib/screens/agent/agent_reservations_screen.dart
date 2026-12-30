@@ -23,7 +23,25 @@ const List<({String value, String label})> _statusFilters = [
   (value: 'payments', label: 'Payments'),
   (value: 'completed', label: 'Completed'),
   (value: 'cancelled', label: 'Cancelled'),
+  (value: 'hold', label: '7-Day Hold'),
+  (value: 'closing', label: 'In Closing'),
 ];
+
+bool _matchesFilter(Reservation reservation, String filter) =>
+    switch (filter) {
+      'all' => true,
+      'hold' => reservation.status == 'reserved',
+      'closing' => reservation.status == 'payments',
+      _ => reservation.status == filter,
+    };
+
+String _pesoDecimal(int amount) {
+  final digits = amount.abs().toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return '${amount < 0 ? '-' : ''}₱$digits.00';
+}
 
 const Map<String, int> _stageOrder = {
   'reserved': 0,
@@ -59,7 +77,7 @@ List<Reservation> _sortedReservations(
 ) {
   final filtered = [
     for (final reservation in reservations)
-      if (filter == 'all' || reservation.status == filter) reservation,
+      if (_matchesFilter(reservation, filter)) reservation,
   ];
   filtered.sort((a, b) {
     final order =
@@ -166,6 +184,14 @@ class _AgentReservationsScreenState
     );
   }
 
+  void _shareProgress(Reservation reservation) {
+    final progress = reservation.isCompleted ? '5/5 milestones · 100%' : '3/5 · 60%';
+    _copy(
+      '${reservation.reference} · BIR & ROD Title Transfer · $progress',
+      'Progress for ${reservation.reference}',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final reservationsAsync = ref.watch(agentReservationsProvider);
@@ -179,10 +205,15 @@ class _AgentReservationsScreenState
       'payments': all.where((item) => item.status == 'payments').length,
       'completed': all.where((item) => item.status == 'completed').length,
       'cancelled': all.where((item) => item.status == 'cancelled').length,
+      'hold': all.where((item) => item.status == 'reserved').length,
+      'closing': all.where((item) => item.status == 'payments').length,
     };
     final activeCount = all
         .where((item) => item.isActive)
         .length;
+    final escrowTotal = all
+        .where((item) => item.isActive)
+        .fold<int>(0, (sum, item) => sum + item.fee);
     final visible = _sortedReservations(all, _filter);
     final filterLabel = _statusFilters
         .firstWhere(
@@ -196,7 +227,7 @@ class _AgentReservationsScreenState
         ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
 
     return KsnPage(
-      title: 'Reservations',
+      title: 'Reservations & closing',
       subtitle: 'Agent workspace',
       onBack: () => ksnPop(context, fallback: '/agent/dashboard'),
       child: Column(
@@ -252,6 +283,65 @@ class _AgentReservationsScreenState
             ),
           ),
           const SizedBox(height: 18),
+          if (activeCount > 0) ...[
+            KsnCard(
+              key: const ValueKey('agent-escrow-banner'),
+              color: KsnColors.secondaryContainer.withValues(alpha: .5),
+              borderColor: KsnColors.warmSand,
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(
+                      color: KsnColors.surface,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.account_balance_outlined,
+                      size: 20,
+                      color: KsnColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Held in KSN Escrow',
+                          style: KsnText.labelSm.variant.weight(
+                            FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _pesoDecimal(escrowTotal),
+                          style: KsnText.titleMd.tabular,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$activeCount active reservation '
+                          '${activeCount == 1 ? 'fee' : 'fees'} protected until closing',
+                          style: KsnText.labelSm.variant,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    key: const ValueKey('agent-escrow-payout-settings'),
+                    onPressed: () => context.push('/agent/billing'),
+                    child: Text(
+                      'Payout settings',
+                      style: KsnText.labelMd.colored(KsnColors.primary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -320,6 +410,12 @@ class _AgentReservationsScreenState
                     reservation.contactPhone,
                     'Phone for ${reservation.contactName}',
                   ),
+                  onOpenHandover: () => context.push(
+                    '/agent/reservations/'
+                    '${Uri.encodeComponent(reservation.reference)}/handover',
+                  ),
+                  onMessageBuyer: () => context.push('/agent/inbox'),
+                  onShareProgress: () => _shareProgress(reservation),
                 ),
               );
             }),
@@ -393,6 +489,9 @@ class _ReservationCard extends StatelessWidget {
     required this.onOpenListing,
     required this.onCopyEmail,
     required this.onCopyPhone,
+    required this.onOpenHandover,
+    required this.onMessageBuyer,
+    required this.onShareProgress,
   });
 
   final Reservation reservation;
@@ -401,6 +500,7 @@ class _ReservationCard extends StatelessWidget {
   final String holdLabel;
   final VoidCallback? onAdvance, onCancel, onOpenListing;
   final VoidCallback onCopyEmail, onCopyPhone;
+  final VoidCallback onOpenHandover, onMessageBuyer, onShareProgress;
 
   Widget _contactLine({
     required IconData icon,
@@ -444,6 +544,217 @@ class _ReservationCard extends StatelessWidget {
     ],
   );
 
+  Widget _trackerStep(
+    int number,
+    String label, {
+    required bool done,
+    required bool inProgress,
+    required String status,
+  }) {
+    final active = done || inProgress;
+    final icon = done
+        ? Icons.check_circle
+        : inProgress
+        ? Icons.timelapse
+        : Icons.radio_button_unchecked;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: active ? KsnColors.primary : KsnColors.outline,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '$number. $label',
+              style: KsnText.labelMd
+                  .colored(
+                    active ? KsnColors.onSurface : KsnColors.onSurfaceVariant,
+                  )
+                  .weight(active ? FontWeight.w600 : FontWeight.w500),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            status,
+            style: KsnText.labelSm
+                .colored(
+                  inProgress ? KsnColors.primary : KsnColors.onSurfaceVariant,
+                )
+                .weight(inProgress ? FontWeight.w700 : FontWeight.w500),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _trackerPanel(int stageIndex) {
+    final paidOn = _dateLabel(
+      DateTime.tryParse(reservation.reservedAt)?.toLocal(),
+    );
+    final step2Done = stageIndex >= 2;
+    final step3Done = stageIndex >= 3;
+    final step4Done = stageIndex >= 3;
+    return Container(
+      key: ValueKey('closing-tracker-${reservation.reference}'),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: KsnColors.surfaceLow,
+        borderRadius: BorderRadius.circular(KsnRadius.md),
+        border: Border.all(color: KsnColors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Closing & title tracker',
+                  style: KsnText.labelMd.weight(FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Stage ${stageIndex + 1} of ${kReservationStages.length}',
+                style: KsnText.labelSm.colored(KsnColors.onSurfaceVariant),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _trackerStep(
+            1,
+            'Hold fee paid in escrow',
+            done: true,
+            inProgress: false,
+            status: 'Paid $paidOn',
+          ),
+          _trackerStep(
+            2,
+            'Share certified TCT & Tax Dec',
+            done: step2Done,
+            inProgress: !step2Done,
+            status: step2Done ? 'Done' : 'In progress',
+          ),
+          _trackerStep(
+            3,
+            'Deed of Sale & BIR eCAR',
+            done: step3Done,
+            inProgress: !step3Done && stageIndex == 2,
+            status: step3Done
+                ? 'Done'
+                : (stageIndex == 2 ? 'In progress' : 'Pending'),
+          ),
+          _trackerStep(
+            4,
+            'Title transferred & payout',
+            done: step4Done,
+            inProgress: false,
+            status: step4Done ? 'Done' : 'Pending',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _progressPanel(int stageIndex) {
+    final milestones = [
+      '1. Notarized Deed of Absolute Sale',
+      '2. BIR CGT & Doc Stamp Tax paid',
+      '3. BIR eCAR issued',
+      '4. ROD Title (TCT) transferred',
+      '5. Assessor Tax Dec updated',
+    ];
+    final doneCount = reservation.isCompleted ? 5 : 3;
+    final fraction = doneCount / milestones.length;
+    final percent = (fraction * 100).round();
+    return Container(
+      key: ValueKey('closing-progress-${reservation.reference}'),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: KsnColors.surfaceLow,
+        borderRadius: BorderRadius.circular(KsnRadius.md),
+        border: Border.all(color: KsnColors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${reservation.isCompleted ? 'Closed Deal' : 'In Closing'} · '
+            'Stage ${stageIndex + 1} of ${kReservationStages.length}',
+            style: KsnText.labelSm
+                .colored(KsnColors.primary)
+                .weight(FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'BIR & ROD Title Transfer',
+                  style: KsnText.labelMd.weight(FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$doneCount/${milestones.length} · $percent%',
+                key: ValueKey('closing-progress-count-${reservation.reference}'),
+                style: KsnText.labelSm
+                    .colored(KsnColors.primary)
+                    .weight(FontWeight.w600)
+                    .tabular,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(KsnRadius.full),
+            child: LinearProgressIndicator(
+              value: fraction,
+              minHeight: 6,
+              backgroundColor: KsnColors.surfaceContainer,
+              valueColor: const AlwaysStoppedAnimation(KsnColors.primary),
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < milestones.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Icon(
+                    i < doneCount
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: 16,
+                    color: i < doneCount
+                        ? KsnColors.primary
+                        : KsnColors.outline,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      milestones[i],
+                      style: KsnText.labelMd.colored(
+                        i < doneCount
+                            ? KsnColors.onSurface
+                            : KsnColors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final stageIndex = reservationStageIndex(reservation.status);
@@ -453,6 +764,9 @@ class _ReservationCard extends StatelessWidget {
         : stage == null
         ? reservationStatusLabel(reservation.status)
         : 'Stage ${stageIndex + 1} of ${kReservationStages.length} · ${stage.label}';
+    final holdRemaining = reservationHoldRemainingLabel(reservation);
+    final showProgress =
+        reservation.status == 'payments' || reservation.status == 'completed';
     return KsnCard(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -473,6 +787,31 @@ class _ReservationCard extends StatelessWidget {
               ),
             ],
           ),
+          if (reservation.status == 'reserved') ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(
+                  Icons.lock_clock_outlined,
+                  size: 16,
+                  color: KsnColors.primary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '7-Day Hold · '
+                    '${holdRemaining.isEmpty ? 'Hold window elapsed' : holdRemaining}',
+                    key: ValueKey(
+                      'hold-countdown-${reservation.reference}',
+                    ),
+                    style: KsnText.labelMd
+                        .colored(KsnColors.primary)
+                        .weight(FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           Text(
             reservation.contactName.trim().isEmpty
@@ -519,6 +858,9 @@ class _ReservationCard extends StatelessWidget {
               style: KsnText.labelSm.variant.weight(FontWeight.w600),
             ),
           ],
+          if (reservation.isActive && stageIndex >= 0)
+            _trackerPanel(stageIndex),
+          if (showProgress && stageIndex >= 0) _progressPanel(stageIndex),
           const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -526,29 +868,59 @@ class _ReservationCard extends StatelessWidget {
               Expanded(
                 child: _fact(
                   reservation.isClosed ? 'RESERVED ON' : 'HOLD EXPIRES',
-                  _dateLabel(
-                    reservation.isClosed
-                        ? DateTime.tryParse(reservation.reservedAt)?.toLocal()
-                        : reservation.holdUntil,
-                  ),
+                  reservation.isClosed
+                      ? _dateLabel(
+                          DateTime.tryParse(reservation.reservedAt)?.toLocal(),
+                        )
+                      : holdLabel,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _fact(
-                  'FEE',
-                  '${php(reservation.fee)} · ${reservationMethodLabel(reservation.method)}',
+                  reservation.isClosed
+                      ? 'FEE'
+                      : 'Reservation fee '
+                            '(${reservationMethodLabel(reservation.method)})',
+                  reservation.isClosed
+                      ? '${php(reservation.fee)} · '
+                            '${reservationMethodLabel(reservation.method)}'
+                      : _pesoDecimal(reservation.fee),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'Reserved ${negotiationDateLabel(reservation.reservedAt)}',
+            reservation.isClosed
+                ? 'Reserved ${negotiationDateLabel(reservation.reservedAt)}'
+                : 'Escrow locked · Reserved ${negotiationDateLabel(reservation.reservedAt)}',
             style: KsnText.labelSm.variant,
           ),
           if (reservation.isActive) ...[
             const SizedBox(height: 12),
+            KsnButton(
+              key: ValueKey(
+                'agent-reservation-upload-${reservation.reference}',
+              ),
+              label: 'Upload certified TCT & Tax Dec',
+              icon: Icons.upload_file_outlined,
+              style: KsnButtonStyle.tonal,
+              height: 44,
+              onPressed: onOpenHandover,
+            ),
+            const SizedBox(height: 8),
+            KsnButton(
+              key: ValueKey(
+                'agent-reservation-message-${reservation.reference}',
+              ),
+              label: 'Message buyer',
+              icon: Icons.chat_bubble_outline,
+              style: KsnButtonStyle.outlined,
+              height: 44,
+              onPressed: onMessageBuyer,
+            ),
+            const SizedBox(height: 8),
             KsnButton(
               label: 'Advance stage',
               icon: Icons.arrow_forward,
@@ -562,6 +934,39 @@ class _ReservationCard extends StatelessWidget {
               style: KsnButtonStyle.outlined,
               height: 44,
               onPressed: onCancel,
+            ),
+          ] else if (reservation.isCompleted) ...[
+            const SizedBox(height: 12),
+            KsnButton(
+              key: ValueKey(
+                'agent-reservation-share-${reservation.reference}',
+              ),
+              label: 'Share progress',
+              icon: Icons.ios_share_outlined,
+              style: KsnButtonStyle.tonal,
+              height: 44,
+              onPressed: onShareProgress,
+            ),
+            const SizedBox(height: 8),
+            KsnButton(
+              key: ValueKey(
+                'agent-reservation-message-${reservation.reference}',
+              ),
+              label: 'Message buyer',
+              icon: Icons.chat_bubble_outline,
+              style: KsnButtonStyle.outlined,
+              height: 44,
+              onPressed: onMessageBuyer,
+            ),
+            const SizedBox(height: 8),
+            KsnButton(
+              key: ValueKey(
+                'agent-reservation-packet-${reservation.reference}',
+              ),
+              label: 'Open client handover packet',
+              icon: Icons.folder_shared_outlined,
+              height: 44,
+              onPressed: onOpenHandover,
             ),
           ],
         ],

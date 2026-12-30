@@ -52,10 +52,10 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
     final current =
         ref.read(agentServicesProvider).valueOrNull?.plan ??
         planById('pro');
-    final warning = liveCount > target.listingLimit
+    final warning = !target.allowsLiveCount(liveCount)
         ? KsnNotice(
             message:
-                'You have $liveCount live listings right now; ${target.name} includes ${target.listingLimit}. Pause extra listings before switching.',
+                'You have $liveCount live listings right now; ${target.name} includes ${target.listingLimitLabel.toLowerCase()}. Pause extra listings before switching.',
             icon: Icons.info_outline,
           )
         : null;
@@ -64,7 +64,7 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
       eyebrow: 'Change plan',
       title: 'Switch to ${target.name}?',
       body:
-          '${php(planPrice(target, cycle))} per ${cycle == 'annual' ? 'year' : 'month'} · up to ${target.listingLimit} live listings. Plan changes are saved to your account.',
+          '${php(planPrice(target, cycle))} per ${cycle == 'annual' ? 'year' : 'month'} · ${target.isUnlimited ? 'unlimited live listings' : 'up to ${target.listingLimit} live listings'}. Plan changes are saved to your account.',
       cancelLabel: 'Keep ${current.name}',
       confirmLabel: 'Switch plan',
       busyLabel: 'Switching...',
@@ -144,7 +144,9 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
       0,
       (sum, invoice) => sum + invoice.amount,
     );
-    final remainingSlots = plan.listingLimit - liveCount;
+    final remainingSlots = plan.isUnlimited
+        ? null
+        : plan.listingLimit - liveCount;
     final paymentMethod = services.paymentMethod;
 
     return KsnPage(
@@ -218,9 +220,12 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
             const SizedBox(height: 8),
             _summaryCard(
               label: 'Live listings',
-              value: '$liveCount / ${plan.listingLimit}',
-              note:
-                  '${remainingSlots < 0 ? 0 : remainingSlots} slots remaining on ${plan.name}',
+              value: plan.isUnlimited
+                  ? '$liveCount / ∞'
+                  : '$liveCount / ${plan.listingLimit}',
+              note: plan.isUnlimited
+                  ? 'Unlimited live listings on ${plan.name}'
+                  : '${remainingSlots! < 0 ? 0 : remainingSlots} slots remaining on ${plan.name}',
             ),
             if (dueInvoices.isNotEmpty || awaitingInvoices.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -309,6 +314,34 @@ class _AgentBillingScreenState extends ConsumerState<AgentBillingScreen> {
                   child: _invoiceCard(invoice),
                 ),
             const SizedBox(height: 16),
+            KsnCard(
+              color: KsnColors.surfaceLow,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'LINKED PAYOUT & BILLING',
+                    style: KsnText.labelMd.variant.weight(FontWeight.w700),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    paymentMethod == null
+                        ? 'No linked payout method yet'
+                        : '${paymentMethod.label} · ${paymentMethod.detail}',
+                    style: KsnText.bodyMd.weight(FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    paymentMethod == null
+                        ? 'Add a payment method reminder below so your billing and payout reference stays consistent.'
+                        : 'Payouts are coordinated by the KSN team using this reference. Saved methods are a reminder only — invoices are never auto-charged.',
+                    style: KsnText.labelMd.variant,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             KsnCard(
               color: KsnColors.surfaceLow,
               padding: const EdgeInsets.all(16),

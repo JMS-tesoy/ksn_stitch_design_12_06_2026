@@ -29,9 +29,7 @@ String escapeIcs(String value) => value
     .replaceAll(';', '\\;');
 
 String visitInviteFilename(String reference) {
-  final safe = reference
-      .replaceAll(RegExp('[^a-zA-Z0-9-]'), '-')
-      .toLowerCase();
+  final safe = reference.replaceAll(RegExp('[^a-zA-Z0-9-]'), '-').toLowerCase();
   return 'ksn-viewing-$safe.ics';
 }
 
@@ -39,14 +37,21 @@ String buildVisitInvite(Listing listing, Viewing viewing, {DateTime? now}) {
   final start = manilaToUtc(viewing.dateKey, viewing.time);
   final end = start.add(const Duration(hours: 1));
   final description = [
-    'A private land visit arranged through the KSN advisory desk.',
+    viewing.isLiveVideo
+        ? 'A private live video walk arranged through the KSN advisory desk.'
+        : 'A private land visit arranged through the KSN advisory desk.',
+    'Format: ${visitFormatLabel(viewing.visitFormat)}',
+    if (viewing.localRepresentative.trim().isNotEmpty)
+      'Local representative: ${viewing.localRepresentative.trim()}',
     'Reference: ${viewing.reference}',
     '',
     'Invite from KSN Property Finder.',
   ].join('\n');
-  final location = [listing.barangay, listing.city, listing.province]
-      .where((part) => part != null && part.trim().isNotEmpty)
-      .join(', ');
+  final location = [
+    listing.barangay,
+    listing.city,
+    listing.province,
+  ].where((part) => part != null && part.trim().isNotEmpty).join(', ');
   final lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -73,9 +78,7 @@ Future<void> shareVisitInvite(Listing listing, Viewing viewing) {
   final bytes = utf8.encode(buildVisitInvite(listing, viewing));
   return SharePlus.instance.share(
     ShareParams(
-      files: [
-        XFile.fromData(bytes, mimeType: 'text/calendar', name: filename),
-      ],
+      files: [XFile.fromData(bytes, mimeType: 'text/calendar', name: filename)],
       fileNameOverrides: [filename],
       subject: 'Land visit — ${listing.title}',
     ),

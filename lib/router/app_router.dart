@@ -7,7 +7,11 @@ import 'package:go_router/go_router.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_landing.dart';
 import '../config/supabase_config.dart';
+import '../screens/agent/agent_analytics_screen.dart';
 import '../screens/agent/agent_billing_screen.dart';
+import '../screens/agent/agent_cobroke_screen.dart';
+import '../screens/agent/agent_flyer_screen.dart';
+import '../screens/agent/agent_handover_screen.dart';
 import '../screens/agent/agent_boost_screen.dart';
 import '../screens/agent/agent_inbox_screen.dart';
 import '../screens/agent/agent_leads_screen.dart';
@@ -19,12 +23,28 @@ import '../screens/agent/agent_verification_screen.dart';
 import '../screens/agent/agent_visits_screen.dart';
 import '../screens/agent/listing_editor_screens.dart';
 import '../screens/auth/auth_screens.dart';
+import '../screens/auth/email_auth_screens.dart';
 import '../screens/buyer/account_security.dart';
 import '../screens/buyer/agent_application_screen.dart';
 import '../screens/buyer/buyer_account.dart';
 import '../screens/buyer/buyer_discovery.dart';
+import '../screens/buyer/handover_packet_screen.dart';
 import '../screens/buyer/offers_screens.dart';
 import '../screens/buyer/reservation_screens.dart';
+import '../screens/buyer/workspace/workspace_affordability_screen.dart';
+import '../screens/buyer/workspace/workspace_board_screen.dart';
+import '../screens/buyer/workspace/workspace_checklist_screen.dart';
+import '../screens/buyer/workspace/workspace_compare_screen.dart';
+import '../screens/buyer/workspace/workspace_evaluation_details_screen.dart';
+import '../screens/buyer/workspace/workspace_evaluation_form_screen.dart';
+import '../screens/buyer/workspace/workspace_evaluations_screen.dart';
+import '../screens/buyer/workspace/workspace_hub_screen.dart';
+import '../screens/buyer/workspace/workspace_location_screen.dart';
+import '../screens/buyer/workspace/workspace_next_steps_screen.dart';
+import '../screens/buyer/workspace/workspace_preferences_screen.dart';
+import '../screens/buyer/workspace/workspace_questions_screen.dart';
+import '../screens/buyer/workspace/workspace_routes.dart';
+import '../screens/buyer/workspace/workspace_visit_notes_screen.dart';
 import '../screens/property/property_screens.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ksn_dock.dart';
@@ -80,9 +100,11 @@ bool _isProtectedPath(String path) =>
     path == '/buyer/inquiries' ||
     path.startsWith('/buyer/offers') ||
     path.startsWith('/buyer/reservations') ||
+    path.startsWith('/buyer/workspace') ||
     path == '/reservation-confirmed' ||
     path == '/become-agent' ||
-    path == '/booking-confirmation';
+    path == '/booking-confirmation' ||
+    path == kCompleteProfileRoute;
 
 bool _isGuestOnlyAuthPath(String path) =>
     path == '/auth' ||
@@ -154,8 +176,8 @@ GoRouter createAppRouter(
           : '/messages';
     }
     if (path == '/agent/messages' ||
-        (path == '/messages' && auth.isActiveAgent)) {
-      final target = auth.isActiveAgent ? '/agent/inbox' : '/messages';
+        (path == '/messages' && auth.isAgentMode)) {
+      final target = auth.isAgentMode ? '/agent/inbox' : '/messages';
       return uri.hasQuery
           ? Uri(
               path: target,
@@ -188,6 +210,19 @@ GoRouter createAppRouter(
       return null;
     }
 
+    if (auth.isSignedIn && auth.pendingProfileSetup) {
+      if (path != kCompleteProfileRoute) {
+        final redirect = _safeRedirect(uri.queryParameters['redirect']);
+        return redirect == null
+            ? kCompleteProfileRoute
+            : Uri(
+                path: kCompleteProfileRoute,
+                queryParameters: {'redirect': redirect},
+              ).toString();
+      }
+      return null;
+    }
+
     if (auth.isSignedIn && _isGuestOnlyAuthPath(path)) {
       return _safeRedirect(uri.queryParameters['redirect']) ??
           homeFor(auth.role);
@@ -200,13 +235,15 @@ GoRouter createAppRouter(
       ).toString();
     }
 
-    // Area guards: role comes from the session, never from the URL.
-    final activeAgent = auth.isActiveAgent;
-    if (path == '/become-agent' && activeAgent) return kAgentHome;
-    if (path.startsWith('/agent') && !activeAgent) return kBuyerHome;
+    // Area guards: persona comes from the session, never from the URL.
+    final agentMode = auth.isAgentMode;
+    if (path == '/become-agent' && auth.isActiveAgent) {
+      return auth.isAgentMode ? kAgentHome : kBuyerHome;
+    }
+    if (path.startsWith('/agent') && !agentMode) return kBuyerHome;
     if ((path.startsWith('/buyer') ||
             (path.startsWith('/profile/') && path != '/profile/security')) &&
-        activeAgent) {
+        agentMode) {
       return kAgentHome;
     }
     return null;
@@ -237,6 +274,11 @@ GoRouter createAppRouter(
           ResendEmailScreen(initialEmail: s.uri.queryParameters['email'] ?? ''),
     ),
     _r('/auth/account-verified', (c, s) => const AccountVerifiedScreen()),
+    _r(
+      kCompleteProfileRoute,
+      (c, s) =>
+          CompleteProfileScreen(redirect: s.uri.queryParameters['redirect']),
+    ),
     _r(
       '/auth/forgot-password',
       (c, s) => ForgotPasswordScreen(notice: s.uri.queryParameters['notice']),
@@ -272,7 +314,7 @@ GoRouter createAppRouter(
       (c, s) => Scaffold(
         backgroundColor: KsnColors.surface,
         body: MessagesScreen(
-          isAgent: readAuth().isActiveAgent,
+          isAgent: readAuth().isAgentMode,
           initialThreadId: s.uri.queryParameters['thread'],
         ),
       ),
@@ -302,6 +344,10 @@ GoRouter createAppRouter(
     ),
     _r('/buyer/reservations', (c, s) => const MyReservationsScreen()),
     _r(
+      '/buyer/reservations/:reference/handover',
+      (c, s) => HandoverPacketScreen(reference: s.pathParameters['reference']!),
+    ),
+    _r(
       '/buyer/reservations/:reference',
       (c, s) =>
           ReservationDetailScreen(reference: s.pathParameters['reference']!),
@@ -311,6 +357,62 @@ GoRouter createAppRouter(
       (c, s) =>
           ReservationConfirmedScreen(reference: s.uri.queryParameters['ref']),
     ),
+
+    _r(kWorkspaceRoot, (c, s) => const WorkspaceHubScreen()),
+    _r(kWorkspaceEvaluations, (c, s) => const WorkspaceEvaluationsScreen()),
+    _r(
+      kWorkspaceEvaluate,
+      (c, s) => WorkspaceEvaluationFormScreen(
+        listingId: s.uri.queryParameters['listing'],
+      ),
+    ),
+    _r(
+      '$kWorkspaceEvaluations/:id',
+      (c, s) => WorkspaceEvaluationDetailsScreen(
+        evaluationId: s.pathParameters['id']!,
+      ),
+    ),
+    _r(
+      '$kWorkspaceEvaluations/:id/edit',
+      (c, s) =>
+          WorkspaceEvaluationFormScreen(evaluationId: s.pathParameters['id']!),
+    ),
+    _r(kWorkspaceBoard, (c, s) => const WorkspaceBoardScreen()),
+    _r(kWorkspaceCompare, (c, s) => const WorkspaceCompareScreen()),
+    _r(
+      kWorkspaceChecklist,
+      (c, s) =>
+          WorkspaceChecklistScreen(listingId: s.uri.queryParameters['listing']),
+    ),
+    _r(
+      kWorkspaceVisitNotes,
+      (c, s) => WorkspaceVisitNotesScreen(
+        listingId: s.uri.queryParameters['listing'],
+      ),
+    ),
+    _r(
+      kWorkspaceAffordability,
+      (c, s) => WorkspaceAffordabilityScreen(
+        listingId: s.uri.queryParameters['listing'],
+      ),
+    ),
+    _r(
+      kWorkspacePreferences,
+      (c, s) => WorkspacePreferencesScreen(
+        listingId: s.uri.queryParameters['listing'],
+      ),
+    ),
+    _r(
+      kWorkspaceQuestions,
+      (c, s) =>
+          WorkspaceQuestionsScreen(listingId: s.uri.queryParameters['listing']),
+    ),
+    _r(
+      kWorkspaceLocation,
+      (c, s) =>
+          WorkspaceLocationScreen(listingId: s.uri.queryParameters['listing']),
+    ),
+    _r(kWorkspaceNextSteps, (c, s) => const WorkspaceNextStepsScreen()),
 
     _r(
       '/property/:id',
@@ -359,6 +461,17 @@ GoRouter createAppRouter(
       '/agent/boost-listing',
       (c, s) => BoostListingScreen(lotId: s.uri.queryParameters['lot'] ?? ''),
     ),
+    _r('/agent/co-broke', (c, s) => const AgentCobrokeScreen()),
+    _r(
+      '/agent/flyer',
+      (c, s) =>
+          AgentFlyerScreen(lotId: s.uri.queryParameters['lot'] ?? ''),
+    ),
+    _r(
+      '/agent/analytics',
+      (c, s) =>
+          AgentAnalyticsScreen(listingId: s.uri.queryParameters['lot'] ?? ''),
+    ),
     _r(
       '/agent/inbox',
       (c, s) =>
@@ -368,6 +481,12 @@ GoRouter createAppRouter(
     _r('/agent/visits', (c, s) => const AgentVisitsScreen()),
     _r('/agent/offers', (c, s) => const AgentOffersScreen()),
     _r('/agent/reservations', (c, s) => const AgentReservationsScreen()),
+    _r(
+      '/agent/reservations/:reference/handover',
+      (c, s) => AgentHandoverScreen(
+        reference: s.pathParameters['reference']!,
+      ),
+    ),
     _r('/agent/profile', (c, s) => const AgentProfileScreen()),
     _r('/agent/billing', (c, s) => const AgentBillingScreen()),
   ],

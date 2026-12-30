@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../auth/auth_controller.dart';
+import '../../auth/auth_policy.dart';
 import '../../data/geo.dart';
 import '../../data/repositories/repo_errors.dart';
 import '../../data/repositories/viewings_repository.dart';
@@ -19,6 +20,7 @@ import '../../state/favorites_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/messages_providers.dart';
 import '../../state/offers_providers.dart';
+import '../../state/providers.dart';
 import '../../state/reservations_providers.dart';
 import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
@@ -27,6 +29,7 @@ import '../../widgets/ksn_compare.dart';
 import '../../widgets/ksn_widgets.dart';
 import '../buyer/buyer_account.dart' show LotSummary;
 import '../buyer/buyer_discovery.dart' show toggleSavedLot;
+import '../buyer/workspace/workspace_routes.dart';
 
 /// Monthly amortization for a loan at an annual percentage rate.
 double amortization(double principal, double annualPct, int years) {
@@ -111,6 +114,20 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
   late int _tab = widget.initialTab.clamp(0, _tabs.length - 1);
   final _sectionKeys = List.generate(_tabs.length, (_) => GlobalKey());
   final _scroll = ScrollController();
+  String? _viewTrackedFor;
+
+  Future<void> _trackView(Listing listing) async {
+    if (!mounted) return;
+    final userId = ref.read(authUserIdProvider);
+    if (userId == null || userId == listing.agentId) return;
+    try {
+      await ref
+          .read(agentGrowthRepositoryProvider)
+          .trackEvent(listing.id, 'view');
+    } catch (_) {
+      // Analytics must never interrupt viewing a listing.
+    }
+  }
 
   @override
   void initState() {
@@ -174,6 +191,11 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
           ),
         },
       );
+    }
+
+    if (_viewTrackedFor != listing.id) {
+      _viewTrackedFor = listing.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _trackView(listing));
     }
 
     final saved =
@@ -786,6 +808,17 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             style: KsnButtonStyle.outlined,
             height: 44,
             onPressed: () => toggleCompareLot(context, ref, listing),
+          ),
+          const SizedBox(height: 8),
+          KsnButton(
+            key: const ValueKey('property-evaluate-cta'),
+            label: 'Evaluate Property',
+            icon: Icons.fact_check_outlined,
+            style: KsnButtonStyle.outlined,
+            height: 44,
+            onPressed: () => context.push(
+              workspaceListingToolRoute(kWorkspaceEvaluate, listing.id),
+            ),
           ),
         ],
       ),
@@ -1423,6 +1456,50 @@ class _PhotoGalleryScreenState extends ConsumerState<PhotoGalleryScreen> {
     super.dispose();
   }
 
+  void _goTo(int index) {
+    _page.animateToPage(
+      index,
+      duration: KsnMotion.surface,
+      curve: KsnMotion.surfaceCurve,
+    );
+    setState(() => _i = index);
+  }
+
+  Widget _galleryNav({
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onTap,
+  }) => Semantics(
+    button: true,
+    label: tooltip,
+    enabled: onTap != null,
+    child: Tooltip(
+      message: tooltip,
+      child: Material(
+        key: key,
+        color: KsnColors.surface.withValues(alpha: .92),
+        shape: const CircleBorder(),
+        elevation: 2,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(
+              icon,
+              size: 22,
+              color: onTap == null
+                  ? KsnColors.onSurface.withValues(alpha: .38)
+                  : KsnColors.onSurface,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(listingsProvider);
@@ -1488,17 +1565,70 @@ class _PhotoGalleryScreenState extends ConsumerState<PhotoGalleryScreen> {
                         icon: Icons.photo_outlined,
                       ),
                     )
-                  : PageView.builder(
-                      controller: _page,
-                      itemCount: photos.length,
-                      onPageChanged: (v) => setState(() => _i = v),
-                      itemBuilder: (_, i) => InteractiveViewer(
-                        child: Center(
-                          child: KsnImage(photos[i], fit: BoxFit.contain),
+                  : Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        PageView.builder(
+                          controller: _page,
+                          itemCount: photos.length,
+                          onPageChanged: (v) => setState(() => _i = v),
+                          itemBuilder: (_, i) => InteractiveViewer(
+                            child: Center(
+                              child: KsnImage(photos[i], fit: BoxFit.contain),
+                            ),
+                          ),
                         ),
-                      ),
+                        if (photos.length > 1) ...[
+                          Positioned(
+                            left: 8,
+                            child: _galleryNav(
+                              key: const ValueKey('gallery-prev'),
+                              icon: Icons.chevron_left,
+                              tooltip: 'Previous photo',
+                              onTap: safeIndex > 0
+                                  ? () => _goTo(safeIndex - 1)
+                                  : null,
+                            ),
+                          ),
+                          Positioned(
+                            right: 8,
+                            child: _galleryNav(
+                              key: const ValueKey('gallery-next'),
+                              icon: Icons.chevron_right,
+                              tooltip: 'Next photo',
+                              onTap: safeIndex < photos.length - 1
+                                  ? () => _goTo(safeIndex + 1)
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
             ),
+            if (photos.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Column(
+                  children: [
+                    Text(
+                      safeIndex == 0
+                          ? 'Cover View'
+                          : 'Photo ${safeIndex + 1} of ${photos.length}',
+                      style: KsnText.labelSm.colored(
+                        KsnColors.primaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${listing.title} · ${listing.locationLine}',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: KsnText.bodyMd.colored(Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
             if (photos.length > 1)
               SizedBox(
                 height: 64,
@@ -1580,8 +1710,15 @@ class LoanCalculatorScreen extends ConsumerStatefulWidget {
 }
 
 class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
-  double _dp = 20;
-  double _rate = 6.5;
+  static const _programs = [
+    (value: 'pagibig', label: 'Pag-IBIG', rate: 6.25, chip: 'Pag-IBIG · 6.25%'),
+    (value: 'bank', label: 'Bank Loan', rate: 7.5, chip: 'Bank Loan · 7.50%'),
+  ];
+  static const _downpayments = [20, 30, 40];
+  static const _terms = [5, 10, 15, 20];
+
+  String _program = 'pagibig';
+  int _dp = 20;
   int _years = 15;
 
   @override
@@ -1591,12 +1728,13 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
     final listing = widget.lotId == null ? null : _byId(all, widget.lotId!);
     final price = listing?.price;
     final canEstimate = price != null && price > 0;
+    final program = _programs.firstWhere((p) => p.value == _program);
+    final rate = program.rate;
     final dpAmount = canEstimate ? (price * _dp / 100).round() : 0;
     final loan = canEstimate ? price - dpAmount : 0;
     final monthly = canEstimate
-        ? amortization(loan.toDouble(), _rate, _years)
+        ? amortization(loan.toDouble(), rate, _years)
         : 0.0;
-    final totalInterest = canEstimate ? (monthly * _years * 12) - loan : 0.0;
 
     Widget group(String title, Widget child) => Padding(
       padding: const EdgeInsets.only(bottom: 20),
@@ -1608,13 +1746,6 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
           child,
         ],
       ),
-    );
-
-    final sliderTheme = SliderTheme.of(context).copyWith(
-      activeTrackColor: KsnColors.primary,
-      inactiveTrackColor: KsnColors.surfaceHigh,
-      thumbColor: KsnColors.primary,
-      overlayColor: KsnColors.primary.withValues(alpha: .12),
     );
 
     return KsnPage(
@@ -1662,8 +1793,8 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${sqm(listing.areaSqm.round())} ${listing.propertyType}',
-                          style: KsnText.labelMd.variant,
+                          '${listing.title} · ${sqm(listing.areaSqm.round())} ${listing.propertyType}',
+                          style: KsnText.labelMd,
                         ),
                         Text(
                           listingPrice(listing),
@@ -1706,45 +1837,43 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
               ),
             ),
           group(
-            'Downpayment · ${_dp.round()}%',
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            'Financing option',
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                if (canEstimate)
-                  Text(php(dpAmount), style: KsnText.headlineSm.tabular),
-                SliderTheme(
-                  data: sliderTheme,
-                  child: Slider(
-                    min: 10,
-                    max: 50,
-                    divisions: 8,
-                    value: _dp,
-                    label: '${_dp.round()}%',
-                    onChanged: (v) => setState(() => _dp = v),
+                for (final option in _programs)
+                  KsnChip(
+                    option.chip,
+                    selected: _program == option.value,
+                    onTap: () => setState(() => _program = option.value),
                   ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('10%', style: KsnText.labelSm.variant),
-                    Text('50%', style: KsnText.labelSm.variant),
-                  ],
-                ),
               ],
             ),
           ),
           group(
-            'Interest rate · ${_rate.toStringAsFixed(1)}% p.a.',
-            SliderTheme(
-              data: sliderTheme,
-              child: Slider(
-                min: 4,
-                max: 10,
-                divisions: 12,
-                value: _rate,
-                label: '${_rate.toStringAsFixed(1)}%',
-                onChanged: (v) => setState(() => _rate = v),
-              ),
+            'Downpayment',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  canEstimate ? '${php(dpAmount)} ($_dp%)' : '$_dp%',
+                  style: KsnText.headlineSm.tabular,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final p in _downpayments)
+                      KsnChip(
+                        '$p%',
+                        selected: _dp == p,
+                        onTap: () => setState(() => _dp = p),
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
           group(
@@ -1752,7 +1881,7 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
             Wrap(
               spacing: 8,
               children: [
-                for (final y in [5, 10, 15, 20])
+                for (final y in _terms)
                   KsnChip(
                     '$y yrs',
                     selected: _years == y,
@@ -1790,8 +1919,11 @@ class _LoanCalculatorScreenState extends ConsumerState<LoanCalculatorScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _row('Loan amount', php(loan)),
-                  _row('Total interest', php(totalInterest.round())),
+                  _row('Loanable amount', php(loan)),
+                  _row(
+                    'Interest rate',
+                    '${program.label} (${rate.toStringAsFixed(2)}% p.a.)',
+                  ),
                   _row(
                     'Est. required income',
                     '${php((monthly * 3).round())} / mo',
@@ -1838,18 +1970,58 @@ class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
     'Can I visit this week?',
     'What utilities reach the lot?',
   ];
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
   final _c = TextEditingController();
   bool _sending = false;
+  bool _prefilled = false;
+  bool _profilePrefilled = false;
 
   @override
   void dispose() {
+    _name.dispose();
+    _phone.dispose();
     _c.dispose();
     super.dispose();
+  }
+
+  void _prefill(Listing listing) {
+    if (!_prefilled) {
+      _prefilled = true;
+      final area = [listing.barangay, listing.city]
+          .whereType<String>()
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty)
+          .join(', ');
+      _c.text =
+          "Hi KSN Property Finder, I'm interested in ${listing.title}"
+          "${area.isEmpty ? '' : ' in $area'} for a private residence. "
+          'Can we schedule a site viewing?';
+    }
+    if (!_profilePrefilled) {
+      final profile = ref.read(authProvider).profile;
+      if (profile != null) {
+        _profilePrefilled = true;
+        if (_name.text.isEmpty) _name.text = profile.name;
+        if (_phone.text.isEmpty) _phone.text = profile.phone;
+      }
+    }
   }
 
   Future<void> _send(Listing listing) async {
     final body = _c.text.trim();
     if (body.isEmpty || _sending) return;
+    final name = _name.text.trim();
+    final phone = _phone.text.trim();
+    if (name.isEmpty) {
+      showKsnToast(context, 'Please enter your full name.');
+      return;
+    }
+    final phoneProblem = phoneError(phone);
+    if (phoneProblem != null) {
+      showKsnToast(context, phoneProblem);
+      return;
+    }
     final auth = ref.read(authProvider);
     if (!auth.isSignedIn) {
       showKsnToast(context, 'Sign in to send an inquiry.');
@@ -1860,9 +2032,10 @@ class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
     }
     setState(() => _sending = true);
     try {
+      final outgoing = '$body\n\nContact: $name · $phone';
       final thread = await ref
           .read(messagesProvider.notifier)
-          .startThread(listingId: listing.id, body: body);
+          .startThread(listingId: listing.id, body: outgoing);
       if (!mounted) return;
       showKsnToast(context, 'Inquiry sent to your advisor.');
       context.pushReplacement('/messages?thread=${thread.id}');
@@ -1902,6 +2075,7 @@ class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
         ),
       );
     }
+    _prefill(listing);
     final len = _c.text.characters.length;
     return KsnPage(
       title: 'Send inquiry',
@@ -1933,7 +2107,22 @@ class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
               ),
             ),
           KsnTextField(
-            label: 'Message',
+            label: 'Full name',
+            hint: 'Juan Dela Cruz',
+            controller: _name,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
+          KsnTextField(
+            label: 'Phone number',
+            hint: '+63 917 555 0148',
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
+          KsnTextField(
+            label: 'Message (include name & intended use)',
             hint: 'Ask about title, visits, or utilities',
             maxLines: 5,
             controller: _c,
@@ -1951,6 +2140,20 @@ class _SendInquiryScreenState extends ConsumerState<SendInquiryScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          Text('Preferred contact method', style: KsnText.labelMd.variant),
+          const SizedBox(height: 8),
+          const KsnChip(
+            'In-app chat',
+            icon: Icons.chat_bubble_outline,
+            selected: true,
+            onTap: null,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'SMS, phone call, and WhatsApp are not connected yet — replies arrive in Messages.',
+            style: KsnText.labelSm.variant,
           ),
           const SizedBox(height: 16),
           Text('Quick questions', style: KsnText.labelMd.variant),
@@ -2007,9 +2210,11 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _note = TextEditingController();
+  final _representative = TextEditingController();
   late DateTime _month;
   DateTime? _selected;
   String? _slot;
+  String _format = kVisitFormatInPerson;
   bool _submitting = false;
   bool _prefilled = false;
 
@@ -2026,17 +2231,18 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
     _email.dispose();
     _phone.dispose();
     _note.dispose();
+    _representative.dispose();
     super.dispose();
   }
 
   void _prefill() {
     if (_prefilled) return;
-    _prefilled = true;
     final profile = ref.read(authProvider).profile;
     if (profile == null) return;
-    _name.text = profile.name;
-    _email.text = profile.email;
-    _phone.text = profile.phone;
+    _prefilled = true;
+    if (_name.text.isEmpty) _name.text = profile.name;
+    if (_email.text.isEmpty) _email.text = profile.email;
+    if (_phone.text.isEmpty) _phone.text = profile.phone;
   }
 
   void _changeMonth(int delta) {
@@ -2089,6 +2295,10 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
               contactEmail: email,
               contactPhone: phone,
               note: _note.text.trim(),
+              visitFormat: _format,
+              localRepresentative: _format == kVisitFormatInPerson
+                  ? _representative.text.trim()
+                  : '',
             ),
           );
       if (!mounted) return;
@@ -2161,7 +2371,11 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
       title: 'Schedule site visit',
       onBack: () => ksnPop(context),
       bottom: KsnButton(
-        label: _submitting ? 'Booking…' : 'Confirm site visit',
+        label: _submitting
+            ? 'Booking…'
+            : _format == kVisitFormatLiveVideo
+            ? 'Confirm live video walk'
+            : 'Confirm site visit',
         onPressed: canConfirm ? () => _confirm(listing) : null,
       ),
       child: Column(
@@ -2300,6 +2514,38 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                   ),
               ],
             ),
+          const SizedBox(height: 20),
+          Text('Visit format', style: KsnText.titleMd),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _formatOption(
+                label: 'In-person',
+                icon: Icons.directions_walk,
+                value: kVisitFormatInPerson,
+              ),
+              const SizedBox(width: 8),
+              _formatOption(
+                label: 'Live video walk',
+                icon: Icons.videocam_outlined,
+                value: kVisitFormatLiveVideo,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_format == kVisitFormatLiveVideo)
+            const KsnNotice(
+              message:
+                  'Agent will stream a live GPS-tagged walk of the lot boundaries, road frontage, and nearby landmarks.',
+              icon: Icons.videocam_outlined,
+            )
+          else
+            KsnTextField(
+              label:
+                  'Authorized local representative (optional for OFW buyers)',
+              hint: 'e.g., Maria Santos (Sister) · +63 917 555 0199',
+              controller: _representative,
+            ),
           const SizedBox(height: 24),
           Text('Your details', style: KsnText.titleMd),
           const SizedBox(height: 8),
@@ -2329,6 +2575,49 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
             style: KsnText.labelSm.variant,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _formatOption({
+    required String label,
+    required IconData icon,
+    required String value,
+  }) {
+    final selected = _format == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _format = value),
+        child: AnimatedContainer(
+          duration: KsnMotion.state,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? KsnColors.primary : KsnColors.surfaceLow,
+            borderRadius: BorderRadius.circular(KsnRadius.md),
+            border: Border.all(
+              color: selected ? KsnColors.primary : KsnColors.outlineVariant,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: selected ? Colors.white : KsnColors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  style: KsnText.labelMd.colored(
+                    selected ? Colors.white : KsnColors.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2430,6 +2719,8 @@ class BookingConfirmationScreen extends ConsumerWidget {
     final effectiveDate = viewing.dateKey;
     final effectiveTime = viewing.time;
     final confirmed = viewing.isConfirmed;
+    final liveVideo = viewing.isLiveVideo;
+    final representative = viewing.localRepresentative.trim();
     Widget kv(String k, String v) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -2480,8 +2771,12 @@ class BookingConfirmationScreen extends ConsumerWidget {
                       const SizedBox(height: 8),
                       Text(
                         confirmed
-                            ? 'Your visit is confirmed. $kAdvisoryDesk will meet you at the property.'
-                            : 'Your visit request was sent. $kAdvisoryDesk will confirm it shortly — check My site visits for updates.',
+                            ? liveVideo
+                                  ? 'Your live video walk is confirmed. KSN Property Finder will stream the GPS-tagged walk.'
+                                  : 'KSN Property Finder (Bacong, Negros Oriental) will meet you at the property.'
+                            : liveVideo
+                            ? 'Your live video walk request was sent. KSN Property Finder will confirm it shortly — check My site visits for updates.'
+                            : 'Your visit request was sent. KSN Property Finder will confirm it shortly — check My site visits for updates.',
                         textAlign: TextAlign.center,
                         style: KsnText.bodyMd.variant,
                       ),
@@ -2497,9 +2792,12 @@ class BookingConfirmationScreen extends ConsumerWidget {
                             ),
                             kv('Date', formatViewingDate(effectiveDate)),
                             kv('Time', formatViewingTime(effectiveTime)),
+                            kv('Format', visitFormatLabel(viewing.visitFormat)),
+                            if (representative.isNotEmpty)
+                              kv('Local representative', representative),
                             kv('Status', confirmed ? 'Confirmed' : 'Pending'),
                             kv('Reference', '#${viewing.reference}'),
-                            kv('Advisor', kAdvisoryDesk),
+                            kv('Agency', 'KSN Property Finder'),
                           ],
                         ),
                       ),
@@ -2508,7 +2806,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
                 ),
               ),
               KsnButton(
-                label: 'Message $kAdvisoryDesk',
+                label: 'Message Agent',
                 icon: Icons.chat_bubble_outline,
                 onPressed: () => context.push('/messages'),
               ),

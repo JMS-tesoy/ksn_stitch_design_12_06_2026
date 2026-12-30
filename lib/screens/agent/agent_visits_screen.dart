@@ -8,9 +8,11 @@ import '../../data/repositories/repo_errors.dart';
 import '../../data/repositories/viewings_repository.dart';
 import '../../data/schedule.dart';
 import '../../data/visits.dart';
+import '../../models/agent_availability.dart';
 import '../../models/listing.dart';
 import '../../router/navigation.dart';
 import '../../state/agent_listings_providers.dart';
+import '../../state/agent_services_providers.dart';
 import '../../state/listings_providers.dart';
 import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
@@ -96,6 +98,17 @@ class AgentVisitsScreen extends ConsumerStatefulWidget {
 class _AgentVisitsScreenState extends ConsumerState<AgentVisitsScreen> {
   String _filter = 'all';
   String? _busy;
+  DateTime _weekStart = startOfWeek(DateTime.now());
+
+  void _shiftWeek(int weeks) =>
+      setState(() => _weekStart = addDays(_weekStart, weeks * 7));
+
+  Future<void> _startVideoWalk(Viewing viewing, Listing? listing) async {
+    await showKsnSheet<void>(
+      context,
+      (_) => _VideoWalkSheet(viewing: viewing, listing: listing),
+    );
+  }
 
   Listing? _findListing(
     String id,
@@ -238,6 +251,23 @@ class _AgentVisitsScreenState extends ConsumerState<AgentVisitsScreen> {
           orElse: () => _statusFilters.first,
         )
         .label;
+    final weekDays = [
+      for (var i = 0; i < 7; i++) addDays(_weekStart, i),
+    ];
+    final weekVisitCount = agentVisits.where((visit) {
+      final day = parseDateKey(visit.dateKey);
+      if (day == null) return false;
+      final start = startOfDay(_weekStart);
+      final end = addDays(start, 7);
+      return !day.isBefore(start) && day.isBefore(end);
+    }).length;
+
+    int visitsOn(DateTime day) {
+      final key = toDateKey(day);
+      return agentVisits
+          .where((visit) => visit.dateKey == key && visit.isActive)
+          .length;
+    }
 
     return KsnPage(
       title: 'Visits',
@@ -278,11 +308,22 @@ class _AgentVisitsScreenState extends ConsumerState<AgentVisitsScreen> {
             wrapLabel: true,
           ),
           const SizedBox(height: 16),
+          _VisitCalendar(
+            weekStart: _weekStart,
+            days: weekDays,
+            weekVisitCount: weekVisitCount,
+            visitsOn: visitsOn,
+            onPreviousWeek: () => _shiftWeek(-1),
+            onNextWeek: () => _shiftWeek(1),
+          ),
+          const SizedBox(height: 14),
           _statsRow(
             requested: requestedCount,
             confirmed: counts['confirmed'] ?? 0,
             completed: counts['completed'] ?? 0,
           ),
+          const SizedBox(height: 14),
+          const _AgentAvailabilityPanel(),
           const SizedBox(height: 16),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -358,6 +399,10 @@ class _AgentVisitsScreenState extends ConsumerState<AgentVisitsScreen> {
                   onComplete: () => _complete(viewing, listing),
                   onCancel: () => _cancel(viewing, listing),
                   onReschedule: () => _reschedule(viewing, listing),
+                  onStartVideoWalk:
+                      viewing.isLiveVideo && viewing.status == 'confirmed'
+                      ? () => _startVideoWalk(viewing, listing)
+                      : null,
                   onCopyEmail: () => _copy(
                     viewing.contactEmail,
                     'Email for ${viewing.contactName}',
@@ -520,6 +565,7 @@ class _VisitCard extends StatelessWidget {
     required this.onCopyEmail,
     required this.onCopyPhone,
     required this.onOpenListing,
+    required this.onStartVideoWalk,
   });
 
   final Viewing viewing;
@@ -529,6 +575,7 @@ class _VisitCard extends StatelessWidget {
   final VoidCallback onConfirm, onComplete, onCancel, onReschedule;
   final VoidCallback onCopyEmail, onCopyPhone;
   final VoidCallback? onOpenListing;
+  final VoidCallback? onStartVideoWalk;
 
   Widget _meta(IconData icon, String text) => Row(
     mainAxisSize: MainAxisSize.min,
@@ -695,6 +742,14 @@ class _VisitCard extends StatelessWidget {
                   formatViewingDate(viewing.dateKey),
                 ),
                 _meta(Icons.schedule, formatViewingTime(viewing.time)),
+                _meta(
+                  viewing.isLiveVideo
+                      ? Icons.videocam_outlined
+                      : Icons.directions_walk,
+                  viewing.isLiveVideo
+                      ? '${visitFormatLabel(viewing.visitFormat)} · OFW'
+                      : visitFormatLabel(viewing.visitFormat),
+                ),
                 Text(
                   relativeDayLabel(viewing.dateKey),
                   style: KsnText.labelSm
@@ -704,6 +759,16 @@ class _VisitCard extends StatelessWidget {
               ],
             ),
           ),
+          if (viewing.isLiveVideo) ...[
+            const SizedBox(height: 8),
+            KsnPill(
+              viewing.localRepresentative.trim().isEmpty
+                  ? 'OFW / out-of-province buyer'
+                  : 'Local representative: ${viewing.localRepresentative.trim()}',
+              icon: Icons.public,
+              wrapLabel: true,
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -735,6 +800,22 @@ class _VisitCard extends StatelessWidget {
               value: phone,
               onCopy: onCopyPhone,
             ),
+          if (viewing.localRepresentative.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: KsnColors.surface,
+                borderRadius: BorderRadius.circular(KsnRadius.md),
+                border: Border.all(color: KsnColors.outlineVariant),
+              ),
+              child: Text(
+                'Authorized local representative: ${viewing.localRepresentative.trim()}',
+                style: KsnText.bodyMd.variant,
+              ),
+            ),
+          ],
           if (note.isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
@@ -781,6 +862,14 @@ class _VisitCard extends StatelessWidget {
                       ? null
                       : onReschedule,
                 ),
+              if (onStartVideoWalk != null)
+                KsnButton(
+                  label: 'Start video walk',
+                  icon: Icons.videocam_outlined,
+                  height: 40,
+                  expand: false,
+                  onPressed: actionsDisabled ? null : onStartVideoWalk,
+                ),
               if (canCancelViewing(viewing))
                 _iconAction(
                   tooltip: 'Cancel visit ${viewing.reference}',
@@ -810,6 +899,452 @@ class _VisitCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _VisitCalendar extends StatelessWidget {
+  const _VisitCalendar({
+    required this.weekStart,
+    required this.days,
+    required this.weekVisitCount,
+    required this.visitsOn,
+    required this.onPreviousWeek,
+    required this.onNextWeek,
+  });
+
+  final DateTime weekStart;
+  final List<DateTime> days;
+  final int weekVisitCount;
+  final int Function(DateTime day) visitsOn;
+  final VoidCallback onPreviousWeek, onNextWeek;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateTime.now();
+    return KsnCard(
+      color: KsnColors.surfaceLow,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.calendar_month_outlined,
+                  size: 20,
+                  color: KsnColors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Visit calendar', style: KsnText.titleMd),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${formatWeekRange(weekStart)} · ${weekVisitCount == 1 ? '1 visit' : '$weekVisitCount visits'}',
+                      style: KsnText.labelMd.variant,
+                    ),
+                  ],
+                ),
+              ),
+              KsnIconButton(
+                Icons.chevron_left,
+                key: const Key('visit-calendar-prev'),
+                filled: true,
+                size: 34,
+                onTap: onPreviousWeek,
+              ),
+              const SizedBox(width: 6),
+              KsnIconButton(
+                Icons.chevron_right,
+                key: const Key('visit-calendar-next'),
+                filled: true,
+                size: 34,
+                onTap: onNextWeek,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final day in days)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: _VisitCalendarDay(
+                      key: ValueKey('visit-calendar-day-${toDateKey(day)}'),
+                      day: day,
+                      count: visitsOn(day),
+                      isToday: DateUtils.isSameDay(day, today),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VisitCalendarDay extends StatelessWidget {
+  const _VisitCalendarDay({
+    super.key,
+    required this.day,
+    required this.count,
+    required this.isToday,
+  });
+
+  final DateTime day;
+  final int count;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+    decoration: BoxDecoration(
+      color: isToday
+          ? KsnColors.primaryContainer.withValues(alpha: .55)
+          : KsnColors.surface,
+      borderRadius: BorderRadius.circular(KsnRadius.md),
+      border: Border.all(
+        color: isToday ? KsnColors.primary : KsnColors.outlineVariant,
+      ),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            kWeekdayShortLabels[day.weekday - 1],
+            style: KsnText.labelSm.variant.weight(FontWeight.w700),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text('${day.day}', style: KsnText.labelLg.tabular),
+        const SizedBox(height: 3),
+        if (count > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: KsnColors.primary,
+              borderRadius: BorderRadius.circular(KsnRadius.full),
+            ),
+            child: Text(
+              '$count',
+              style: KsnText.labelSm.colored(KsnColors.onPrimary),
+            ),
+          )
+        else
+          const SizedBox(height: 15),
+      ],
+    ),
+  );
+}
+
+class _AgentAvailabilityPanel extends ConsumerStatefulWidget {
+  const _AgentAvailabilityPanel();
+
+  @override
+  ConsumerState<_AgentAvailabilityPanel> createState() =>
+      _AgentAvailabilityPanelState();
+}
+
+class _AgentAvailabilityPanelState
+    extends ConsumerState<_AgentAvailabilityPanel> {
+  AgentAvailability? _draft;
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final draft = _draft ?? const AgentAvailability();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final saved = await ref
+          .read(agentAvailabilityProvider.notifier)
+          .save(draft);
+      if (!mounted) return;
+      setState(() {
+        _draft = saved;
+        _saving = false;
+      });
+      showKsnToast(context, 'Viewing hours saved.');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error is KsnActionException
+            ? error.message
+            : 'Unable to save viewing hours. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loaded =
+        ref.watch(agentAvailabilityProvider).valueOrNull ??
+        const AgentAvailability();
+    final draft = _draft ?? loaded;
+    return KsnCard(
+      color: KsnColors.surfaceLow,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.schedule_outlined,
+                  size: 20,
+                  color: KsnColors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Viewing availability', style: KsnText.titleMd),
+              ),
+              const SizedBox(width: 8),
+              const Flexible(
+                child: KsnPill(
+                  'PHT (UTC+8)',
+                  icon: Icons.public,
+                  wrapLabel: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Set the days and times buyers can request walk-throughs on your listings.',
+            style: KsnText.labelMd.variant,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Open viewing days',
+            style: KsnText.labelMd.variant.weight(FontWeight.w600),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            draft.openDaysLabel,
+            style: KsnText.labelMd.colored(KsnColors.primary),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var weekday = 1; weekday <= 7; weekday++)
+                KsnChip(
+                  kWeekdayShortLabels[weekday - 1],
+                  key: ValueKey('availability-day-$weekday'),
+                  compact: true,
+                  selected: draft.openWeekdays.contains(weekday),
+                  onTap: _saving
+                      ? null
+                      : () => setState(() {
+                          _error = null;
+                          _draft = draft.toggleWeekday(weekday);
+                        }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Time windows',
+            style: KsnText.labelMd.variant.weight(FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              KsnChip(
+                kMorningWindowLabel,
+                key: const Key('availability-window-morning'),
+                compact: true,
+                wrapLabel: true,
+                selected: draft.morning,
+                onTap: _saving
+                    ? null
+                    : () => setState(() {
+                        _error = null;
+                        _draft = draft.copyWith(morning: !draft.morning);
+                      }),
+              ),
+              KsnChip(
+                kAfternoonWindowLabel,
+                key: const Key('availability-window-afternoon'),
+                compact: true,
+                wrapLabel: true,
+                selected: draft.afternoon,
+                onTap: _saving
+                    ? null
+                    : () => setState(() {
+                        _error = null;
+                        _draft = draft.copyWith(afternoon: !draft.afternoon);
+                      }),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Live video walkthroughs',
+                      style: KsnText.labelLg,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(kLiveVideoNote, style: KsnText.labelSm.variant),
+                  ],
+                ),
+              ),
+              Switch(
+                key: const Key('availability-live-video'),
+                value: draft.liveVideoWalkthroughs,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() {
+                        _error = null;
+                        _draft = draft.copyWith(liveVideoWalkthroughs: value);
+                      }),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            KsnNotice(
+              message: _error!,
+              tone: KsnNoticeTone.error,
+              icon: Icons.error_outline,
+            ),
+          ],
+          const SizedBox(height: 10),
+          KsnButton(
+            key: const Key('save-availability'),
+            label: _saving ? 'Saving...' : 'Save viewing hours',
+            icon: Icons.event_available_outlined,
+            height: 44,
+            onPressed: _saving ? null : _save,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VideoWalkSheet extends StatelessWidget {
+  const _VideoWalkSheet({required this.viewing, required this.listing});
+  final Viewing viewing;
+  final Listing? listing;
+
+  @override
+  Widget build(BuildContext context) {
+    final contactName = viewing.contactName.trim().isEmpty
+        ? 'Buyer'
+        : viewing.contactName.trim();
+    final phone = viewing.contactPhone.trim();
+    final email = viewing.contactEmail.trim();
+    final contact = phone.isNotEmpty
+        ? phone
+        : email.isNotEmpty
+        ? email
+        : 'Buyer via KSN chat';
+    final lotTitle = listing?.title ?? 'Listing ${viewing.listingId}';
+    final details = [
+      'Live video walk · $lotTitle',
+      '${formatViewingDate(viewing.dateKey)} at ${formatViewingTime(viewing.time)}',
+      'Buyer: $contactName · $contact',
+      if (viewing.localRepresentative.trim().isNotEmpty)
+        'Local representative: ${viewing.localRepresentative.trim()}',
+    ].join('\n');
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const KsnSheetHandle(),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'LIVE VIDEO WALK',
+                        style: KsnText.labelSm
+                            .colored(KsnColors.tertiary)
+                            .weight(FontWeight.w700),
+                      ),
+                      const SizedBox(height: 6),
+                      Text('Start video walk', style: KsnText.headlineSm),
+                    ],
+                  ),
+                ),
+                KsnIconButton(
+                  Icons.close,
+                  onTap: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: KsnColors.surfaceLow,
+                borderRadius: BorderRadius.circular(KsnRadius.md),
+                border: Border.all(color: KsnColors.outlineVariant),
+              ),
+              child: Text(details, style: KsnText.bodyMd),
+            ),
+            const SizedBox(height: 10),
+            const KsnNotice(
+              message:
+                  'KSN does not host or record the video call. Use your preferred video app, confirm the buyer is ready, then walk the frontage, road access, and boundaries.',
+              icon: Icons.videocam_outlined,
+            ),
+            const SizedBox(height: 14),
+            KsnButton(
+              label: 'Copy call details',
+              icon: Icons.copy_rounded,
+              height: 44,
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: details));
+                showKsnToast(context, 'Call details copied.');
+              },
+            ),
+            const SizedBox(height: 8),
+            KsnButton(
+              label: 'Close',
+              style: KsnButtonStyle.outlined,
+              height: 44,
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -893,6 +1428,8 @@ class _AgentRescheduleSheetState extends ConsumerState<_AgentRescheduleSheet> {
               contactEmail: v.contactEmail,
               contactPhone: v.contactPhone,
               note: v.note,
+              visitFormat: v.visitFormat,
+              localRepresentative: v.localRepresentative,
             ),
           );
       ref.invalidate(availableSlotsProvider(v.listingId));

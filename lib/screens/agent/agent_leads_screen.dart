@@ -4,12 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../auth/auth_models.dart';
+import '../../data/repositories/repo_errors.dart';
 import '../../data/schedule.dart';
 import '../../models/agent_services.dart';
 import '../../models/listing.dart';
+import '../../models/negotiation.dart';
 import '../../state/agent_leads_providers.dart';
 import '../../state/agent_listings_providers.dart';
 import '../../state/listings_providers.dart';
+import '../../state/messages_providers.dart';
+import '../../state/reservations_providers.dart';
+import '../../state/visits_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_widgets.dart';
 import 'agent_common.dart';
@@ -105,6 +110,134 @@ class _AgentLeadsScreenState extends ConsumerState<AgentLeadsScreen> {
     showKsnToast(context, '$label copied: $value');
   }
 
+  InquiryThread? _threadFor(AgentLead lead, List<InquiryThread> threads) {
+    final name = lead.name.trim().toLowerCase();
+    if (name.isEmpty) return null;
+    for (final thread in threads) {
+      if (thread.listingId == lead.listingId &&
+          thread.buyerName.trim().toLowerCase() == name) {
+        return thread;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openOutreach(
+    AgentLead lead, {
+    required String eyebrow,
+    required String title,
+    required String body,
+  }) async {
+    final thread = _threadFor(lead, ref.read(agentThreadsProvider));
+    final outcome = await showKsnSheet<String>(
+      context,
+      (_) => _LeadOutreachSheet(
+        lead: lead,
+        eyebrow: eyebrow,
+        title: title,
+        body: body,
+        threadId: thread?.id,
+      ),
+    );
+    if (outcome != null && mounted) {
+      showKsnToast(
+        context,
+        outcome == 'sent'
+            ? 'Message sent to ${lead.name}.'
+            : 'Message copied for ${lead.name}.',
+      );
+    }
+  }
+
+  String _mapPinBody(AgentLead lead, Listing? listing) {
+    final lot = listing;
+    if (lot == null) {
+      return 'Hi ${lead.name}, here is the location for listing ${lead.listingId}.';
+    }
+    return [
+      'Hi ${lead.name}, here is the map pin for ${lot.title}:',
+      '${lot.title} · ${lot.locationLine}',
+      if (lot.latitude != null && lot.longitude != null)
+        '${lot.latitude}, ${lot.longitude}',
+      'Ref: ${lead.reference.isEmpty ? lot.id : lead.reference}',
+    ].join('\n');
+  }
+
+  String _tctBody(AgentLead lead, Listing? listing) {
+    final lot = listing;
+    if (lot == null) {
+      return 'Hi ${lead.name}, the title documents for listing ${lead.listingId} are not in this workspace yet. I will follow up with a copy.';
+    }
+    return [
+      'Hi ${lead.name}, here is a quick title summary for ${lot.title}:',
+      'Title: ${lot.titleLabel}',
+      if (lot.titleStatus != null && lot.titleStatus!.trim().isNotEmpty)
+        'Title type: ${lot.titleStatus}',
+      ...lot.legalDetails.take(3),
+      if (lot.hasPrice) 'Asking: ${php(lot.price!)}',
+    ].join('\n');
+  }
+
+  String _financingBody(AgentLead lead, Listing? listing) {
+    final lotTitle = listing?.title ?? 'your shortlisted lot';
+    final price = listing?.price;
+    return [
+      'Hi ${lead.name}, here is a financing sample for $lotTitle:',
+      if (price != null) 'Asking price: ${php(price)}',
+      '20% down payment, balance spread over up to 12 monthly installments.',
+      'Reply if you would like the full payment schedule.',
+    ].join('\n');
+  }
+
+  String _videoTourBody(AgentLead lead, Listing? listing) {
+    final lotTitle = listing?.title ?? 'the lot';
+    return 'Hi ${lead.name}, I can record a live video walk-through of $lotTitle showing the frontage, road access, and boundaries. Which time today works for you?';
+  }
+
+  Future<void> _confirmViewing(AgentLead lead, Viewing viewing) async {
+    if (_busy != null) return;
+    setState(() => _busy = 'visit:${viewing.id}');
+    try {
+      await ref.read(visitsProvider.notifier).confirm(viewing.reference);
+      if (!mounted) return;
+      showKsnToast(
+        context,
+        'Visit confirmed. The buyer has been notified in KSN.',
+      );
+    } catch (error) {
+      if (mounted) {
+        showKsnToast(
+          context,
+          error is KsnActionException
+              ? error.message
+              : 'Unable to confirm this visit.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Viewing? _requestedViewingFor(AgentLead lead, List<Viewing> visits) {
+    if (lead.source != 'viewing') return null;
+    for (final visit in visits) {
+      if (visit.reference == lead.reference && visit.status == 'requested') {
+        return visit;
+      }
+    }
+    return null;
+  }
+
+  bool _hasActiveHold(String listingId, List<Reservation> reservations) {
+    if (listingId.isEmpty) return false;
+    for (final reservation in reservations) {
+      if (reservation.listingId == listingId && reservation.isActive) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _pickSource() async {
     final picked = await showKsnSheet<String>(
       context,
@@ -153,6 +286,19 @@ class _AgentLeadsScreenState extends ConsumerState<AgentLeadsScreen> {
     final catalog = ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
     final visible = _sortedLeads(leads, _statusFilter, _sourceFilter);
     final newCount = counts['new'] ?? 0;
+    final offers =
+        ref.watch(agentOffersProvider).valueOrNull ?? const <Offer>[];
+    final openOffers = offers
+        .where(
+          (offer) => offer.status == 'submitted' || offer.status == 'countered',
+        )
+        .length;
+    final visits = ref.watch(visitsProvider).valueOrNull ?? const <Viewing>[];
+    final reservations =
+        ref.watch(agentReservationsProvider).valueOrNull ??
+        const <Reservation>[];
+    final threads = ref.watch(agentThreadsProvider);
+    final followUpLeads = leadFollowUpQueue(visible);
     final sourceLabel = _sourceFilters
         .firstWhere(
           (option) => option.value == _sourceFilter,
@@ -192,6 +338,30 @@ class _AgentLeadsScreenState extends ConsumerState<AgentLeadsScreen> {
           ),
           const SizedBox(height: 14),
           KsnPill('$newCount new', icon: Icons.inbox_outlined),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: KsnButton(
+                  label: 'Calendar',
+                  icon: Icons.calendar_month_outlined,
+                  style: KsnButtonStyle.outlined,
+                  height: 40,
+                  onPressed: () => context.push('/agent/visits'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: KsnButton(
+                  label: openOffers > 0 ? 'Offers ($openOffers)' : 'Offers',
+                  icon: Icons.handshake_outlined,
+                  style: KsnButtonStyle.outlined,
+                  height: 40,
+                  onPressed: () => context.push('/agent/offers'),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -254,6 +424,33 @@ class _AgentLeadsScreenState extends ConsumerState<AgentLeadsScreen> {
               ),
             ],
           ),
+          if (followUpLeads.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _FollowUpQueue(
+              leads: followUpLeads,
+              listingFor: (lead) =>
+                  _findListing(lead.listingId, agentListings, catalog),
+              actionsDisabled: _busy != null,
+              onFinancing: (lead) => _openOutreach(
+                lead,
+                eyebrow: 'Follow-up · Financing sample',
+                title: 'Send financing sample',
+                body: _financingBody(
+                  lead,
+                  _findListing(lead.listingId, agentListings, catalog),
+                ),
+              ),
+              onVideoTour: (lead) => _openOutreach(
+                lead,
+                eyebrow: 'Follow-up · Video tour',
+                title: 'Offer a live video tour',
+                body: _videoTourBody(
+                  lead,
+                  _findListing(lead.listingId, agentListings, catalog),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           Row(
             children: [
@@ -281,19 +478,67 @@ class _AgentLeadsScreenState extends ConsumerState<AgentLeadsScreen> {
             for (final (index, lead) in visible.indexed)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: _LeadCard(
-                  lead: lead,
-                  listing: _findListing(lead.listingId, agentListings, catalog),
-                  tone: kAvatarTones[index % kAvatarTones.length],
-                  busy: _busy == lead.id,
-                  actionsDisabled: _busy != null,
-                  onAdvance: () => _advance(lead),
-                  onEmail: lead.email.isBlank
-                      ? null
-                      : () => _copy(lead.email, 'Email'),
-                  onCall: lead.phone.isBlank
-                      ? null
-                      : () => _copy(lead.phone, 'Phone'),
+                child: Builder(
+                  builder: (_) {
+                    final listing = _findListing(
+                      lead.listingId,
+                      agentListings,
+                      catalog,
+                    );
+                    final thread = _threadFor(lead, threads);
+                    final requestedViewing = _requestedViewingFor(
+                      lead,
+                      visits,
+                    );
+                    final hasHold = _hasActiveHold(
+                      lead.listingId,
+                      reservations,
+                    );
+                    return _LeadCard(
+                      lead: lead,
+                      listing: listing,
+                      tone: kAvatarTones[index % kAvatarTones.length],
+                      busy: _busy == lead.id,
+                      actionsDisabled: _busy != null,
+                      onAdvance: () => _advance(lead),
+                      onEmail: lead.email.isBlank
+                          ? null
+                          : () => _copy(lead.email, 'Email'),
+                      onCall: lead.phone.isBlank
+                          ? null
+                          : () => _copy(lead.phone, 'Phone'),
+                      onSendMapPin: listing == null
+                          ? null
+                          : () => _openOutreach(
+                              lead,
+                              eyebrow: 'Buyer outreach · Map pin',
+                              title: 'Send Map Pin',
+                              body: _mapPinBody(lead, listing),
+                            ),
+                      onSendTct: listing == null
+                          ? null
+                          : () => _openOutreach(
+                              lead,
+                              eyebrow: 'Buyer outreach · Title',
+                              title: 'Send TCT Summary',
+                              body: _tctBody(lead, listing),
+                            ),
+                      onReplyInChat: () => context.push(
+                        thread == null
+                            ? '/agent/inbox'
+                            : '/agent/inbox?thread=${Uri.encodeQueryComponent(thread.id)}',
+                      ),
+                      onConfirmViewing: requestedViewing == null
+                          ? null
+                          : () => _confirmViewing(lead, requestedViewing),
+                      onReviewOffer: lead.source == 'offer'
+                          ? () => context.push('/agent/offers')
+                          : null,
+                      onTrackHold: hasHold
+                          ? () => context.push('/agent/reservations')
+                          : null,
+                    );
+                  },
                 ),
               ),
           const SizedBox(height: 8),
@@ -365,6 +610,12 @@ class _LeadCard extends StatelessWidget {
     required this.onAdvance,
     required this.onEmail,
     required this.onCall,
+    required this.onSendMapPin,
+    required this.onSendTct,
+    required this.onReplyInChat,
+    required this.onConfirmViewing,
+    required this.onReviewOffer,
+    required this.onTrackHold,
   });
 
   final AgentLead lead;
@@ -373,6 +624,8 @@ class _LeadCard extends StatelessWidget {
   final bool busy, actionsDisabled;
   final VoidCallback onAdvance;
   final VoidCallback? onEmail, onCall;
+  final VoidCallback? onSendMapPin, onSendTct, onReplyInChat;
+  final VoidCallback? onConfirmViewing, onReviewOffer, onTrackHold;
 
   @override
   Widget build(BuildContext context) {
@@ -524,6 +777,59 @@ class _LeadCard extends StatelessWidget {
                   expand: false,
                   onPressed: actionsDisabled ? null : onAdvance,
                 ),
+              if (onConfirmViewing != null)
+                KsnButton(
+                  label: 'Confirm Viewing',
+                  icon: Icons.event_available_outlined,
+                  height: 38,
+                  expand: false,
+                  onPressed: actionsDisabled ? null : onConfirmViewing,
+                ),
+              if (onReviewOffer != null)
+                KsnButton(
+                  label: 'Review offer',
+                  icon: Icons.handshake_outlined,
+                  style: KsnButtonStyle.outlined,
+                  height: 38,
+                  expand: false,
+                  onPressed: actionsDisabled ? null : onReviewOffer,
+                ),
+              if (onTrackHold != null)
+                KsnButton(
+                  label: 'Track hold',
+                  icon: Icons.lock_clock_outlined,
+                  style: KsnButtonStyle.outlined,
+                  height: 38,
+                  expand: false,
+                  onPressed: actionsDisabled ? null : onTrackHold,
+                ),
+              if (onSendMapPin != null)
+                KsnButton(
+                  label: 'Send Map Pin',
+                  icon: Icons.location_on_outlined,
+                  style: KsnButtonStyle.outlined,
+                  height: 38,
+                  expand: false,
+                  onPressed: actionsDisabled ? null : onSendMapPin,
+                ),
+              if (onSendTct != null)
+                KsnButton(
+                  label: 'Send TCT Summary',
+                  icon: Icons.description_outlined,
+                  style: KsnButtonStyle.outlined,
+                  height: 38,
+                  expand: false,
+                  onPressed: actionsDisabled ? null : onSendTct,
+                ),
+              if (onReplyInChat != null)
+                KsnButton(
+                  label: 'Reply in chat',
+                  icon: Icons.chat_bubble_outline,
+                  style: KsnButtonStyle.outlined,
+                  height: 38,
+                  expand: false,
+                  onPressed: actionsDisabled ? null : onReplyInChat,
+                ),
               if (onEmail != null)
                 iconAction(
                   tooltip: 'Copy email for ${lead.name}',
@@ -545,6 +851,265 @@ class _LeadCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _FollowUpQueue extends StatelessWidget {
+  const _FollowUpQueue({
+    required this.leads,
+    required this.listingFor,
+    required this.actionsDisabled,
+    required this.onFinancing,
+    required this.onVideoTour,
+  });
+
+  final List<AgentLead> leads;
+  final Listing? Function(AgentLead lead) listingFor;
+  final bool actionsDisabled;
+  final void Function(AgentLead lead) onFinancing, onVideoTour;
+
+  @override
+  Widget build(BuildContext context) => KsnCard(
+    color: KsnColors.secondaryContainer.withValues(alpha: .4),
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.hourglass_bottom,
+                size: 18,
+                color: KsnColors.onSecondaryContainer,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Follow-up queue · ${leads.length} waiting 48h+',
+                style: KsnText.titleMd,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Tap to send financing sample or video tour',
+          style: KsnText.labelMd.variant,
+        ),
+        const SizedBox(height: 10),
+        for (final (index, lead) in leads.indexed) ...[
+          if (index > 0) const SizedBox(height: 10),
+          Container(
+            key: ValueKey('follow-up-${lead.id}'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: KsnColors.surface,
+              borderRadius: BorderRadius.circular(KsnRadius.md),
+              border: Border.all(color: KsnColors.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  lead.name,
+                  style: KsnText.labelLg,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${listingFor(lead)?.title ?? 'Listing ${lead.listingId}'} · ${leadSourceLabel(lead.source)}',
+                  style: KsnText.labelSm.variant,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    KsnButton(
+                      label: 'Send Financing Sample',
+                      icon: Icons.calculate_outlined,
+                      style: KsnButtonStyle.outlined,
+                      height: 36,
+                      expand: false,
+                      onPressed: actionsDisabled
+                          ? null
+                          : () => onFinancing(lead),
+                    ),
+                    KsnButton(
+                      label: 'Offer Video Tour',
+                      icon: Icons.videocam_outlined,
+                      style: KsnButtonStyle.outlined,
+                      height: 36,
+                      expand: false,
+                      onPressed: actionsDisabled
+                          ? null
+                          : () => onVideoTour(lead),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _LeadOutreachSheet extends ConsumerStatefulWidget {
+  const _LeadOutreachSheet({
+    required this.lead,
+    required this.eyebrow,
+    required this.title,
+    required this.body,
+    required this.threadId,
+  });
+
+  final AgentLead lead;
+  final String eyebrow, title, body;
+  final String? threadId;
+
+  @override
+  ConsumerState<_LeadOutreachSheet> createState() => _LeadOutreachSheetState();
+}
+
+class _LeadOutreachSheetState extends ConsumerState<_LeadOutreachSheet> {
+  bool _sending = false;
+  String? _error;
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.body));
+    Navigator.pop(context, 'copied');
+  }
+
+  Future<void> _send() async {
+    final threadId = widget.threadId;
+    if (threadId == null || _sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(messagesProvider.notifier)
+          .sendMessage(threadId: threadId, body: widget.body);
+      if (!mounted) return;
+      Navigator.pop(context, 'sent');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _error = error is KsnActionException
+            ? error.message
+            : 'Unable to send this message. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final threadId = widget.threadId;
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const KsnSheetHandle(),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.eyebrow.toUpperCase(),
+                          style: KsnText.labelSm
+                              .colored(KsnColors.tertiary)
+                              .weight(FontWeight.w700),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(widget.title, style: KsnText.headlineSm),
+                      ],
+                    ),
+                  ),
+                  KsnIconButton(
+                    Icons.close,
+                    onTap: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              KsnNotice(
+                message: threadId == null
+                    ? 'No KSN chat thread with ${widget.lead.name} yet for this listing. Copy the message and send it from your own channel.'
+                    : 'Sending adds this to your KSN chat with ${widget.lead.name} and notifies them.',
+                icon: threadId == null
+                    ? Icons.info_outline
+                    : Icons.chat_bubble_outline,
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: KsnColors.surfaceLow,
+                  borderRadius: BorderRadius.circular(KsnRadius.md),
+                  border: Border.all(color: KsnColors.outlineVariant),
+                ),
+                child: SelectableText(widget.body, style: KsnText.bodyMd),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                KsnNotice(
+                  message: _error!,
+                  tone: KsnNoticeTone.error,
+                  icon: Icons.error_outline,
+                ),
+              ],
+              const SizedBox(height: 14),
+              if (threadId == null)
+                KsnButton(
+                  label: 'Copy message',
+                  icon: Icons.copy_rounded,
+                  height: 46,
+                  onPressed: _copy,
+                )
+              else ...[
+                KsnButton(
+                  label: _sending ? 'Sending...' : 'Send in chat',
+                  icon: Icons.send_outlined,
+                  height: 46,
+                  onPressed: _sending ? null : _send,
+                ),
+                const SizedBox(height: 8),
+                KsnButton(
+                  label: 'Copy instead',
+                  icon: Icons.copy_rounded,
+                  style: KsnButtonStyle.outlined,
+                  height: 44,
+                  onPressed: _sending ? null : _copy,
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

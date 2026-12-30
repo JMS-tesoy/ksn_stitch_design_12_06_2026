@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../data/geo.dart';
+import '../data/map_area.dart';
 import '../data/mock_data.dart' show Assets;
 import '../models/listing.dart';
 import '../models/models.dart' hide LatLng;
@@ -23,6 +24,8 @@ class LiveListingsMap extends StatefulWidget {
     this.pinDisplay = PinDisplay.price,
     this.interactive = true,
     this.fitToken,
+    this.showLotBoundaries = false,
+    this.onViewportChanged,
   });
 
   final List<Listing> listings;
@@ -32,6 +35,8 @@ class LiveListingsMap extends StatefulWidget {
   final MapStyle mapStyle;
   final PinDisplay pinDisplay;
   final bool interactive;
+  final bool showLotBoundaries;
+  final ValueChanged<MapViewport>? onViewportChanged;
 
   /// Change this value to re-fit the camera to all listings.
   final int? fitToken;
@@ -147,7 +152,11 @@ class _LiveListingsMapState extends State<LiveListingsMap> {
                 ? const InteractionOptions()
                 : const InteractionOptions(flags: InteractiveFlag.none),
             onTap: (_, _) => widget.onDeselect?.call(),
+            onMapReady: () {
+              if (mounted) _emitViewport(_controller.camera);
+            },
             onPositionChanged: (camera, hasGesture) {
+              _emitViewport(camera);
               if (hasGesture && (camera.zoom - _zoom).abs() > 0.4) {
                 setState(() => _zoom = camera.zoom);
               }
@@ -160,6 +169,23 @@ class _LiveListingsMapState extends State<LiveListingsMap> {
               userAgentPackageName: 'online.tesoy.ksn',
               maxZoom: 17,
             ),
+            if (widget.showLotBoundaries)
+              CircleLayer(
+                circles: [
+                  for (final pin in pins)
+                    CircleMarker(
+                      point: _latLng(pin.point),
+                      radius: math.max(
+                        12,
+                        math.sqrt(math.max(pin.listing.areaSqm, 1)) / 2,
+                      ),
+                      useRadiusInMeter: true,
+                      color: KsnColors.primary.withValues(alpha: .12),
+                      borderColor: KsnColors.primary.withValues(alpha: .65),
+                      borderStrokeWidth: 1.5,
+                    ),
+                ],
+              ),
             MarkerLayer(
               markers: widget.pinDisplay == PinDisplay.cluster
                   ? _clusterMarkers(pins)
@@ -171,13 +197,31 @@ class _LiveListingsMapState extends State<LiveListingsMap> {
     );
   }
 
+  void _emitViewport(MapCamera camera) {
+    final bounds = camera.visibleBounds;
+    widget.onViewportChanged?.call(
+      MapViewport(
+        north: bounds.north,
+        south: bounds.south,
+        east: bounds.east,
+        west: bounds.west,
+      ),
+    );
+  }
+
   String _tileUrl(MapStyle style, {required bool dark}) {
-    if (style == MapStyle.minimal) {
-      return dark
-          ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-          : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
+    switch (style) {
+      case MapStyle.minimal:
+        return dark
+            ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
+            : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
+      case MapStyle.satellite:
+        return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+      case MapStyle.street:
+        return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      case MapStyle.terrain:
+        return 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
     }
-    return 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
   }
 
   String _pinLabel(Listing l) {

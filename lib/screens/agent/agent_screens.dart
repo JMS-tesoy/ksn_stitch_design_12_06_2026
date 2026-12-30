@@ -22,18 +22,28 @@ import 'agent_common.dart';
 
 const Map<String, int> _listingStatusOrder = {
   'active': 0,
-  'draft': 1,
-  'paused': 2,
-  'sold': 3,
+  'pending_review': 1,
+  'draft': 2,
+  'paused': 3,
+  'sold': 4,
 };
 
-List<Listing> _sortedListings(List<Listing> rows, String filter) {
-  final filtered = filter == 'all'
-      ? [...rows]
-      : [
-          for (final row in rows)
-            if (row.status == filter) row,
-        ];
+List<Listing> _sortedListings(
+  List<Listing> rows,
+  String filter, {
+  Set<String> reservedIds = const {},
+}) {
+  final filtered = switch (filter) {
+    'all' => [...rows],
+    'reserved' => [
+      for (final row in rows)
+        if (reservedIds.contains(row.id)) row,
+    ],
+    _ => [
+      for (final row in rows)
+        if (row.status == filter) row,
+    ],
+  };
   filtered.sort((a, b) {
     final order =
         (_listingStatusOrder[a.status] ?? 9) -
@@ -121,15 +131,37 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
     final activeReservationCount = agentReservations
         .where((reservation) => reservation.isActive)
         .length;
+    final activeReservations = [
+      for (final reservation in agentReservations)
+        if (reservation.isActive) reservation,
+    ];
+    final reservedIds = {
+      for (final reservation in activeReservations) reservation.listingId,
+    };
+    Reservation? reservationFor(String listingId) {
+      for (final reservation in activeReservations) {
+        if (reservation.listingId == listingId) return reservation;
+      }
+      return null;
+    }
+    final followUpLeads = leadFollowUpQueue(ref.watch(agentLeadsProvider));
 
     final counts = <String, int>{
       'all': listings.length,
       'active': listings.where((l) => l.status == 'active').length,
+      'reserved': listings.where((l) => reservedIds.contains(l.id)).length,
+      'pending_review': listings
+          .where((l) => l.status == 'pending_review')
+          .length,
       'draft': listings.where((l) => l.status == 'draft').length,
       'paused': listings.where((l) => l.status == 'paused').length,
       'sold': listings.where((l) => l.status == 'sold').length,
     };
-    final visible = _sortedListings(listings, _filter);
+    final visible = _sortedListings(
+      listings,
+      _filter,
+      reservedIds: reservedIds,
+    );
 
     int signals(Listing listing) =>
         listingInquiryCount(threads, listing.id) +
@@ -170,87 +202,78 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
     ].join(' · ');
     final openBoostRequests = services.openBoostRequestCount;
 
-    final tools =
-        <
-          ({
-            String label,
-            String value,
-            String note,
-            IconData icon,
-            VoidCallback onTap,
-          })
-        >[
-          (
-            label: 'Inquiries',
-            value: advisorUnread > 0
-                ? '$advisorUnread unread'
-                : '${threads.length} ${threads.length == 1 ? 'thread' : 'threads'}',
-            note: 'Buyer conversations in KSN',
-            icon: Icons.chat_bubble_outline,
-            onTap: () => context.push('/agent/inbox'),
-          ),
-          (
-            label: 'Visit requests',
-            value: requestedVisitCount > 0
-                ? '$requestedVisitCount awaiting confirmation'
-                : '$activeVisitCount upcoming',
-            note: 'Confirm, reschedule, or complete',
-            icon: Icons.calendar_month_outlined,
-            onTap: () => context.push('/agent/visits'),
-          ),
-          (
-            label: 'Offers',
-            value: submittedOfferCount > 0
-                ? '$submittedOfferCount awaiting response'
-                : '$activeOfferCount active ${activeOfferCount == 1 ? 'offer' : 'offers'}',
-            note: 'Accept, counter, or decline buyer offers',
-            icon: Icons.handshake_outlined,
-            onTap: () => context.push('/agent/offers'),
-          ),
-          (
-            label: 'Reservations',
-            value:
-                '$activeReservationCount active ${activeReservationCount == 1 ? 'hold' : 'holds'}',
-            note: 'Advance stages and manage holds',
-            icon: Icons.verified_user_outlined,
-            onTap: () => context.push('/agent/reservations'),
-          ),
-          (
-            label: 'Verification',
-            value: verificationMeta.label,
-            note: services.verification.status == 'verified'
-                ? 'Documents on file'
-                : services.verification.status == 'in_review'
-                ? 'Admin review in progress'
-                : '$missingDocs ${missingDocs == 1 ? 'document' : 'documents'} left to attach',
-            icon: Icons.shield_outlined,
-            onTap: () => context.push('/agent/verification'),
-          ),
-          (
-            label: 'Billing',
-            value:
-                '${services.plan.name} · ${billingCycleLabel(services.cycle)}',
-            note: billingNote.isEmpty ? 'All invoices paid' : billingNote,
-            icon: Icons.credit_card_outlined,
-            onTap: () => context.push('/agent/billing'),
-          ),
-          (
-            label: 'Boosts',
-            value: services.activeBoostCount > 0
-                ? '${services.activeBoostCount} active'
-                : openBoostRequests > 0
-                ? '$openBoostRequests awaiting payment'
-                : 'None running',
-            note:
-                '${counts['active']} live ${counts['active'] == 1 ? 'listing' : 'listings'} available to boost',
-            icon: Icons.rocket_launch_outlined,
-            onTap: () => context.push('/agent/boost-listing'),
-          ),
-        ];
+    final tools = <({String label, String value, String note, IconData icon, VoidCallback onTap})>[
+      (
+        label: 'Inquiries',
+        value: advisorUnread > 0
+            ? '$advisorUnread unread'
+            : '${threads.length} ${threads.length == 1 ? 'thread' : 'threads'}',
+        note: 'Buyer conversations in KSN',
+        icon: Icons.chat_bubble_outline,
+        onTap: () => context.push('/agent/inbox'),
+      ),
+      (
+        label: 'Visit requests',
+        value: requestedVisitCount > 0
+            ? '$requestedVisitCount awaiting confirmation'
+            : '$activeVisitCount upcoming',
+        note: 'Confirm, reschedule, or complete',
+        icon: Icons.calendar_month_outlined,
+        onTap: () => context.push('/agent/visits'),
+      ),
+      (
+        label: 'Offers',
+        value: submittedOfferCount > 0
+            ? '$submittedOfferCount awaiting response'
+            : '$activeOfferCount active ${activeOfferCount == 1 ? 'offer' : 'offers'}',
+        note: 'Accept, counter, or decline buyer offers',
+        icon: Icons.handshake_outlined,
+        onTap: () => context.push('/agent/offers'),
+      ),
+      (
+        label: 'Reservations',
+        value:
+            '$activeReservationCount active ${activeReservationCount == 1 ? 'hold' : 'holds'}',
+        note: 'Advance stages and manage holds',
+        icon: Icons.verified_user_outlined,
+        onTap: () => context.push('/agent/reservations'),
+      ),
+      (
+        label: 'Verification',
+        value: verificationMeta.label,
+        note: services.verification.status == 'verified'
+            ? 'Documents on file'
+            : services.verification.status == 'in_review'
+            ? 'Admin review in progress'
+            : '$missingDocs ${missingDocs == 1 ? 'document' : 'documents'} left to attach',
+        icon: Icons.shield_outlined,
+        onTap: () => context.push('/agent/verification'),
+      ),
+      (
+        label: 'Billing',
+        value: '${services.plan.name} · ${billingCycleLabel(services.cycle)}',
+        note: billingNote.isEmpty ? 'All invoices paid' : billingNote,
+        icon: Icons.credit_card_outlined,
+        onTap: () => context.push('/agent/billing'),
+      ),
+      (
+        label: 'Boosts',
+        value: services.activeBoostCount > 0
+            ? '${services.activeBoostCount} active'
+            : openBoostRequests > 0
+            ? '$openBoostRequests awaiting payment'
+            : 'None running',
+        note:
+            '${counts['active']} live ${counts['active'] == 1 ? 'listing' : 'listings'} available to boost',
+        icon: Icons.rocket_launch_outlined,
+        onTap: () => context.push('/agent/boost-listing'),
+      ),
+    ];
 
     final attention =
         requestedVisitCount > 0 ||
         submittedOfferCount > 0 ||
+        followUpLeads.isNotEmpty ||
         (counts['draft'] ?? 0) > 0 ||
         (counts['paused'] ?? 0) > 0;
 
@@ -364,6 +387,35 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
             height: 44,
             onPressed: () => context.push('/search'),
           ),
+          const SizedBox(height: 12),
+          KsnCard(
+            color: KsnColors.surfaceLow,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Column(
+              children: [
+                _GrowthLink(
+                  icon: Icons.insights_outlined,
+                  label: 'Analytics',
+                  note: 'Views, funnel & area pricing',
+                  onTap: () => context.push('/agent/analytics'),
+                ),
+                const KsnDivider(),
+                _GrowthLink(
+                  icon: Icons.diversity_3_outlined,
+                  label: 'Co-Broke',
+                  note: 'PRC-safe broker splits',
+                  onTap: () => context.push('/agent/co-broke'),
+                ),
+                const KsnDivider(),
+                _GrowthLink(
+                  icon: Icons.qr_code_2,
+                  label: 'Flyer & QR',
+                  note: 'FB/Viber copy & signboard',
+                  onTap: () => context.push('/agent/flyer'),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 20),
           Row(
             children: [
@@ -458,6 +510,56 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
                 ),
               ),
             ),
+          if (followUpLeads.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            KsnCard(
+              color: KsnColors.secondaryContainer,
+              borderColor: KsnColors.secondary.withValues(alpha: .4),
+              padding: const EdgeInsets.all(12),
+              onTap: () => context.go('/agent/leads'),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: const BoxDecoration(
+                      color: KsnColors.surface,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.schedule_send_outlined,
+                      size: 18,
+                      color: KsnColors.tertiary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Follow-up queue · ${followUpLeads.length} waiting 48h+',
+                          style: KsnText.labelLg
+                              .colored(KsnColors.onSecondaryContainer)
+                              .weight(FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Tap to send financing sample or video tour',
+                          style: KsnText.labelSm.variant,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.arrow_forward,
+                    size: 18,
+                    color: KsnColors.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (nextViewing != null) ...[
             const SizedBox(height: 8),
             _NextViewingCard(
@@ -466,6 +568,17 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
               label: _nextViewingLabel(nextViewing),
             ),
           ],
+          const SizedBox(height: 8),
+          _PlanSummaryCard(
+            planName: services.plan.priceMonthly > 0
+                ? '${services.plan.name} Agent Plan'
+                : 'Free plan',
+            payment: services.paymentMethod,
+            note: billingNote.isEmpty
+                ? 'Billing, boost receipts & payouts'
+                : billingNote,
+            onTap: () => context.push('/agent/billing'),
+          ),
           const SizedBox(height: 24),
           Text('Your parcels', style: KsnText.headlineSm),
           const SizedBox(height: 4),
@@ -481,6 +594,8 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
                 for (final option in const [
                   ('all', 'All'),
                   ('active', 'Live'),
+                  ('reserved', 'Reserved'),
+                  ('pending_review', 'In review'),
                   ('draft', 'Drafts'),
                   ('paused', 'Paused'),
                   ('sold', 'Sold'),
@@ -528,6 +643,12 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
                           '$submittedOfferCount ${submittedOfferCount == 1 ? 'offer' : 'offers'} to answer',
                           compact: true,
                           onTap: () => context.push('/agent/offers'),
+                        ),
+                      if (followUpLeads.isNotEmpty)
+                        KsnChip(
+                          '${followUpLeads.length} ${followUpLeads.length == 1 ? 'lead' : 'leads'} waiting 48h+',
+                          compact: true,
+                          onTap: () => context.go('/agent/leads'),
                         ),
                       if ((counts['draft'] ?? 0) > 0)
                         KsnChip(
@@ -603,7 +724,10 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
                   : Column(
                       children: [
                         for (final listing in visible)
-                          AgentListingCard(listing: listing),
+                          AgentListingCard(
+                            listing: listing,
+                            reservation: reservationFor(listing.id),
+                          ),
                       ],
                     ),
           },
@@ -706,6 +830,125 @@ class _AgentDashboardScreenState extends ConsumerState<AgentDashboardScreen> {
       ),
     );
   }
+}
+
+class _PlanSummaryCard extends StatelessWidget {
+  const _PlanSummaryCard({
+    required this.planName,
+    required this.payment,
+    required this.note,
+    required this.onTap,
+  });
+
+  final String planName, note;
+  final SavedPaymentMethod? payment;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = payment == null
+        ? planName
+        : '$planName · ${payment!.label} ${payment!.detail}';
+    return KsnCard(
+      color: KsnColors.surfaceLow,
+      padding: const EdgeInsets.all(14),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: KsnColors.primaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.workspace_premium_outlined,
+              size: 20,
+              color: KsnColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  line,
+                  style: KsnText.labelLg.weight(FontWeight.w700),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(note, style: KsnText.labelSm.variant),
+              ],
+            ),
+          ),
+          const Icon(
+            Icons.arrow_outward,
+            size: 18,
+            color: KsnColors.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GrowthLink extends StatelessWidget {
+  const _GrowthLink({
+    required this.icon,
+    required this.label,
+    required this.note,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label, note;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: const BoxDecoration(
+              color: KsnColors.primaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 18, color: KsnColors.primary),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: KsnText.labelLg),
+                Text(
+                  note,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KsnText.labelSm.variant,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(
+            Icons.arrow_outward,
+            size: 16,
+            color: KsnColors.onSurfaceVariant,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _StatCard extends StatelessWidget {
@@ -822,14 +1065,38 @@ class _ManageListingsScreenState extends ConsumerState<ManageListingsScreen> {
   Widget build(BuildContext context) {
     final listingsAsync = ref.watch(agentListingsProvider);
     final listings = listingsAsync.valueOrNull ?? const <Listing>[];
+    final agentReservations =
+        ref.watch(agentReservationsProvider).valueOrNull ??
+        const <Reservation>[];
+    final activeReservations = [
+      for (final reservation in agentReservations)
+        if (reservation.isActive) reservation,
+    ];
+    final reservedIds = {
+      for (final reservation in activeReservations) reservation.listingId,
+    };
+    Reservation? reservationFor(String listingId) {
+      for (final reservation in activeReservations) {
+        if (reservation.listingId == listingId) return reservation;
+      }
+      return null;
+    }
     final counts = <String, int>{
       'all': listings.length,
       'active': listings.where((l) => l.status == 'active').length,
+      'reserved': listings.where((l) => reservedIds.contains(l.id)).length,
+      'pending_review': listings
+          .where((l) => l.status == 'pending_review')
+          .length,
       'draft': listings.where((l) => l.status == 'draft').length,
       'paused': listings.where((l) => l.status == 'paused').length,
       'sold': listings.where((l) => l.status == 'sold').length,
     };
-    final visible = _sortedListings(listings, _filter);
+    final visible = _sortedListings(
+      listings,
+      _filter,
+      reservedIds: reservedIds,
+    );
 
     return SafeArea(
       bottom: false,
@@ -860,6 +1127,8 @@ class _ManageListingsScreenState extends ConsumerState<ManageListingsScreen> {
                 for (final option in const [
                   ('all', 'All'),
                   ('active', 'Live'),
+                  ('reserved', 'Reserved'),
+                  ('pending_review', 'In review'),
                   ('draft', 'Drafts'),
                   ('paused', 'Paused'),
                   ('sold', 'Sold'),
@@ -899,7 +1168,11 @@ class _ManageListingsScreenState extends ConsumerState<ManageListingsScreen> {
                   : Column(
                       children: [
                         for (final listing in visible)
-                          AgentListingCard(listing: listing),
+                          AgentListingCard(
+                            listing: listing,
+                            reservation: reservationFor(listing.id),
+                            manageActions: true,
+                          ),
                       ],
                     ),
           },

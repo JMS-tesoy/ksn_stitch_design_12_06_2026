@@ -12,6 +12,7 @@ const _viewingCodes = {
   'INVALID_SLOT': 'Pick one of the available visit times.',
   'DATE_OUT_OF_WINDOW': 'Pick a date within the next 75 days.',
   'DATE_CLOSED': 'Advisors do not hold visits on Sundays.',
+  'INVALID_VISIT_FORMAT': 'Pick In-person or Live video walk for this visit.',
   'LISTING_NOT_FOUND': 'This listing is no longer available.',
   'INVALID_STATE': 'This visit can no longer be changed.',
   'VIEWING_NOT_FOUND': 'We could not find that visit.',
@@ -32,12 +33,15 @@ const _offerCodes = {
   'INVALID_ACTION': 'That offer action is not supported.',
   'INVALID_COUNTER':
       'Enter a counteroffer at or above the buyer’s offer and no more than 120% of the asking price.',
+  'INVALID_REVISION':
+      'Enter a revised offer at or above your current offer and no more than the seller’s counter.',
+  'OFFER_EXPIRED':
+      'This counteroffer has expired. Make a new offer to continue.',
   'RESERVATION_ACTIVE':
       'This listing has an active reservation from another buyer. Resolve it before accepting or releasing this offer.',
   'LISTING_RESERVED':
       'This parcel is already reserved and is not accepting new offers.',
-  'LISTING_UNDER_OFFER':
-      'This parcel is already under an accepted offer.',
+  'LISTING_UNDER_OFFER': 'This parcel is already under an accepted offer.',
   'INVALID_STATE': 'This offer can no longer be changed.',
   'OFFER_ALREADY_ACTIVE':
       'This parcel already has an active offer from another buyer.',
@@ -91,6 +95,16 @@ const _agentListingCodes = {
   'INVALID_DESCRIPTION': 'Keep the description under 500 characters.',
   'INVALID_TITLE_STATUS': 'Choose a valid title status.',
   'INVALID_IMAGE': 'Choose a cover photo.',
+  'INVALID_PROVINCE': 'Choose Negros Oriental or Negros Occidental.',
+  'INVALID_PAYMENT_TERMS': 'Choose a valid set of payment terms.',
+  'INVALID_UTILITIES': 'Keep the utilities and access notes short.',
+  'INVALID_COORDINATES': 'Tap the map to pin a valid lot location.',
+  'INVALID_DOCUMENTS':
+      'We could not attach those listing documents. Upload them again.',
+  'INVALID_DECISION': 'That listing review decision is not supported.',
+  'LISTING_UPLOAD_TOO_LARGE': 'That file is larger than the 5 MB upload limit.',
+  'LISTING_UPLOAD_FAILED':
+      'We could not upload that file. Check your connection and try again.',
   'INVALID_STATUS_TRANSITION': 'That status change is not allowed.',
   'INVALID_STATUS': 'That status is not allowed.',
   'LISTING_NOT_FOUND': 'We could not find that listing.',
@@ -113,6 +127,29 @@ const _leadCodes = {
   'INVALID_SOURCE': 'Choose a lead source.',
   'INVALID_NOTE': 'Keep the lead note under 500 characters.',
   'LISTING_NOT_FOUND': 'That listing is not one of yours.',
+};
+
+const _handoverCodes = {
+  'UNAUTHENTICATED': 'Please sign in to manage your handover packet.',
+  'AGENT_ACCESS_REQUIRED': 'Only active KSN advisors can manage handover packets.',
+  'HANDOVER_NOT_FOUND': 'We could not find that handover packet.',
+  'HANDOVER_DOCUMENT_UNAVAILABLE':
+      'That document is not available to download yet.',
+  'INVALID_DOCUMENT': 'That handover document is not recognised.',
+  'INVALID_DETAIL': 'Keep the document detail under 200 characters.',
+  'HANDOVER_DOCUMENT_PATH_INVALID':
+      'We could not attach that document. Upload it again from this reservation.',
+  'HANDOVER_OBJECT_NOT_FOUND':
+      'We could not attach that document. Upload it again from this reservation.',
+  'HANDOVER_OBJECT_INVALID':
+      'We could not attach that document. Upload it again from this reservation.',
+  'HANDOVER_UPLOAD_TOO_LARGE': 'That file is larger than the 5 MB upload limit.',
+  'HANDOVER_UPLOAD_FAILED':
+      'We could not upload that document. Check your connection and try again.',
+  'HANDOVER_INCOMPLETE':
+      'Upload all five closing documents before sending the handover packet.',
+  'INVALID_CHECKIN': 'That check-in setting could not be saved.',
+  'INVALID_CHECKLIST': 'That post-closing task could not be saved.',
 };
 
 const _agentServicesCodes = {
@@ -148,6 +185,19 @@ const _agentServicesCodes = {
   'BOOST_NOT_FOUND': 'We could not find that boost.',
   'INVALID_RESPONSE': 'Choose whether to approve or reject.',
   'LISTING_NOT_FOUND': 'Choose one of your live listings to boost.',
+  'AVAILABILITY_DAYS_REQUIRED': 'Choose at least one viewing day.',
+  'AVAILABILITY_WINDOWS_REQUIRED': 'Choose at least one time window.',
+};
+
+const _agentGrowthCodes = {
+  'UNAUTHENTICATED': 'Please sign in to manage agent growth tools.',
+  'AGENT_ACCESS_REQUIRED': 'Only active KSN advisors can use growth tools.',
+  'INVALID_EVENT': 'That analytics event is not supported.',
+  'INVALID_RANGE': 'Choose an analytics range from 1 to 90 days.',
+  'INVALID_OPEN': 'Choose whether co-broke is open or paused.',
+  'COBROKE_UNAVAILABLE':
+      'Co-broke can be changed only for live or paused listings.',
+  'LISTING_NOT_FOUND': 'We could not find that listing.',
 };
 
 const _agentApplicationCodes = {
@@ -216,6 +266,12 @@ String reservationErrorMessage(Object error) => _mapCodes(
   'Something went wrong with your reservation. Please try again.',
 );
 
+String handoverErrorMessage(Object error) => _mapCodes(
+  _rawMessage(error),
+  _handoverCodes,
+  'Something went wrong with your handover packet. Please try again.',
+);
+
 String agentListingErrorMessage(Object error) => _mapCodes(
   _rawMessage(error),
   _agentListingCodes,
@@ -232,6 +288,12 @@ String agentServicesErrorMessage(Object error) => _mapCodes(
   _rawMessage(error),
   _agentServicesCodes,
   'Something went wrong with agent services. Please try again.',
+);
+
+String growthErrorMessage(Object error) => _mapCodes(
+  _rawMessage(error),
+  _agentGrowthCodes,
+  'Something went wrong with your growth tools. Please try again.',
 );
 
 String agentApplicationErrorMessage(Object error) => _mapCodes(

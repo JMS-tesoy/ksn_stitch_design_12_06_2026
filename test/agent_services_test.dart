@@ -420,12 +420,21 @@ void main() {
     test('billing plans price monthly and annual (10 months)', () {
       final starter = planById('starter');
       final pro = planById('pro');
-      final brokerage = planById('brokerage');
+      expect(starter.name, 'Free');
       expect(starter.priceMonthly, 0);
-      expect(planPrice(pro, 'monthly'), 1499);
-      expect(planPrice(pro, 'annual'), 14990);
-      expect(planPrice(brokerage, 'annual'), 39990);
-      expect(planById('missing').id, 'pro');
+      expect(starter.listingLimit, 3);
+      expect(pro.name, 'Pro');
+      expect(pro.priceMonthly, 499);
+      expect(pro.isUnlimited, isTrue);
+      expect(pro.allowsLiveCount(99), isTrue);
+      expect(starter.allowsLiveCount(3), isTrue);
+      expect(starter.allowsLiveCount(4), isFalse);
+      expect(planPrice(pro, 'monthly'), 499);
+      expect(planPrice(pro, 'annual'), 4990);
+      expect(planPrice(starter, 'annual'), 0);
+      expect(planById('missing').id, 'starter');
+      expect(planById('brokerage').id, 'starter');
+      expect(kBillingPlans.map((p) => p.id), ['starter', 'pro']);
       expect(billingCycleLabel('monthly'), 'Monthly');
       expect(billingCycleLabel('annual'), 'Annual');
       expect(paymentMethodLabel('gcash'), 'GCash');
@@ -542,7 +551,7 @@ void main() {
         'submitted_at': '2026-12-23T01:00:00Z',
         'created_at': '2026-12-22T01:00:00Z',
       });
-      expect(request.amount, 2499);
+      expect(request.amount, 990);
       expect(request.status, 'awaiting_verification');
       expect(request.isAwaitingVerification, isTrue);
       expect(request.isOpen, isTrue);
@@ -553,7 +562,7 @@ void main() {
       final freshRequest = AgentBoostRequest.fromRow({'id': 'BR-2'});
       expect(freshRequest.status, 'pending_payment');
       expect(freshRequest.packageId, 'spotlight');
-      expect(freshRequest.amount, 499);
+      expect(freshRequest.amount, 299);
       expect(freshRequest.isPendingPayment, isTrue);
       expect(
         AgentBoostRequest.fromRow({'status': 'cancelled'}).isClosed,
@@ -562,9 +571,21 @@ void main() {
       expect(boostRequestStatusLabel('pending_payment'), 'Payment needed');
       expect(boostRequestStatusLabel('approved'), 'Approved');
 
-      expect(boostPackageById('top').days, 14);
+      expect(boostPackageById('spotlight').days, 7);
+      expect(boostPackageById('spotlight').name, '7-Day Spotlight');
+      expect(boostPackageById('spotlight').price, 299);
+      expect(boostPackageById('featured').days, 14);
+      expect(boostPackageById('featured').name, '14-Day Featured');
+      expect(boostPackageById('featured').price, 549);
+      expect(boostPackageById('featured').badge, 'Popular');
+      expect(boostPackageById('top').days, 30);
+      expect(boostPackageById('top').name, '30-Day Negros Wide');
+      expect(boostPackageById('top').price, 990);
       expect(boostPackageById('unknown').id, 'spotlight');
       expect(kBoostPackages.map((p) => p.id), ['spotlight', 'featured', 'top']);
+      expect(kBoostPaymentOptions.map((o) => o.value), ['gcash', 'maya', 'card']);
+      expect(boostPaymentLabel('maya'), 'Maya');
+      expect(boostPaymentLabel('unknown'), 'GCash');
     });
 
     test('AgentServicesState derives counts and active boosts', () {
@@ -1035,7 +1056,7 @@ void main() {
             ]),
             submittedAt: '2026-12-23T06:00:00Z',
           ),
-          billing: testBilling(planId: 'brokerage', cycle: 'annual'),
+          billing: testBilling(planId: 'pro', cycle: 'annual'),
           invoices: [testInvoice(id: 'INV-1')],
           boosts: [testBoost(id: 'BST-2001')],
           boostRequests: [
@@ -1045,7 +1066,7 @@ void main() {
         final state = await s.container.read(agentServicesProvider.future);
         expect(s.services.log, ['ensure']);
         expect(state.verification.status, 'in_review');
-        expect(state.plan.id, 'brokerage');
+        expect(state.plan.id, 'pro');
         expect(state.cycle, 'annual');
         expect(state.invoices.single.id, 'INV-1');
         expect(state.activeBoostCount, 1);
@@ -1182,23 +1203,26 @@ void main() {
     test(
       'changes plan and cycle, submits invoice references, updates payment method',
       () async {
-        final s = await _setup(invoices: [testInvoice(id: 'INV-1')]);
+        final s = await _setup(
+          billing: testBilling(planId: 'starter', cycle: 'monthly'),
+          invoices: [testInvoice(id: 'INV-1')],
+        );
         await s.container.read(agentServicesProvider.future);
         final notifier = s.container.read(agentServicesProvider.notifier);
 
-        await notifier.changePlan('brokerage');
+        await notifier.changePlan('pro');
         var state = s.container.read(agentServicesProvider).valueOrNull!;
-        expect(state.planId, 'brokerage');
+        expect(state.planId, 'pro');
         expect(state.cycle, 'monthly');
 
         await notifier.changeCycle('annual');
         state = s.container.read(agentServicesProvider).valueOrNull!;
-        expect(state.planId, 'brokerage');
+        expect(state.planId, 'pro');
         expect(state.cycle, 'annual');
         expect(s.services.log, [
           'ensure',
-          'plan:brokerage:',
-          'plan:brokerage:annual',
+          'plan:pro:',
+          'plan:pro:annual',
         ]);
 
         final submitted = await notifier.submitInvoicePayment(
@@ -1265,7 +1289,7 @@ void main() {
       final requested = await notifier.requestBoost('KSN02', 'top');
       expect(requested.listingId, 'KSN02');
       expect(requested.packageId, 'top');
-      expect(requested.amount, 2499);
+      expect(requested.amount, 990);
       expect(requested.status, 'pending_payment');
       // A request does not activate a boost until a KSN admin approves it.
       expect(

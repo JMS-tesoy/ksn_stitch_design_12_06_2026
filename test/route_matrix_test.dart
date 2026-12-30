@@ -39,6 +39,12 @@ const _matrix = <_MatrixEntry>[
     _Persona.pendingAgent: _Outcome.stay,
     _Persona.activeAgent: _Outcome.agentHome,
   }),
+  _MatrixEntry('/buyer/map', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
   _MatrixEntry('/buyer/saved', {
     _Persona.signedOut: _Outcome.stay,
     _Persona.buyer: _Outcome.stay,
@@ -65,6 +71,42 @@ const _matrix = <_MatrixEntry>[
   }),
   _MatrixEntry('/compare-lots', {
     _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/filter-sheet', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/results', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/buying-guide', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/loan-calculator?lot=KSN01', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/map-filter-overlay', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/reservation-confirmed?ref=KSN-R-1', {
+    _Persona.signedOut: _Outcome.login,
     _Persona.buyer: _Outcome.stay,
     _Persona.pendingAgent: _Outcome.stay,
     _Persona.activeAgent: _Outcome.stay,
@@ -99,6 +141,96 @@ const _matrix = <_MatrixEntry>[
     _Persona.pendingAgent: _Outcome.stay,
     _Persona.activeAgent: _Outcome.agentHome,
   }),
+  _MatrixEntry('/buyer/reservations/KSN-R-1/handover', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/evaluations', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/evaluate?listing=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/evaluations/eval-1', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/evaluations/eval-1/edit', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/board', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/compare', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/checklist?listing=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/visit-notes?listing=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/affordability?listing=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/preferences', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/questions?listing=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/location?listing=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
+  _MatrixEntry('/buyer/workspace/next-steps', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
+  }),
   _MatrixEntry('/profile/edit', {
     _Persona.signedOut: _Outcome.login,
     _Persona.buyer: _Outcome.stay,
@@ -110,6 +242,12 @@ const _matrix = <_MatrixEntry>[
     _Persona.buyer: _Outcome.stay,
     _Persona.pendingAgent: _Outcome.stay,
     _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/profile/settings', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.agentHome,
   }),
   _MatrixEntry('/profile/visits', {
     _Persona.signedOut: _Outcome.login,
@@ -135,6 +273,30 @@ const _matrix = <_MatrixEntry>[
     _Persona.pendingAgent: _Outcome.stay,
     _Persona.activeAgent: _Outcome.stay,
   }),
+  _MatrixEntry('/property/KSN01/gallery', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/property/KSN01/inquiry', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/property/KSN01/offer', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/property/KSN01/reserve', {
+    _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
   _MatrixEntry('/property/KSN01/schedule-visit', {
     _Persona.signedOut: _Outcome.stay,
     _Persona.buyer: _Outcome.stay,
@@ -149,6 +311,12 @@ const _matrix = <_MatrixEntry>[
   }),
   _MatrixEntry('/notifications', {
     _Persona.signedOut: _Outcome.stay,
+    _Persona.buyer: _Outcome.stay,
+    _Persona.pendingAgent: _Outcome.stay,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/auth/complete-profile', {
+    _Persona.signedOut: _Outcome.login,
     _Persona.buyer: _Outcome.stay,
     _Persona.pendingAgent: _Outcome.stay,
     _Persona.activeAgent: _Outcome.stay,
@@ -201,6 +369,12 @@ const _matrix = <_MatrixEntry>[
     _Persona.pendingAgent: _Outcome.buyerHome,
     _Persona.activeAgent: _Outcome.stay,
   }),
+  _MatrixEntry('/agent/reservations/KSN-R-1/handover', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
   _MatrixEntry('/agent/verification', {
     _Persona.signedOut: _Outcome.login,
     _Persona.buyer: _Outcome.buyerHome,
@@ -214,6 +388,72 @@ const _matrix = <_MatrixEntry>[
     _Persona.activeAgent: _Outcome.stay,
   }),
   _MatrixEntry('/agent/profile', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/co-broke', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/post-listing?id=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/listing-published', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/listing-published?lot=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/boost-listing', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/boost-listing?lot=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/inbox?thread=t1', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/flyer', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/analytics', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/flyer?lot=KSN01', {
+    _Persona.signedOut: _Outcome.login,
+    _Persona.buyer: _Outcome.buyerHome,
+    _Persona.pendingAgent: _Outcome.buyerHome,
+    _Persona.activeAgent: _Outcome.stay,
+  }),
+  _MatrixEntry('/agent/analytics?lot=KSN01', {
     _Persona.signedOut: _Outcome.login,
     _Persona.buyer: _Outcome.buyerHome,
     _Persona.pendingAgent: _Outcome.buyerHome,
@@ -295,6 +535,10 @@ Future<ProviderContainer> _container(_Persona persona) async {
       agentServicesRepositoryProvider.overrideWithValue(
         FakeAgentServicesRepository(),
       ),
+      workspaceRepositoryProvider.overrideWithValue(FakeWorkspaceRepository()),
+      agentGrowthRepositoryProvider.overrideWithValue(
+        FakeAgentGrowthRepository(),
+      ),
     ],
   );
   addTearDown(container.dispose);
@@ -369,14 +613,22 @@ void main() {
       tester,
     ) async {
       final container = await _container(_Persona.activeAgent);
-      final router = await _pump(tester, container, '/agent/messages?thread=t1');
+      final router = await _pump(
+        tester,
+        container,
+        '/agent/messages?thread=t1',
+      );
       expect(router.state.uri.toString(), '/agent/inbox?thread=t1');
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('buyer falls back to buyer messages', (tester) async {
       final container = await _container(_Persona.buyer);
-      final router = await _pump(tester, container, '/agent/messages?thread=t1');
+      final router = await _pump(
+        tester,
+        container,
+        '/agent/messages?thread=t1',
+      );
       expect(router.state.uri.toString(), '/messages?thread=t1');
       expect(tester.takeException(), isNull);
     });
@@ -385,7 +637,11 @@ void main() {
       tester,
     ) async {
       final container = await _container(_Persona.signedOut);
-      final router = await _pump(tester, container, '/agent/messages?thread=t1');
+      final router = await _pump(
+        tester,
+        container,
+        '/agent/messages?thread=t1',
+      );
       final uri = router.state.uri;
       expect(uri.path, '/auth');
       expect(uri.queryParameters['mode'], 'login');

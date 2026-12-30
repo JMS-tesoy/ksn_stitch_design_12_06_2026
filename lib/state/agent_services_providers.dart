@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/auth_controller.dart';
 import '../data/repositories/repo_errors.dart';
+import '../models/agent_availability.dart';
 import '../models/agent_services.dart';
 import 'providers.dart';
 
@@ -11,12 +13,17 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
   Future<AgentServicesState> build() async {
     final userId = ref.watch(authUserIdProvider);
     final isAgent = ref.watch(isActiveAgentProvider);
-    if (userId == null || !isAgent) return AgentServicesState.initial();
+    final sellerType = ref.watch(
+      authProvider.select((s) => s.profile?.sellerType ?? ''),
+    );
+    if (userId == null || !isAgent) {
+      return AgentServicesState.initial(sellerType: sellerType);
+    }
     final repo = ref.watch(agentServicesRepositoryProvider);
     try {
       await repo.ensure();
     } catch (_) {
-      return AgentServicesState.initial();
+      return AgentServicesState.initial(sellerType: sellerType);
     }
     final verificationFuture = _quiet(repo.fetchVerification());
     final billingFuture = _quiet(repo.fetchBilling());
@@ -28,7 +35,7 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
     final invoices = await invoicesFuture;
     final boosts = await boostsFuture;
     final boostRequests = await boostRequestsFuture;
-    var next = AgentServicesState.initial();
+    var next = AgentServicesState.initial(sellerType: sellerType);
     if (verification != null) {
       next = next.copyWith(verification: verification);
     }
@@ -63,7 +70,11 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
     final userId = ref.read(authUserIdProvider);
     final isAgent = ref.read(isActiveAgentProvider);
     if (userId == null || !isAgent) {
-      state = AsyncData(AgentServicesState.initial());
+      state = AsyncData(
+        AgentServicesState.initial(
+          sellerType: ref.read(authProvider).profile?.sellerType ?? '',
+        ),
+      );
       return;
     }
     final repo = ref.read(agentServicesRepositoryProvider);
@@ -325,4 +336,50 @@ class AgentServicesNotifier extends AsyncNotifier<AgentServicesState> {
 final agentServicesProvider =
     AsyncNotifierProvider<AgentServicesNotifier, AgentServicesState>(
       AgentServicesNotifier.new,
+    );
+
+
+class AgentAvailabilityNotifier extends AsyncNotifier<AgentAvailability> {
+  @override
+  Future<AgentAvailability> build() async {
+    final userId = ref.watch(authUserIdProvider);
+    final isAgent = ref.watch(isActiveAgentProvider);
+    if (userId == null || !isAgent) return const AgentAvailability();
+    final repo = ref.watch(agentServicesRepositoryProvider);
+    try {
+      final saved = await repo.fetchAvailability();
+      return saved ?? const AgentAvailability();
+    } catch (_) {
+      return const AgentAvailability();
+    }
+  }
+
+  Future<AgentAvailability> save(AgentAvailability next) async {
+    if (next.openWeekdays.isEmpty) {
+      throw const KsnActionException('Choose at least one viewing day.');
+    }
+    if (!next.hasTimeWindow) {
+      throw const KsnActionException('Choose at least one time window.');
+    }
+    final userId = ref.read(authUserIdProvider);
+    if (userId == null) {
+      throw const KsnActionException(
+        'Please sign in to manage viewing hours.',
+      );
+    }
+    final repo = ref.read(agentServicesRepositoryProvider);
+    final AgentAvailability saved;
+    try {
+      saved = await repo.saveAvailability(next);
+    } catch (error) {
+      throw KsnActionException(agentServicesErrorMessage(error));
+    }
+    state = AsyncData(saved);
+    return saved;
+  }
+}
+
+final agentAvailabilityProvider =
+    AsyncNotifierProvider<AgentAvailabilityNotifier, AgentAvailability>(
+      AgentAvailabilityNotifier.new,
     );

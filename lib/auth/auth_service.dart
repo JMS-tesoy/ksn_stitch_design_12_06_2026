@@ -1,4 +1,4 @@
-import 'package:supabase/supabase.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
 import 'auth_errors.dart';
@@ -66,12 +66,20 @@ abstract class AuthService {
     required String email,
     required String password,
   });
+  Future<bool> signInWithGoogle();
   Future<SignUpResult> signUp({
     required String email,
     required String password,
     required String name,
     String phone = '',
     String intent = 'browsing',
+    String accountType = kAccountTypeBuyer,
+  });
+  Future<KsnProfile> completeProfile({
+    required KsnProfile current,
+    required String accountType,
+    required String sellerType,
+    required String phone,
   });
   Future<void> signOut();
   Future<void> deleteAccount();
@@ -96,6 +104,24 @@ abstract class AuthService {
   Future<KsnProfile> updatePreferences({
     required KsnProfile current,
     required UserPreferences preferences,
+  });
+  Future<KsnProfile> updateAgentProfile({
+    required KsnProfile current,
+    required String name,
+    required String phone,
+    required String location,
+    required String bio,
+    required String agencyName,
+    required String sellerType,
+    required String prcLicenseNo,
+    required String dhsudRegNo,
+    required String supervisingBrokerPrc,
+    required String licenseValidUntil,
+    required bool leadSmsAlerts,
+  });
+  Future<KsnProfile> setPersona({
+    required KsnProfile current,
+    required String accountType,
   });
   Future<KsnProfile> changeAvatar({
     required KsnProfile current,
@@ -216,12 +242,30 @@ class SupabaseAuthService implements AuthService {
   }
 
   @override
+  Future<bool> signInWithGoogle() async {
+    try {
+      return await _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: SupabaseConfig.oauthRedirect,
+        authScreenLaunchMode: LaunchMode.platformDefault,
+      );
+    } catch (error) {
+      throw AuthFailure(
+        error is AuthFailure
+            ? error.message
+            : 'We could not open Google sign-in. Check that a browser is available and try again.',
+      );
+    }
+  }
+
+  @override
   Future<SignUpResult> signUp({
     required String email,
     required String password,
     required String name,
     String phone = '',
     String intent = 'browsing',
+    String accountType = kAccountTypeBuyer,
   }) async {
     try {
       final response = await _client.auth.signUp(
@@ -232,6 +276,9 @@ class SupabaseAuthService implements AuthService {
           'name': name.trim(),
           'phone': normalizePhone(phone) ?? '',
           'intent': intent,
+          'account_type': kAccountTypeValues.contains(accountType)
+              ? accountType
+              : kAccountTypeBuyer,
         },
       );
       final user = response.user;
@@ -250,6 +297,178 @@ class SupabaseAuthService implements AuthService {
     } catch (error) {
       throw AuthFailure(authErrorMessage(error, AuthErrorContext.signUp));
     }
+  }
+
+  static String _completeProfileFailure(Object error) {
+    if (error is AuthFailure) return error.message;
+    if (error is PostgrestException) {
+      final raw = error.message.toUpperCase();
+      if (raw.contains('INVALID_PHONE')) {
+        return 'Enter a valid mobile number, like $phoneHint.';
+      }
+      if (raw.contains('INVALID_SELLER_TYPE')) {
+        return 'Choose a valid seller type.';
+      }
+      if (raw.contains('INVALID_ACCOUNT_TYPE')) {
+        return 'Choose a valid account role.';
+      }
+      if (error.code == '42501') {
+        return 'Please sign in again and try that action.';
+      }
+    }
+    return authErrorMessage(error, AuthErrorContext.account);
+  }
+
+  @override
+  Future<KsnProfile> completeProfile({
+    required KsnProfile current,
+    required String accountType,
+    required String sellerType,
+    required String phone,
+  }) async {
+    try {
+      final dynamic result = await _client.rpc(
+        'complete_my_profile',
+        params: {
+          'p_account_type': accountType,
+          'p_seller_type': sellerType,
+          'p_phone': normalizePhone(phone) ?? '',
+        },
+      );
+      final Map<String, dynamic> row;
+      if (result is Map) {
+        row = Map<String, dynamic>.from(result);
+      } else if (result is List && result.isNotEmpty && result.first is Map) {
+        row = Map<String, dynamic>.from(result.first as Map);
+      } else {
+        throw const AuthFailure(
+          'We could not save your profile. Please try again.',
+        );
+      }
+      return KsnProfile.fromRow(
+        row,
+        email: current.email,
+        emailConfirmed: current.emailConfirmed,
+        isAdmin: current.isAdmin,
+      );
+    } catch (error) {
+      throw AuthFailure(_completeProfileFailure(error));
+    }
+  }
+
+  @override
+  Future<KsnProfile> updateAgentProfile({
+    required KsnProfile current,
+    required String name,
+    required String phone,
+    required String location,
+    required String bio,
+    required String agencyName,
+    required String sellerType,
+    required String prcLicenseNo,
+    required String dhsudRegNo,
+    required String supervisingBrokerPrc,
+    required String licenseValidUntil,
+    required bool leadSmsAlerts,
+  }) async {
+    try {
+      final dynamic result = await _client.rpc(
+        'update_my_agent_profile',
+        params: {
+          'p_name': name.trim(),
+          'p_phone': normalizePhone(phone) ?? '',
+          'p_location': location.trim(),
+          'p_bio': bio.trim(),
+          'p_agency_name': agencyName.trim(),
+          'p_seller_type': sellerType,
+          'p_prc_license_no': prcLicenseNo.trim(),
+          'p_dhsud_reg_no': dhsudRegNo.trim(),
+          'p_supervising_broker_prc': supervisingBrokerPrc.trim(),
+          'p_license_valid_until': licenseValidUntil.trim(),
+          'p_lead_sms_alerts': leadSmsAlerts,
+        },
+      );
+      return _agentProfileResult(result, current);
+    } catch (error) {
+      throw AuthFailure(_agentProfileFailure(error));
+    }
+  }
+
+  @override
+  Future<KsnProfile> setPersona({
+    required KsnProfile current,
+    required String accountType,
+  }) async {
+    try {
+      final dynamic result = await _client.rpc(
+        'set_my_persona',
+        params: {'p_account_type': accountType},
+      );
+      return _agentProfileResult(result, current);
+    } catch (error) {
+      throw AuthFailure(_agentProfileFailure(error));
+    }
+  }
+
+  KsnProfile _agentProfileResult(dynamic result, KsnProfile current) {
+    final Map<String, dynamic> row;
+    if (result is Map) {
+      row = Map<String, dynamic>.from(result);
+    } else if (result is List && result.isNotEmpty && result.first is Map) {
+      row = Map<String, dynamic>.from(result.first as Map);
+    } else {
+      throw const AuthFailure(
+        'We could not save your profile. Please try again.',
+      );
+    }
+    return KsnProfile.fromRow(
+      row,
+      email: current.email,
+      emailConfirmed: current.emailConfirmed,
+      isAdmin: current.isAdmin,
+    );
+  }
+
+  static String _agentProfileFailure(Object error) {
+    if (error is AuthFailure) return error.message;
+    if (error is PostgrestException) {
+      final raw = error.message.toUpperCase();
+      if (raw.contains('INVALID_PHONE')) {
+        return 'Enter a valid mobile number, like $phoneHint.';
+      }
+      if (raw.contains('INVALID_NAME')) {
+        return 'Enter your full legal name.';
+      }
+      if (raw.contains('INVALID_LOCATION') ||
+          raw.contains('INVALID_BIO') ||
+          raw.contains('INVALID_AGENCY')) {
+        return 'Check the highlighted details and try again.';
+      }
+      if (raw.contains('INVALID_SELLER_TYPE')) {
+        return 'Choose a valid seller type.';
+      }
+      if (raw.contains('INVALID_PRC_LICENSE') ||
+          raw.contains('INVALID_DHSUD') ||
+          raw.contains('INVALID_SUPERVISING_BROKER')) {
+        return 'Keep licence and registration numbers under 40 characters.';
+      }
+      if (raw.contains('SUPERVISING_BROKER_REQUIRED')) {
+        return 'Add your supervising broker’s PRC number.';
+      }
+      if (raw.contains('INVALID_LICENSE_DATE')) {
+        return 'Enter the licence expiry date as YYYY-MM-DD.';
+      }
+      if (raw.contains('INVALID_ACCOUNT_TYPE')) {
+        return 'Choose a valid account role.';
+      }
+      if (raw.contains('AGENT_ACCESS_REQUIRED')) {
+        return 'Only active KSN advisors can edit this profile.';
+      }
+      if (error.code == '42501') {
+        return 'Please sign in again and try that action.';
+      }
+    }
+    return authErrorMessage(error, AuthErrorContext.account);
   }
 
   @override
@@ -533,12 +752,24 @@ class UnconfiguredAuthService implements AuthService {
   }) async => throw const AuthFailure(_message);
 
   @override
+  Future<bool> signInWithGoogle() async => throw const AuthFailure(_message);
+
+  @override
   Future<SignUpResult> signUp({
     required String email,
     required String password,
     required String name,
     String phone = '',
     String intent = 'browsing',
+    String accountType = kAccountTypeBuyer,
+  }) async => throw const AuthFailure(_message);
+
+  @override
+  Future<KsnProfile> completeProfile({
+    required KsnProfile current,
+    required String accountType,
+    required String sellerType,
+    required String phone,
   }) async => throw const AuthFailure(_message);
 
   @override
@@ -584,6 +815,28 @@ class UnconfiguredAuthService implements AuthService {
   Future<KsnProfile> updatePreferences({
     required KsnProfile current,
     required UserPreferences preferences,
+  }) async => throw const AuthFailure(_message);
+
+  @override
+  Future<KsnProfile> updateAgentProfile({
+    required KsnProfile current,
+    required String name,
+    required String phone,
+    required String location,
+    required String bio,
+    required String agencyName,
+    required String sellerType,
+    required String prcLicenseNo,
+    required String dhsudRegNo,
+    required String supervisingBrokerPrc,
+    required String licenseValidUntil,
+    required bool leadSmsAlerts,
+  }) async => throw const AuthFailure(_message);
+
+  @override
+  Future<KsnProfile> setPersona({
+    required KsnProfile current,
+    required String accountType,
   }) async => throw const AuthFailure(_message);
 
   @override

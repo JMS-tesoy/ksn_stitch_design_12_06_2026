@@ -66,6 +66,7 @@ String _location(GoRouter router) =>
     router.routerDelegate.currentConfiguration.uri.toString();
 
 Future<void> _tapAndPump(WidgetTester tester, Finder finder) async {
+  await tester.pump();
   await tester.ensureVisible(finder);
   await tester.pump();
   await tester.tap(finder);
@@ -212,6 +213,7 @@ void main() {
         'name': 'Ana Reyes',
         'phone': '+639171234567',
         'intent': 'investment',
+        'accountType': 'buyer',
       });
 
       await tester.pumpWidget(const SizedBox());
@@ -330,7 +332,7 @@ void main() {
     );
 
     testWidgets(
-      'confirmation landing shows verified account then continues home',
+      'confirmation landing shows verified account then profile setup',
       (tester) async {
         final fake = FakeAuthService()
           ..restoreProfile = testProfile(emailConfirmed: true)
@@ -343,9 +345,10 @@ void main() {
         expect(find.text('buyer@example.com'), findsOneWidget);
         await _tapAndPump(
           tester,
-          find.widgetWithText(KsnButton, 'Continue to Home'),
+          find.widgetWithText(KsnButton, 'Continue to profile setup'),
         );
-        expect(_location(router), '/buyer/home');
+        expect(_location(router), '/auth/complete-profile');
+        expect(find.text('Complete your profile'), findsOneWidget);
         expect(container.read(authProvider).landing, isNull);
       },
     );
@@ -394,6 +397,8 @@ void main() {
           find.textContaining('If an account exists for maya@example.com'),
           findsOneWidget,
         );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
       },
     );
   });
@@ -548,52 +553,59 @@ void main() {
       );
     });
 
-    testWidgets('seeded demo emails use normal password and deletion controls', (
-      tester,
-    ) async {
-      final fake = FakeAuthService()
-        ..restoreProfile = testProfile(
-          name: 'Maria Santos',
-          email: 'maria@example.com',
+    testWidgets(
+      'seeded demo emails use normal password and deletion controls',
+      (tester) async {
+        final fake = FakeAuthService()
+          ..restoreProfile = testProfile(
+            name: 'Maria Santos',
+            email: 'maria@example.com',
+          );
+        final container = await _container(fake);
+        await _pump(tester, container, '/profile/security');
+
+        expect(
+          find.textContaining('Demo account passwords are fixed'),
+          findsNothing,
         );
-      final container = await _container(fake);
-      await _pump(tester, container, '/profile/security');
+        expect(
+          find.textContaining('Demo accounts cannot be deleted'),
+          findsNothing,
+        );
+        final update = tester.widget<KsnButton>(
+          find.widgetWithText(KsnButton, 'Update password'),
+        );
+        expect(update.onPressed, isNotNull);
+        final delete = tester.widget<KsnButton>(
+          find.widgetWithText(KsnButton, 'Delete account'),
+        );
+        expect(delete.onPressed, isNotNull);
 
-      expect(find.textContaining('Demo account passwords are fixed'), findsNothing);
-      expect(find.textContaining('Demo accounts cannot be deleted'), findsNothing);
-      final update = tester.widget<KsnButton>(
-        find.widgetWithText(KsnButton, 'Update password'),
-      );
-      expect(update.onPressed, isNotNull);
-      final delete = tester.widget<KsnButton>(
-        find.widgetWithText(KsnButton, 'Delete account'),
-      );
-      expect(delete.onPressed, isNotNull);
+        await tester.enterText(
+          find.byKey(const ValueKey('current-password')),
+          'Old!Land2025',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('security-new-password')),
+          'Fresh!Land2026',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('security-confirm-password')),
+          'Fresh!Land2026',
+        );
+        await _tapAndPump(
+          tester,
+          find.widgetWithText(KsnButton, 'Update password'),
+        );
 
-      await tester.enterText(
-        find.byKey(const ValueKey('current-password')),
-        'Old!Land2025',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('security-new-password')),
-        'Fresh!Land2026',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('security-confirm-password')),
-        'Fresh!Land2026',
-      );
-      await _tapAndPump(
-        tester,
-        find.widgetWithText(KsnButton, 'Update password'),
-      );
-
-      expect(fake.calls['changePassword'], 1);
-      final passwordCall =
-          fake.log.firstWhere((e) => (e as List)[0] == 'changePassword')
-              as List;
-      expect((passwordCall[1] as Map)['email'], 'maria@example.com');
-      expect(fake.calls['deleteAccount'], isNull);
-    });
+        expect(fake.calls['changePassword'], 1);
+        final passwordCall =
+            fake.log.firstWhere((e) => (e as List)[0] == 'changePassword')
+                as List;
+        expect((passwordCall[1] as Map)['email'], 'maria@example.com');
+        expect(fake.calls['deleteAccount'], isNull);
+      },
+    );
 
     testWidgets('delete account requires confirmation then returns home', (
       tester,

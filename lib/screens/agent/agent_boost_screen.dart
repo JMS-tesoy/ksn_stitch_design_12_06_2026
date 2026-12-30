@@ -30,6 +30,7 @@ class BoostListingScreen extends ConsumerStatefulWidget {
 class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
   String _selectedListingId = '';
   String _selectedPackageId = 'featured';
+  String _paymentMethod = 'gcash';
 
   Future<void> _pickListing(List<Listing> liveListings, String currentId) async {
     final picked = await showKsnSheet<String>(
@@ -85,7 +86,7 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
       eyebrow: 'Boost listing',
       title: 'Boost ${listing.title}?',
       body:
-          '${pkg.name} for ${pkg.days} days · ${php(pkg.price)}. ${pkg.placement}.',
+          '${pkg.name} for ${pkg.days} days · ${php(pkg.price)}. ${pkg.placement}. Pay via ${boostPaymentLabel(_paymentMethod)}.',
       notice: const KsnNotice(
         message:
             'This creates a payment request. Boosts activate only after a KSN admin confirms your payment reference.',
@@ -121,7 +122,7 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
       title: '${pkg.name} · ${php(request.amount)}',
       summary: '${listing?.title ?? request.listingId} · request ${request.id}.',
       instructions:
-          'Send ${php(request.amount)} through your chosen KSN payment channel for ${pkg.name} (${pkg.days} days), then enter the transaction reference below. A KSN admin confirms the payment and activates the boost.',
+          'Send ${php(request.amount)} via ${boostPaymentLabel(_paymentMethod)} for ${pkg.name} (${pkg.days} days), then enter the transaction reference below. A KSN admin confirms the payment and activates the boost.',
       confirmLabel: 'Submit reference',
       onSubmit: (reference) async {
         await ref
@@ -356,6 +357,100 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                     for (final pkg in kBoostPackages)
                       _packageOption(pkg, pkg.id == _selectedPackageId),
                     const SizedBox(height: 6),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: KsnColors.primaryContainer.withValues(alpha: .35),
+                        borderRadius: BorderRadius.circular(KsnRadius.md),
+                        border: Border.all(
+                          color: KsnColors.primary.withValues(alpha: .2),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Estimated reach',
+                                  style: KsnText.labelSm.variant.weight(
+                                    FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  selectedPackage.estimatedReach,
+                                  style: KsnText.labelLg
+                                      .colored(KsnColors.primary)
+                                      .weight(FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.trending_up,
+                            size: 20,
+                            color: KsnColors.primary,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text('Payment method', style: KsnText.labelMd.variant),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        for (final option in kBoostPaymentOptions)
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                right: option == kBoostPaymentOptions.last
+                                    ? 0
+                                    : 8,
+                              ),
+                              child: GestureDetector(
+                                key: Key('boost-payment-${option.value}'),
+                                onTap: () => setState(
+                                  () => _paymentMethod = option.value,
+                                ),
+                                child: AnimatedContainer(
+                                  duration: KsnMotion.state,
+                                  height: 40,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: _paymentMethod == option.value
+                                        ? KsnColors.primary
+                                        : KsnColors.surface,
+                                    borderRadius: BorderRadius.circular(
+                                      KsnRadius.md,
+                                    ),
+                                    border: Border.all(
+                                      color: _paymentMethod == option.value
+                                          ? KsnColors.primary
+                                          : KsnColors.outlineVariant,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    option.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: KsnText.labelMd
+                                        .colored(
+                                          _paymentMethod == option.value
+                                              ? KsnColors.onPrimary
+                                              : KsnColors.onSurfaceVariant,
+                                        )
+                                        .weight(FontWeight.w700),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
                     const KsnDivider(),
                     const SizedBox(height: 12),
                     Row(
@@ -376,7 +471,7 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                     ),
                     const SizedBox(height: 12),
                     KsnButton(
-                      label: 'Boost listing',
+                      label: 'Promote lot for ${php(selectedPackage.price)}',
                       icon: Icons.rocket_launch_outlined,
                       height: 44,
                       onPressed:
@@ -577,14 +672,14 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
             width: selected ? 2 : 1,
           ),
         ),
-        child: Row(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Wrap(
                     spacing: 6,
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -593,6 +688,13 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                         pkg.name,
                         style: KsnText.labelLg.weight(FontWeight.w700),
                       ),
+                      if (pkg.badge.isNotEmpty)
+                        KsnPill(
+                          pkg.badge,
+                          bg: KsnColors.secondaryContainer,
+                          fg: KsnColors.onSecondaryContainer,
+                          wrapLabel: true,
+                        ),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -609,39 +711,34 @@ class _BoostListingScreenState extends ConsumerState<BoostListingScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(pkg.tagline, style: KsnText.labelSm.variant),
-                  const SizedBox(height: 1),
-                  Text(pkg.placement, style: KsnText.labelSm.variant),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
+                ),
+                const SizedBox(width: 8),
                 Text(
                   php(pkg.price),
                   style: KsnText.bodyMd.tabular.weight(FontWeight.w700),
                 ),
-                if (selected) ...[
-                  const SizedBox(height: 2),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.check, size: 12, color: KsnColors.primary),
-                      const SizedBox(width: 2),
-                      Text(
-                        'Selected',
-                        style: KsnText.labelSm
-                            .colored(KsnColors.primary)
-                            .weight(FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                ],
               ],
             ),
+            if (selected) ...[
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.check, size: 12, color: KsnColors.primary),
+                  const SizedBox(width: 2),
+                  Text(
+                    'Selected',
+                    style: KsnText.labelSm
+                        .colored(KsnColors.primary)
+                        .weight(FontWeight.w700),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 4),
+            Text(pkg.tagline, style: KsnText.labelSm.variant),
+            const SizedBox(height: 1),
+            Text(pkg.placement, style: KsnText.labelSm.variant),
           ],
         ),
       ),

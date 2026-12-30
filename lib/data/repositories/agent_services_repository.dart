@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:supabase/supabase.dart';
 
+import '../../models/agent_availability.dart';
 import '../../models/agent_services.dart';
 import '../verification_docs.dart';
 
@@ -99,6 +100,35 @@ class AgentServicesRepository {
           ),
         )
         .toList();
+  }
+
+  Future<AgentAvailability?> fetchAvailability() async {
+    final c = client;
+    if (c == null) return null;
+    final row = await c
+        .from('agent_viewing_availability')
+        .select('*')
+        .maybeSingle();
+    if (row == null) return null;
+    return AgentAvailability.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  Future<AgentAvailability> saveAvailability(
+    AgentAvailability availability,
+  ) async {
+    final c = client;
+    if (c == null) throw StateError('Supabase is not configured.');
+    final uid = c.auth.currentUser?.id;
+    if (uid == null || uid.isEmpty) throw StateError('UNAUTHENTICATED');
+    final data = await c
+        .from('agent_viewing_availability')
+        .upsert({
+          'agent_id': uid,
+          ...availability.toJson(),
+        }, onConflict: 'agent_id')
+        .select('*')
+        .single();
+    return AgentAvailability.fromJson(Map<String, dynamic>.from(data));
   }
 
   Future<AgentVerification> uploadVerificationDocument({

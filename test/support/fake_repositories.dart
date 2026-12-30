@@ -2,20 +2,28 @@ import 'dart:typed_data';
 
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_applications_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_leads_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/listing_uploads.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_growth_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_listings_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/agent_services_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/favorites_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/handover_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/listings_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/messages_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/notifications_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/offers_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/reservations_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/repositories/viewings_repository.dart';
+import 'package:ksn_stitch_design_12_06_2026/data/repositories/workspace_repository.dart';
 import 'package:ksn_stitch_design_12_06_2026/data/verification_docs.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/agent_application.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/agent_availability.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/agent_growth.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/agent_services.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/handover.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/listing.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/negotiation.dart';
+import 'package:ksn_stitch_design_12_06_2026/models/workspace.dart';
 
 Listing testListing({
   String id = 'KSN01',
@@ -38,11 +46,16 @@ Listing testListing({
   String verificationStatus = 'verified',
   String? titleStatus,
   String? roadAccess,
+  String? terrain,
+  String? utilities,
   List<String> accessibility = const [],
   List<String> legalDetails = const [],
   List<String> paymentTerms = const [],
   double? latitude,
   double? longitude,
+  bool roadRightOfWayVerified = false,
+  bool floodFreeElevated = false,
+  Map<String, ListingDocumentRef> documents = const {},
 }) => Listing(
   id: id,
   slug: slug,
@@ -63,6 +76,8 @@ Listing testListing({
   isNew: isNew,
   titleStatus: titleStatus,
   roadAccess: roadAccess,
+  terrain: terrain,
+  utilities: utilities,
   accessibility: accessibility,
   legalDetails: legalDetails,
   financialDetails: const [],
@@ -74,6 +89,9 @@ Listing testListing({
   listedAt: listedAt,
   latitude: latitude,
   longitude: longitude,
+  roadRightOfWayVerified: roadRightOfWayVerified,
+  floodFreeElevated: floodFreeElevated,
+  documents: documents,
 );
 
 Viewing testViewing({
@@ -91,6 +109,8 @@ Viewing testViewing({
   String note = '',
   String createdAt = '2026-12-20T01:00:00Z',
   String? rescheduledBy,
+  String visitFormat = kVisitFormatInPerson,
+  String localRepresentative = '',
 }) => Viewing(
   id: id,
   reference: reference,
@@ -106,6 +126,8 @@ Viewing testViewing({
   note: note,
   createdAt: createdAt,
   rescheduledBy: rescheduledBy,
+  visitFormat: visitFormat,
+  localRepresentative: localRepresentative,
 );
 
 InquiryThread testThread({
@@ -157,6 +179,7 @@ Offer testOffer({
   String buyerPhone = '+639171234567',
   String createdAt = '2026-12-22T01:00:00Z',
   String? respondedAt,
+  String? expiresAt,
   List<OfferEvent> history = const [
     OfferEvent(at: '2026-12-22T01:00:00Z', label: 'Offer submitted'),
   ],
@@ -176,6 +199,7 @@ Offer testOffer({
   buyerPhone: buyerPhone,
   createdAt: createdAt,
   respondedAt: respondedAt,
+  expiresAt: expiresAt,
   history: history,
 );
 
@@ -207,6 +231,68 @@ Reservation testReservation({
   contactPhone: contactPhone,
   reservedAt: reservedAt,
   holdExpiresAt: holdExpiresAt,
+);
+
+HandoverDocument testHandoverDocument({
+  required String id,
+  required String reservationId,
+  bool ready = true,
+  String detail = '',
+  String? fileName,
+}) {
+  final index = kHandoverDocumentDefs.indexWhere((def) => def.id == id);
+  final def = index >= 0
+      ? kHandoverDocumentDefs[index]
+      : kHandoverDocumentDefs.first;
+  final suffix =
+      '2222222222${(index < 0 ? 0 : index).toString().padLeft(2, '0')}';
+  final safeName = '$id.pdf';
+  return HandoverDocument(
+    id: def.id,
+    title: def.title,
+    detail: detail,
+    status: ready
+        ? HandoverDocumentStatus.ready
+        : HandoverDocumentStatus.pending,
+    storagePath: ready ? '$reservationId/$suffix.pdf' : '',
+    fileName: ready ? (fileName ?? safeName) : '',
+  );
+}
+
+List<HandoverDocument> testHandoverDocuments({
+  required String reservationId,
+  Set<String>? readyIds,
+  Map<String, String> details = const {},
+}) => [
+  for (final def in kHandoverDocumentDefs)
+    testHandoverDocument(
+      id: def.id,
+      reservationId: reservationId,
+      ready: readyIds == null || readyIds.contains(def.id),
+      detail: details[def.id] ?? '',
+    ),
+];
+
+HandoverPacket testHandoverPacket({
+  required String reservationId,
+  String listingId = 'KSN01',
+  String buyerId = 'buyer-1',
+  String agentId = 'agent-1',
+  List<HandoverDocument>? documents,
+  Map<String, bool> checklist = const {},
+  bool checkInScheduled = false,
+  String? handoverSentAt,
+}) => HandoverPacket(
+  reservationId: reservationId,
+  listingId: listingId,
+  buyerId: buyerId,
+  agentId: agentId,
+  documents: documents ?? testHandoverDocuments(reservationId: reservationId),
+  checklist: {
+    for (final id in kHandoverChecklistIds) id: checklist[id] == true,
+  },
+  checkInScheduled: checkInScheduled,
+  handoverSentAt: handoverSentAt,
 );
 
 class FakeListingsRepository extends ListingsRepository {
@@ -290,6 +376,8 @@ class FakeViewingsRepository extends ViewingsRepository {
       dateKey: request.dateKey,
       time: request.time,
       note: request.note,
+      visitFormat: request.visitFormat,
+      localRepresentative: request.localRepresentative,
     );
     viewings = [...viewings, v];
     final remaining = [...(slots[request.dateKey] ?? const <String>[])]
@@ -332,6 +420,8 @@ class FakeViewingsRepository extends ViewingsRepository {
             note: request.note.trim().isEmpty ? v.note : request.note,
             createdAt: v.createdAt,
             rescheduledBy: advisor ? 'advisor' : 'buyer',
+            visitFormat: request.visitFormat,
+            localRepresentative: request.localRepresentative,
           )
         else
           v,
@@ -364,6 +454,8 @@ class FakeViewingsRepository extends ViewingsRepository {
             note: v.note,
             createdAt: v.createdAt,
             rescheduledBy: v.rescheduledBy,
+            visitFormat: v.visitFormat,
+            localRepresentative: v.localRepresentative,
           )
         else
           v,
@@ -403,6 +495,8 @@ class FakeViewingsRepository extends ViewingsRepository {
               note: v.note,
               createdAt: v.createdAt,
               rescheduledBy: v.rescheduledBy,
+              visitFormat: v.visitFormat,
+              localRepresentative: v.localRepresentative,
             ),
             _ => throw StateError('INVALID_STATE'),
           }
@@ -510,6 +604,7 @@ class FakeOffersRepository extends OffersRepository {
   Object? withdrawError;
   Object? agentRespondError;
   Object? respondError;
+  Object? buyerCounterError;
   int counterAmount = 2600000;
 
   @override
@@ -637,6 +732,59 @@ class FakeOffersRepository extends OffersRepository {
     );
   }
 
+  @override
+  Future<Offer> buyerCounter(String reference, {required int amount}) async {
+    log.add('counter:$reference:$amount');
+    final error = buyerCounterError;
+    if (error != null) throw error;
+    Offer? current;
+    for (final offer in offers) {
+      if (offer.reference == reference) {
+        current = offer;
+        break;
+      }
+    }
+    if (current == null) throw StateError('OFFER_NOT_FOUND');
+    if (current.status != 'countered' || current.counterAmount == null) {
+      throw StateError('OFFER_NOT_COUNTERED');
+    }
+    if (amount < current.amount ||
+        amount > current.counterAmount! ||
+        amount < 100000) {
+      throw StateError('INVALID_REVISION');
+    }
+    final updated = Offer(
+      id: current.id,
+      reference: current.reference,
+      listingId: current.listingId,
+      buyerId: current.buyerId,
+      agentId: current.agentId,
+      amount: amount,
+      terms: current.terms,
+      message: current.message,
+      status: 'submitted',
+      counterAmount: null,
+      buyerName: current.buyerName,
+      buyerEmail: current.buyerEmail,
+      buyerPhone: current.buyerPhone,
+      createdAt: current.createdAt,
+      respondedAt: '2026-12-23T04:00:00Z',
+      expiresAt: null,
+      history: [
+        ...current.history,
+        OfferEvent(
+          at: '2026-12-23T04:00:00Z',
+          label: 'Buyer countered at ₱$amount',
+        ),
+      ],
+    );
+    offers = [
+      for (final offer in offers)
+        if (offer.reference == reference) updated else offer,
+    ];
+    return updated;
+  }
+
   Offer _update(
     String reference, {
     required String status,
@@ -644,6 +792,9 @@ class FakeOffersRepository extends OffersRepository {
     required OfferEvent event,
   }) {
     Offer? updated;
+    final expiresAt = status == 'countered'
+        ? DateTime.now().toUtc().add(kOfferCounterWindow).toIso8601String()
+        : null;
     offers = [
       for (final offer in offers)
         if (offer.reference == reference)
@@ -663,6 +814,7 @@ class FakeOffersRepository extends OffersRepository {
             buyerPhone: offer.buyerPhone,
             createdAt: offer.createdAt,
             respondedAt: '2026-12-23T03:00:00Z',
+            expiresAt: expiresAt,
             history: [...offer.history, event],
           )
         else
@@ -773,6 +925,227 @@ class FakeReservationsRepository extends ReservationsRepository {
   }
 }
 
+class FakeHandoverRepository extends HandoverRepository {
+  FakeHandoverRepository({List<HandoverPacket> packets = const []})
+    : packets = List.of(packets),
+      super(null);
+
+  List<HandoverPacket> packets;
+  final List<String> log = [];
+  Object? fetchError;
+  Object? saveError;
+  Object? downloadError;
+  Object? uploadError;
+  Object? checkInError;
+  Object? sendError;
+
+  HandoverPacket? _find(String userId, String reservationId) {
+    for (final packet in packets) {
+      if (packet.reservationId == reservationId && packet.buyerId == userId) {
+        return packet;
+      }
+    }
+    return null;
+  }
+
+  HandoverPacket? _findAgent(String userId, String reservationId) {
+    for (final packet in packets) {
+      if (packet.reservationId == reservationId && packet.agentId == userId) {
+        return packet;
+      }
+    }
+    return null;
+  }
+
+  HandoverPacket _pendingAgentPacket(String reservationId, String agentId) {
+    return HandoverPacket(
+      reservationId: reservationId,
+      listingId: '',
+      buyerId: '',
+      agentId: agentId,
+      documents: [
+        for (final def in kHandoverDocumentDefs)
+          HandoverDocument(
+            id: def.id,
+            title: def.title,
+            detail: '',
+            status: HandoverDocumentStatus.pending,
+            storagePath: '',
+            fileName: '',
+          ),
+      ],
+      checklist: {for (final id in kHandoverChecklistIds) id: false},
+    );
+  }
+
+  @override
+  Future<HandoverPacket?> fetchPacket({
+    required String userId,
+    required String reservationId,
+  }) async {
+    log.add('fetch:$userId:$reservationId');
+    final error = fetchError;
+    if (error != null) throw error;
+    return _find(userId, reservationId);
+  }
+
+  @override
+  Future<HandoverPacket> saveChecklist({
+    required String userId,
+    required Reservation reservation,
+    required Map<String, bool> checklist,
+  }) async {
+    final done = kHandoverChecklistIds
+        .where((id) => checklist[id] == true)
+        .join(',');
+    log.add('saveChecklist:$userId:${reservation.id}:$done');
+    final error = saveError;
+    if (error != null) throw error;
+    final index = packets.indexWhere(
+      (packet) =>
+          packet.reservationId == reservation.id && packet.buyerId == userId,
+    );
+    final base = index >= 0
+        ? packets[index]
+        : HandoverPacket.pendingFor(reservation);
+    final saved = base.copyWithChecklist(checklist);
+    if (index >= 0) {
+      packets[index] = saved;
+    } else {
+      packets.add(saved);
+    }
+    return saved;
+  }
+
+  @override
+  Future<HandoverPacket?> fetchAgentPacket({
+    required String userId,
+    required String reservationId,
+  }) async {
+    log.add('fetchAgent:$userId:$reservationId');
+    final error = fetchError;
+    if (error != null) throw error;
+    return _findAgent(userId, reservationId);
+  }
+
+  @override
+  Future<HandoverPacket> uploadAgentDocument({
+    required Reservation reservation,
+    required String docId,
+    required Uint8List bytes,
+    required String fileName,
+    required String mime,
+    required String extension,
+    required String detail,
+    String? previousPath,
+  }) async {
+    log.add(
+      'upload:${reservation.id}:$docId:$fileName:$mime:$detail:'
+      '${previousPath ?? '-'}',
+    );
+    final error = uploadError;
+    if (error != null) throw error;
+    final index = packets.indexWhere(
+      (packet) =>
+          packet.reservationId == reservation.id &&
+          packet.agentId == reservation.agentId,
+    );
+    final base = index >= 0
+        ? packets[index]
+        : HandoverPacket.pendingFor(reservation);
+    final def = kHandoverDocumentDefs.firstWhere(
+      (item) => item.id == docId,
+      orElse: () => (id: docId, title: docId),
+    );
+    final stamp = DateTime.now().toUtc().toIso8601String();
+    final doc = HandoverDocument(
+      id: def.id,
+      title: def.title,
+      detail: detail,
+      status: HandoverDocumentStatus.ready,
+      storagePath: '${reservation.id}/${def.id}.$extension',
+      fileName: fileName,
+      updatedAt: stamp,
+    );
+    final saved = base.copyWithDocument(doc);
+    if (index >= 0) {
+      packets[index] = saved;
+    } else {
+      packets.add(saved);
+    }
+    return saved;
+  }
+
+  @override
+  Future<HandoverPacket> scheduleCheckIn({
+    required String reservationId,
+    required bool scheduled,
+  }) async {
+    log.add('checkIn:$reservationId:$scheduled');
+    final error = checkInError;
+    if (error != null) throw error;
+    final index = packets.indexWhere(
+      (packet) => packet.reservationId == reservationId,
+    );
+    final base = index >= 0
+        ? packets[index]
+        : _pendingAgentPacket(reservationId, 'agent-1');
+    final saved = base.copyWithCheckIn(scheduled);
+    if (index >= 0) {
+      packets[index] = saved;
+    } else {
+      packets.add(saved);
+    }
+    return saved;
+  }
+
+  @override
+  Future<HandoverPacket> sendPacket({required String reservationId}) async {
+    log.add('send:$reservationId');
+    final error = sendError;
+    if (error != null) throw error;
+    final index = packets.indexWhere(
+      (packet) => packet.reservationId == reservationId,
+    );
+    if (index < 0) throw StateError('HANDOVER_NOT_FOUND');
+    final base = packets[index];
+    if (!base.allReady) throw StateError('HANDOVER_INCOMPLETE');
+    final saved = base.copyWithSentAt(
+      DateTime.now().toUtc().toIso8601String(),
+    );
+    packets[index] = saved;
+    return saved;
+  }
+
+  @override
+  Future<List<HandoverFile>> downloadDocuments({
+    required String userId,
+    required String reservationId,
+    required List<String> documentIds,
+  }) async {
+    log.add('download:$userId:$reservationId:${documentIds.join(',')}');
+    final error = downloadError;
+    if (error != null) throw error;
+    final packet = _find(userId, reservationId);
+    if (packet == null) throw StateError('HANDOVER_NOT_FOUND');
+    final wanted = documentIds.toSet();
+    final selected = packet.documents
+        .where((doc) => wanted.contains(doc.id) && doc.isReady)
+        .toList();
+    if (selected.isEmpty) {
+      throw StateError('HANDOVER_DOCUMENT_UNAVAILABLE');
+    }
+    return [
+      for (final doc in selected)
+        HandoverFile(
+          name: doc.downloadName,
+          mime: doc.mime,
+          bytes: Uint8List.fromList(const [1, 2, 3]),
+        ),
+    ];
+  }
+}
+
 AgentLead testAgentLead({
   String id = '11111111-1111-4111-8111-111111111111',
   String name = 'Paolo Benitez',
@@ -851,7 +1224,7 @@ AgentBillingInvoice testInvoice({
   String id = 'INV-3001',
   String issuedAt = '2026-12-20T00:00:00Z',
   String description = 'Pro plan · December 2026',
-  int amount = 1499,
+  int amount = 499,
   String status = 'due',
   String? paidAt,
   String? paymentReference,
@@ -918,6 +1291,8 @@ class FakeAgentListingsRepository extends AgentListingsRepository {
   Object? updateError;
   Object? statusError;
   Object? removeError;
+  Object? uploadPhotoError;
+  Object? uploadDocError;
 
   Listing _find(String id) {
     for (final listing in listings) {
@@ -948,7 +1323,17 @@ class FakeAgentListingsRepository extends AgentListingsRepository {
       price: input.price,
       areaSqm: input.areaSqm,
       description: input.description,
-      images: [input.image],
+      province: input.province ?? 'Negros Oriental',
+      titleStatus: input.titleStatus,
+      images: input.allImages,
+      paymentTerms: input.paymentTerms,
+      roadAccess: roadAccessFromTokens(input.utilityAccess),
+      utilities: utilitiesFromTokens(input.utilityAccess),
+      latitude: input.latitude,
+      longitude: input.longitude,
+      roadRightOfWayVerified: input.roadRightOfWayVerified,
+      floodFreeElevated: input.floodFreeElevated,
+      documents: input.documents,
       status: status,
     );
     listings = [listing, ...listings];
@@ -973,13 +1358,54 @@ class FakeAgentListingsRepository extends AgentListingsRepository {
       price: input.price,
       areaSqm: input.areaSqm,
       description: input.description,
-      images: [input.image],
+      province: input.province ?? existing.province,
+      titleStatus: input.titleStatus,
+      images: input.allImages,
+      paymentTerms: input.paymentTerms,
+      roadAccess: roadAccessFromTokens(input.utilityAccess),
+      utilities: utilitiesFromTokens(input.utilityAccess),
+      latitude: input.latitude ?? existing.latitude,
+      longitude: input.longitude ?? existing.longitude,
+      roadRightOfWayVerified: input.roadRightOfWayVerified,
+      floodFreeElevated: input.floodFreeElevated,
+      documents: input.documents,
     );
     listings = [
       for (final listing in listings)
         if (listing.id == id) updated else listing,
     ];
     return updated;
+  }
+
+  @override
+  Future<String> uploadPhoto({
+    required String uid,
+    required Uint8List bytes,
+    required String fileName,
+    required String mime,
+    required String extension,
+  }) async {
+    log.add('uploadPhoto:$fileName');
+    final error = uploadPhotoError;
+    if (error != null) throw error;
+    return 'https://storage.test/$kListingPhotoBucket/${newListingPhotoPath(uid, extension)}';
+  }
+
+  @override
+  Future<ListingDocumentRef> uploadDocument({
+    required String uid,
+    required Uint8List bytes,
+    required String fileName,
+    required String mime,
+    required String extension,
+  }) async {
+    log.add('uploadDoc:$fileName');
+    final error = uploadDocError;
+    if (error != null) throw error;
+    return ListingDocumentRef(
+      path: newListingDocPath(uid, extension),
+      name: fileName,
+    );
   }
 
   @override
@@ -1018,6 +1444,9 @@ class FakeAgentListingsRepository extends AgentListingsRepository {
       listedAt: existing.listedAt,
       latitude: existing.latitude,
       longitude: existing.longitude,
+      roadRightOfWayVerified: existing.roadRightOfWayVerified,
+      floodFreeElevated: existing.floodFreeElevated,
+      documents: existing.documents,
     );
     listings = [
       for (final listing in listings)
@@ -1115,6 +1544,8 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
     List<AgentBillingInvoice> invoices = const [],
     List<AgentBoost> boosts = const [],
     List<AgentBoostRequest> boostRequests = const [],
+    this.availability,
+    this.requiredDocIds = const ['identity', 'license', 'authority'],
   }) : verification = verification ?? testVerification(),
        billing = billing ?? testBilling(),
        invoices = List.of(invoices),
@@ -1127,6 +1558,8 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
   List<AgentBillingInvoice> invoices;
   List<AgentBoost> boosts;
   List<AgentBoostRequest> boostRequests;
+  AgentAvailability? availability;
+  List<String> requiredDocIds;
   final List<String> log = [];
   Object? ensureError;
   Object? uploadError;
@@ -1139,6 +1572,8 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
   Object? submitBoostPaymentError;
   Object? cancelBoostRequestError;
   Object? endBoostError;
+  Object? availabilityError;
+  Object? saveAvailabilityError;
 
   @override
   Future<void> ensure() async {
@@ -1162,6 +1597,35 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
   @override
   Future<List<AgentBoostRequest>> fetchBoostRequests() async =>
       List.of(boostRequests);
+
+  @override
+  Future<AgentAvailability?> fetchAvailability() async {
+    log.add('fetchAvailability');
+    final error = availabilityError;
+    if (error != null) throw error;
+    return availability;
+  }
+
+  @override
+  Future<AgentAvailability> saveAvailability(
+    AgentAvailability next,
+  ) async {
+    final days = (next.openWeekdays.toList()..sort()).join(',');
+    log.add(
+      'saveAvailability:$days:${next.morning}:${next.afternoon}:${next.liveVideoWalkthroughs}',
+    );
+    final error = saveAvailabilityError;
+    if (error != null) throw error;
+    if (next.openWeekdays.isEmpty) {
+      throw StateError('AVAILABILITY_DAYS_REQUIRED');
+    }
+    if (!next.hasTimeWindow) {
+      throw StateError('AVAILABILITY_WINDOWS_REQUIRED');
+    }
+    final saved = next.copyWith(updatedAt: '2026-12-30T06:00:00Z');
+    availability = saved;
+    return saved;
+  }
 
   @override
   Future<AgentVerification> uploadVerificationDocument({
@@ -1221,8 +1685,9 @@ class FakeAgentServicesRepository extends AgentServicesRepository {
     log.add('submit');
     final error = submitError;
     if (error != null) throw error;
-    final allUploaded = kVerificationDocs.every(
-      (doc) => verification.attached(doc.id) && verification.hasFile(doc.id),
+    final allUploaded = requiredDocIds.every(
+      (docId) =>
+          verification.attached(docId) && verification.hasFile(docId),
     );
     if (!allUploaded) throw StateError('VERIFICATION_INCOMPLETE');
     verification = testVerification(
@@ -1581,5 +2046,425 @@ class FakeAgentApplicationsRepository extends AgentApplicationsRepository {
     );
     application = next;
     return next;
+  }
+}
+
+WorkspaceListingRef testWorkspaceListingRef({
+  String id = 'KSN01',
+  String title = 'Bunga coastal lot',
+  String barangay = 'Bunga',
+  String city = 'Dauin',
+  String province = 'Negros Oriental',
+  int pricePhp = 2500000,
+  int areaSqm = 1000,
+  String slug = 'ksn01',
+  String cover = '',
+}) => WorkspaceListingRef(
+  id: id,
+  title: title,
+  barangay: barangay,
+  city: city,
+  province: province,
+  pricePhp: pricePhp,
+  areaSqm: areaSqm,
+  slug: slug,
+  cover: cover,
+);
+
+class FakeWorkspaceRepository extends WorkspaceRepository {
+  FakeWorkspaceRepository({
+    List<WorkspaceEvaluation>? evaluations,
+    List<WorkspaceChecklist>? checklists,
+    List<WorkspaceVisitNote>? visitNotes,
+    List<WorkspaceAffordability>? affordability,
+    this.preferences,
+    List<WorkspaceQuestion>? questions,
+    List<WorkspaceLocationNote>? locationNotes,
+    List<WorkspaceTask>? tasks,
+    Map<String, WorkspaceListingRef>? listingRefs,
+  }) : evaluations = List.of(evaluations ?? const []),
+       checklists = List.of(checklists ?? const []),
+       visitNotes = List.of(visitNotes ?? const []),
+       affordability = List.of(affordability ?? const []),
+       questions = List.of(questions ?? const []),
+       locationNotes = List.of(locationNotes ?? const []),
+       tasks = List.of(tasks ?? const []),
+       listingRefs = Map.of(listingRefs ?? const {}),
+       super(null);
+
+  List<WorkspaceEvaluation> evaluations;
+  List<WorkspaceChecklist> checklists;
+  List<WorkspaceVisitNote> visitNotes;
+  List<WorkspaceAffordability> affordability;
+  WorkspacePreferences? preferences;
+  List<WorkspaceQuestion> questions;
+  List<WorkspaceLocationNote> locationNotes;
+  List<WorkspaceTask> tasks;
+  final Map<String, WorkspaceListingRef> listingRefs;
+  final List<String> log = [];
+  int _seq = 0;
+
+  String _nextId(String prefix) => '$prefix-${++_seq}';
+
+  WorkspaceListingRef _ref(String listingId) =>
+      listingRefs[listingId] ??
+      WorkspaceListingRef(id: listingId, title: 'Property $listingId');
+
+  @override
+  Future<List<WorkspaceEvaluation>> fetchEvaluations(String userId) async {
+    log.add('fetchEvaluations:$userId');
+    return List.of(evaluations);
+  }
+
+  @override
+  Future<WorkspaceEvaluation> saveEvaluation({
+    required String userId,
+    required String listingId,
+    required EvaluationClassification classification,
+    required String remarks,
+  }) async {
+    log.add('saveEvaluation:$userId:$listingId:${classification.value}');
+    final now = DateTime.now().toUtc();
+    final index = evaluations.indexWhere(
+      (item) => item.listing.id == listingId,
+    );
+    final existing = index >= 0 ? evaluations[index] : null;
+    final saved = WorkspaceEvaluation(
+      id: existing?.id ?? _nextId('eval'),
+      listing: existing?.listing ?? _ref(listingId),
+      classification: classification,
+      remarks: remarks.trim(),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    );
+    if (index >= 0) {
+      evaluations[index] = saved;
+    } else {
+      evaluations = [saved, ...evaluations];
+    }
+    return saved;
+  }
+
+  @override
+  Future<void> deleteEvaluation(String userId, String id) async {
+    log.add('deleteEvaluation:$userId:$id');
+    evaluations = evaluations.where((item) => item.id != id).toList();
+  }
+
+  @override
+  Future<List<WorkspaceChecklist>> fetchChecklists(String userId) async {
+    log.add('fetchChecklists:$userId');
+    return List.of(checklists);
+  }
+
+  @override
+  Future<WorkspaceChecklist> saveChecklist({
+    required String userId,
+    required String listingId,
+    required Map<String, WorkspaceChecklistEntry> items,
+  }) async {
+    log.add('saveChecklist:$userId:$listingId:${items.length}');
+    final now = DateTime.now().toUtc();
+    final index = checklists.indexWhere((item) => item.listing.id == listingId);
+    final existing = index >= 0 ? checklists[index] : null;
+    final saved = WorkspaceChecklist(
+      listing: existing?.listing ?? _ref(listingId),
+      items: Map.of(items),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    );
+    if (index >= 0) {
+      checklists[index] = saved;
+    } else {
+      checklists = [saved, ...checklists];
+    }
+    return saved;
+  }
+
+  @override
+  Future<List<WorkspaceVisitNote>> fetchVisitNotes(String userId) async {
+    log.add('fetchVisitNotes:$userId');
+    return List.of(visitNotes);
+  }
+
+  @override
+  Future<WorkspaceVisitNote> saveVisitNote({
+    required String userId,
+    required WorkspaceVisitNote note,
+  }) async {
+    log.add('saveVisitNote:$userId:${note.id}:${note.listing.id}');
+    final now = DateTime.now().toUtc();
+    final isNew = note.id.isEmpty;
+    final index = isNew
+        ? -1
+        : visitNotes.indexWhere((item) => item.id == note.id);
+    final existing = index >= 0 ? visitNotes[index] : null;
+    final saved = WorkspaceVisitNote(
+      id: existing?.id ?? _nextId('visit'),
+      listing: note.listing,
+      visitDate: note.visitDate,
+      summary: note.summary.trim(),
+      liked: note.liked.trim(),
+      concerns: note.concerns.trim(),
+      questions: note.questions.trim(),
+      notes: note.notes.trim(),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    );
+    if (index >= 0) {
+      visitNotes[index] = saved;
+    } else {
+      visitNotes = [saved, ...visitNotes];
+    }
+    return saved;
+  }
+
+  @override
+  Future<void> deleteVisitNote(String userId, String id) async {
+    log.add('deleteVisitNote:$userId:$id');
+    visitNotes = visitNotes.where((item) => item.id != id).toList();
+  }
+
+  @override
+  Future<List<WorkspaceAffordability>> fetchAffordabilityPlans(
+    String userId,
+  ) async {
+    log.add('fetchAffordabilityPlans:$userId');
+    return List.of(affordability);
+  }
+
+  @override
+  Future<WorkspaceAffordability> saveAffordabilityPlan({
+    required String userId,
+    required WorkspaceAffordability plan,
+  }) async {
+    log.add('saveAffordabilityPlan:$userId:${plan.listing.id}');
+    final now = DateTime.now().toUtc();
+    final saved = WorkspaceAffordability(
+      listing: plan.listing,
+      askingPrice: plan.askingPrice,
+      availableBudget: plan.availableBudget,
+      transferCost: plan.transferCost,
+      legalCost: plan.legalCost,
+      surveyCost: plan.surveyCost,
+      updatedAt: now,
+    );
+    final index = affordability.indexWhere(
+      (item) => item.listing.id == plan.listing.id,
+    );
+    if (index >= 0) {
+      affordability[index] = saved;
+    } else {
+      affordability = [saved, ...affordability];
+    }
+    return saved;
+  }
+
+  @override
+  Future<WorkspacePreferences?> fetchPreferences(String userId) async {
+    log.add('fetchPreferences:$userId');
+    return preferences;
+  }
+
+  @override
+  Future<WorkspacePreferences> savePreferences({
+    required String userId,
+    required WorkspacePreferences preferences,
+  }) async {
+    log.add('savePreferences:$userId');
+    final saved = preferences.copyWith(
+      location: preferences.location.trim(),
+      updatedAt: DateTime.now().toUtc(),
+    );
+    this.preferences = saved;
+    return saved;
+  }
+
+  @override
+  Future<List<WorkspaceQuestion>> fetchQuestions(String userId) async {
+    log.add('fetchQuestions:$userId');
+    return List.of(questions);
+  }
+
+  @override
+  Future<WorkspaceQuestion> addQuestion({
+    required String userId,
+    required String listingId,
+    required String body,
+  }) async {
+    log.add('addQuestion:$userId:$listingId');
+    final now = DateTime.now().toUtc();
+    final added = WorkspaceQuestion(
+      id: _nextId('question'),
+      listing: _ref(listingId),
+      body: body.trim(),
+      status: WorkspaceQuestionStatus.toAsk,
+      createdAt: now,
+      updatedAt: now,
+    );
+    questions = [added, ...questions];
+    return added;
+  }
+
+  @override
+  Future<WorkspaceQuestion> updateQuestionStatus({
+    required String userId,
+    required String id,
+    required WorkspaceQuestionStatus status,
+  }) async {
+    log.add('updateQuestionStatus:$userId:$id:${status.value}');
+    final index = questions.indexWhere((item) => item.id == id);
+    if (index < 0) throw StateError('Question not found');
+    final existing = questions[index];
+    final updated = WorkspaceQuestion(
+      id: existing.id,
+      listing: existing.listing,
+      body: existing.body,
+      status: status,
+      createdAt: existing.createdAt,
+      updatedAt: DateTime.now().toUtc(),
+    );
+    questions[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> deleteQuestion(String userId, String id) async {
+    log.add('deleteQuestion:$userId:$id');
+    questions = questions.where((item) => item.id != id).toList();
+  }
+
+  @override
+  Future<List<WorkspaceLocationNote>> fetchLocationNotes(String userId) async {
+    log.add('fetchLocationNotes:$userId');
+    return List.of(locationNotes);
+  }
+
+  @override
+  Future<WorkspaceLocationNote> saveLocationNote({
+    required String userId,
+    required WorkspaceLocationNote note,
+  }) async {
+    log.add('saveLocationNote:$userId:${note.listing.id}');
+    final saved = WorkspaceLocationNote(
+      listing: note.listing,
+      assessments: Map.of(note.assessments),
+      privateNote: note.privateNote.trim(),
+      updatedAt: DateTime.now().toUtc(),
+    );
+    final index = locationNotes.indexWhere(
+      (item) => item.listing.id == note.listing.id,
+    );
+    if (index >= 0) {
+      locationNotes[index] = saved;
+    } else {
+      locationNotes = [saved, ...locationNotes];
+    }
+    return saved;
+  }
+
+  @override
+  Future<List<WorkspaceTask>> fetchTasks(String userId) async {
+    log.add('fetchTasks:$userId');
+    return List.of(tasks);
+  }
+
+  @override
+  Future<WorkspaceTask> addTask({
+    required String userId,
+    required String title,
+    String? listingId,
+    DateTime? dueDate,
+  }) async {
+    log.add('addTask:$userId:${listingId ?? ''}');
+    final now = DateTime.now().toUtc();
+    final added = WorkspaceTask(
+      id: _nextId('task'),
+      title: title.trim(),
+      listingId: listingId == null || listingId.isEmpty ? null : listingId,
+      listingTitle: listingId == null ? '' : _ref(listingId).title,
+      dueDate: dueDate,
+      done: false,
+      createdAt: now,
+      updatedAt: now,
+    );
+    tasks = [added, ...tasks];
+    return added;
+  }
+
+  @override
+  Future<WorkspaceTask> setTaskDone({
+    required String userId,
+    required String id,
+    required bool done,
+  }) async {
+    log.add('setTaskDone:$userId:$id:$done');
+    final index = tasks.indexWhere((item) => item.id == id);
+    if (index < 0) throw StateError('Task not found');
+    final updated = tasks[index].copyWith(
+      done: done,
+      updatedAt: DateTime.now().toUtc(),
+    );
+    tasks[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> deleteTask(String userId, String id) async {
+    log.add('deleteTask:$userId:$id');
+    tasks = tasks.where((item) => item.id != id).toList();
+  }
+}
+
+class FakeAgentGrowthRepository extends AgentGrowthRepository {
+  FakeAgentGrowthRepository({
+    CobrokeState? cobroke,
+    ListingAnalyticsReport? analytics,
+  }) : cobroke = cobroke ?? CobrokeState.empty,
+       analytics = analytics ?? ListingAnalyticsReport.empty(),
+       super(null);
+
+  CobrokeState cobroke;
+  ListingAnalyticsReport analytics;
+  final List<String> tracked = [];
+  final List<String> openLog = [];
+  Object? fetchError;
+  Object? toggleError;
+  Object? analyticsError;
+  Object? trackError;
+
+  @override
+  Future<CobrokeState> fetchCobrokeState() async {
+    final error = fetchError;
+    if (error != null) throw error;
+    return cobroke;
+  }
+
+  @override
+  Future<CobrokeSetting> setCobrokeOpen(String listingId, bool open) async {
+    openLog.add('$listingId:$open');
+    final error = toggleError;
+    if (error != null) throw error;
+    final previous = cobroke.settingOrNull(listingId);
+    final updated =
+        previous?.copyWith(isOpen: open) ??
+        CobrokeSetting(listingId: listingId, isOpen: open);
+    cobroke = cobroke.withSetting(updated);
+    return updated;
+  }
+
+  @override
+  Future<ListingAnalyticsReport> fetchAnalytics({int days = 7}) async {
+    final error = analyticsError;
+    if (error != null) throw error;
+    return analytics;
+  }
+
+  @override
+  Future<bool> trackEvent(String listingId, String eventType) async {
+    tracked.add('$listingId:$eventType');
+    final error = trackError;
+    if (error != null) throw error;
+    return true;
   }
 }

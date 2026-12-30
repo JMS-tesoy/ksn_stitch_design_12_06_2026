@@ -305,6 +305,7 @@ class KsnTextField extends StatelessWidget {
     this.hint,
     this.icon,
     this.controller,
+    this.focusNode,
     this.obscure = false,
     this.keyboardType,
     this.suffix,
@@ -321,6 +322,7 @@ class KsnTextField extends StatelessWidget {
   final String? label, hint, initialValue, errorText;
   final IconData? icon;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final bool obscure, readOnly, enabled;
   final TextInputType? keyboardType;
   final Widget? suffix;
@@ -333,6 +335,7 @@ class KsnTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     final field = TextFormField(
       controller: controller,
+      focusNode: focusNode,
       initialValue: controller == null ? initialValue : null,
       obscureText: obscure,
       keyboardType: keyboardType,

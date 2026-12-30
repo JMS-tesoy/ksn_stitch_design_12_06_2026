@@ -15,6 +15,8 @@ KsnProfile testProfile({
   String phone = '+639171234567',
   UserRole role = UserRole.buyer,
   String agentStatus = 'none',
+  String? accountType,
+  String sellerType = '',
   bool emailConfirmed = true,
   UserPreferences preferences = const UserPreferences(),
 }) => KsnProfile(
@@ -26,6 +28,10 @@ KsnProfile testProfile({
   bio: 'Looking for a quiet lot.',
   role: role,
   agentStatus: agentStatus,
+  accountType:
+      accountType ??
+      (role == UserRole.agent ? kAccountTypeAgent : kAccountTypeBuyer),
+  sellerType: sellerType,
   intent: 'home',
   preferences: preferences,
   verified: true,
@@ -51,12 +57,19 @@ class FakeAuthService implements AuthService {
   AuthSnapshot? signInSnapshot;
   Object? signInError;
 
+  bool googleResult = true;
+  Object? googleError;
+  Completer<bool>? googleCompleter;
+
   SignUpResult signUpResult = const SignUpResult(confirmationRequired: true);
   Object? signUpError;
 
   Object? deleteError;
   Object? changePasswordError;
   Object? updateProfileError;
+  Object? updateAgentProfileError;
+  Object? setPersonaError;
+  Object? completeProfileError;
   Object? changeAvatarError;
   Completer<KsnProfile>? changeAvatarCompleter;
 
@@ -119,12 +132,25 @@ class FakeAuthService implements AuthService {
   }
 
   @override
+  Future<bool> signInWithGoogle() async {
+    _record('signInWithGoogle');
+    final completer = googleCompleter;
+    if (completer != null) {
+      googleCompleter = null;
+      return completer.future;
+    }
+    if (googleError != null) throw googleError!;
+    return googleResult;
+  }
+
+  @override
   Future<SignUpResult> signUp({
     required String email,
     required String password,
     required String name,
     String phone = '',
     String intent = 'browsing',
+    String accountType = kAccountTypeBuyer,
   }) async {
     _record('signUp', {
       'email': email,
@@ -132,12 +158,42 @@ class FakeAuthService implements AuthService {
       'name': name,
       'phone': phone,
       'intent': intent,
+      'accountType': accountType,
     });
     if (signUpError != null) throw signUpError!;
     if (signUpResult.snapshot != null) {
-      restoreProfile = signUpResult.snapshot!.profile;
+      final profile = signUpResult.snapshot!.profile.copyWith(
+        accountType: accountType,
+      );
+      restoreProfile = profile;
+      return SignUpResult(
+        confirmationRequired: false,
+        snapshot: AuthSnapshot(profile: profile),
+      );
     }
     return signUpResult;
+  }
+
+  @override
+  Future<KsnProfile> completeProfile({
+    required KsnProfile current,
+    required String accountType,
+    required String sellerType,
+    required String phone,
+  }) async {
+    _record('completeProfile', {
+      'accountType': accountType,
+      'sellerType': sellerType,
+      'phone': phone,
+    });
+    if (completeProfileError != null) throw completeProfileError!;
+    final updated = current.copyWith(
+      accountType: accountType,
+      sellerType: sellerType,
+      phone: phone,
+    );
+    restoreProfile = updated;
+    return updated;
   }
 
   @override
@@ -227,6 +283,78 @@ class FakeAuthService implements AuthService {
   }) async {
     _record('updatePreferences', preferences);
     final updated = current.copyWith(preferences: preferences);
+    restoreProfile = updated;
+    return updated;
+  }
+
+  @override
+  Future<KsnProfile> updateAgentProfile({
+    required KsnProfile current,
+    required String name,
+    required String phone,
+    required String location,
+    required String bio,
+    required String agencyName,
+    required String sellerType,
+    required String prcLicenseNo,
+    required String dhsudRegNo,
+    required String supervisingBrokerPrc,
+    required String licenseValidUntil,
+    required bool leadSmsAlerts,
+  }) async {
+    _record('updateAgentProfile', {
+      'name': name,
+      'phone': phone,
+      'location': location,
+      'bio': bio,
+      'agencyName': agencyName,
+      'sellerType': sellerType,
+      'prcLicenseNo': prcLicenseNo,
+      'dhsudRegNo': dhsudRegNo,
+      'supervisingBrokerPrc': supervisingBrokerPrc,
+      'licenseValidUntil': licenseValidUntil,
+      'leadSmsAlerts': leadSmsAlerts,
+    });
+    if (updateAgentProfileError != null) throw updateAgentProfileError!;
+    final updated = current.copyWith(
+      name: name,
+      phone: phone,
+      location: location,
+      bio: bio,
+      agencyName: agencyName,
+      sellerType: sellerType,
+      prcLicenseNo: prcLicenseNo,
+      dhsudRegNo: dhsudRegNo,
+      supervisingBrokerPrc: supervisingBrokerPrc,
+      licenseValidUntil: licenseValidUntil,
+      leadSmsAlerts: leadSmsAlerts,
+    );
+    restoreProfile = updated;
+    return updated;
+  }
+
+  String _dormantSellerType = '';
+
+  @override
+  Future<KsnProfile> setPersona({
+    required KsnProfile current,
+    required String accountType,
+  }) async {
+    _record('setPersona', accountType);
+    if (setPersonaError != null) throw setPersonaError!;
+    if (accountType == kAccountTypeBuyer) {
+      if (current.sellerType.isNotEmpty) {
+        _dormantSellerType = current.sellerType;
+      }
+    } else if (_dormantSellerType.isEmpty) {
+      _dormantSellerType = current.sellerType;
+    }
+    final updated = current.copyWith(
+      accountType: accountType,
+      sellerType: accountType == kAccountTypeBuyer
+          ? ''
+          : (_dormantSellerType.isEmpty ? current.sellerType : _dormantSellerType),
+    );
     restoreProfile = updated;
     return updated;
   }

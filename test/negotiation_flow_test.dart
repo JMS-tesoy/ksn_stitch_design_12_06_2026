@@ -9,6 +9,7 @@ import 'package:ksn_stitch_design_12_06_2026/data/verification_docs.dart';
 import 'package:ksn_stitch_design_12_06_2026/auth/auth_models.dart';
 import 'package:ksn_stitch_design_12_06_2026/models/negotiation.dart';
 import 'package:ksn_stitch_design_12_06_2026/router/app_router.dart';
+import 'package:ksn_stitch_design_12_06_2026/screens/buyer/buyer_account.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/offers_screens.dart';
 import 'package:ksn_stitch_design_12_06_2026/screens/buyer/reservation_screens.dart';
 import 'package:ksn_stitch_design_12_06_2026/state/offers_providers.dart';
@@ -47,6 +48,7 @@ Future<ProviderContainer> _container({
   FakeListingsRepository? listings,
   FakeOffersRepository? offers,
   FakeReservationsRepository? reservations,
+  FakeMessagesRepository? messages,
   KycDocPicker? kycPicker,
   KsnProfile? profile,
 }) async {
@@ -60,7 +62,9 @@ Future<ProviderContainer> _container({
       ),
       favoritesRepositoryProvider.overrideWithValue(FakeFavoritesRepository()),
       viewingsRepositoryProvider.overrideWithValue(FakeViewingsRepository()),
-      messagesRepositoryProvider.overrideWithValue(FakeMessagesRepository()),
+      messagesRepositoryProvider.overrideWithValue(
+        messages ?? FakeMessagesRepository(),
+      ),
       notificationsRepositoryProvider.overrideWithValue(
         FakeNotificationsRepository(),
       ),
@@ -251,13 +255,21 @@ void main() {
         ),
       ]);
       final container = await _container(offers: offers);
-      await _pump(tester, container, '/buyer/offers');
+      final router = await _pump(tester, container, '/buyer/offers');
 
-      expect(find.text('Your offers'), findsOneWidget);
-      expect(find.text('Active (1)'), findsOneWidget);
-      expect(find.text('Advisor countered at ₱2,600,000'), findsOneWidget);
+      expect(find.text('Offers & counters'), findsOneWidget);
+      expect(find.text('All (1)'), findsOneWidget);
+      expect(find.text('Counter Received (1)'), findsOneWidget);
+      expect(find.text('Pending (0)'), findsOneWidget);
+      expect(find.text('Counter Received'), findsOneWidget);
+      expect(find.text('Your offer'), findsOneWidget);
+      expect(find.text('Seller counter'), findsOneWidget);
+      expect(find.text('₱2,600,000'), findsOneWidget);
+      expect(find.text('“Counter at ₱2,600,000”'), findsOneWidget);
 
-      await _tap(tester, find.text('Advisor countered at ₱2,600,000'));
+      router.push('/buyer/offers/KSN-O-1');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Offer KSN-O-1'), findsOneWidget);
       expect(find.text("ADVISOR'S COUNTER"), findsOneWidget);
       expect(find.text('YOUR NOTE TO THE ADVISOR'), findsOneWidget);
@@ -267,6 +279,202 @@ void main() {
       expect(offers.log, contains('respond:KSN-O-1:false'));
       expect(find.text('Declined'), findsOneWidget);
       expect(find.text('Withdraw this offer'), findsNothing);
+    });
+
+    testWidgets('buyer counter round-trip validates and sends a revision', (
+      tester,
+    ) async {
+      final expiresAt = DateTime.now()
+          .toUtc()
+          .add(const Duration(hours: 47, minutes: 30))
+          .toIso8601String();
+      final offers = FakeOffersRepository([
+        testOffer(
+          status: 'countered',
+          counterAmount: 2600000,
+          expiresAt: expiresAt,
+        ),
+      ]);
+      final container = await _container(offers: offers);
+      await _pump(tester, container, '/buyer/offers');
+
+      expect(find.textContaining('Expires in '), findsOneWidget);
+      await _tap(tester, find.widgetWithText(KsnButton, 'Counter'));
+
+      final field = tester.widget<KsnTextField>(
+        find.byType(KsnTextField).first,
+      );
+      expect(field.controller?.text, '2450000');
+
+      await tester.enterText(find.byType(KsnTextField).first, '2700000');
+      await tester.pump();
+      await _tap(tester, find.widgetWithText(KsnButton, 'Send counter'));
+      expect(
+        find.text('Enter no more than the seller’s counter of ₱2,600,000.'),
+        findsOneWidget,
+      );
+      expect(offers.log, isEmpty);
+
+      await tester.enterText(find.byType(KsnTextField).first, '2450000');
+      await tester.pump();
+      await _tap(tester, find.widgetWithText(KsnButton, 'Send counter'));
+      expect(offers.log, ['counter:KSN-O-1:2450000']);
+      expect(
+        find.text('Sent revised offer ₱2,450,000 to your advisor'),
+        findsOneWidget,
+      );
+      expect(find.text('Counter Sent'), findsOneWidget);
+      expect(find.text('Pending (1)'), findsOneWidget);
+      expect(find.text('Counter Received (0)'), findsOneWidget);
+      expect(find.text('Your offer (Negotiable)'), findsOneWidget);
+      expect(find.text('₱2,450,000'), findsOneWidget);
+    });
+
+    testWidgets('buyer counter failure shows the inline backend message', (
+      tester,
+    ) async {
+      final offers = FakeOffersRepository([
+        testOffer(status: 'countered', counterAmount: 2600000),
+      ])..buyerCounterError = StateError('OFFER_EXPIRED');
+      final container = await _container(offers: offers);
+      await _pump(tester, container, '/buyer/offers');
+
+      await _tap(tester, find.widgetWithText(KsnButton, 'Counter'));
+      await _tap(tester, find.widgetWithText(KsnButton, 'Send counter'));
+
+      expect(offers.log, ['counter:KSN-O-1:2450000']);
+      expect(
+        find.text(
+          'This counteroffer has expired. Make a new offer to continue.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(KsnButton, 'Send counter'), findsOneWidget);
+    });
+
+    testWidgets('offer detail supports buyer counter revision', (tester) async {
+      final offers = FakeOffersRepository([
+        testOffer(status: 'countered', counterAmount: 2600000),
+      ]);
+      final container = await _container(offers: offers);
+      await _pump(tester, container, '/buyer/offers/KSN-O-1');
+
+      await _tap(tester, find.widgetWithText(KsnButton, 'Counter offer'));
+      final field = tester.widget<KsnTextField>(
+        find.byType(KsnTextField).first,
+      );
+      expect(field.controller?.text, '2450000');
+      await tester.enterText(find.byType(KsnTextField).first, '2500000');
+      await tester.pump();
+      await _tap(tester, find.widgetWithText(KsnButton, 'Send counter'));
+
+      expect(offers.log, ['counter:KSN-O-1:2500000']);
+      expect(
+        find.text('Sent revised offer ₱2,500,000 to your advisor'),
+        findsOneWidget,
+      );
+      expect(find.text('Counter Sent'), findsOneWidget);
+      expect(find.text('₱2,500,000'), findsWidgets);
+    });
+
+    testWidgets('expired counter hides response actions on list and detail', (
+      tester,
+    ) async {
+      final expiredAt = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(hours: 1))
+          .toIso8601String();
+      final offers = FakeOffersRepository([
+        testOffer(
+          status: 'countered',
+          counterAmount: 2600000,
+          expiresAt: expiredAt,
+        ),
+      ]);
+      final container = await _container(offers: offers);
+      final router = await _pump(tester, container, '/buyer/offers');
+
+      expect(find.text('Counter Expired'), findsOneWidget);
+      expect(find.text('Expired'), findsOneWidget);
+      expect(
+        find.text(
+          'This counteroffer has expired. Make a new offer to continue.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(KsnButton, 'Accept'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Counter'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Decline'), findsNothing);
+
+      router.push('/buyer/offers/KSN-O-1');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text(
+          'This counteroffer has expired. Make a new offer to continue.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(KsnButton, 'Accept counter'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Counter offer'), findsNothing);
+      expect(find.widgetWithText(KsnButton, 'Decline'), findsNothing);
+    });
+
+    testWidgets('accepted counter can proceed to the reservation hold', (
+      tester,
+    ) async {
+      final offers = FakeOffersRepository([
+        testOffer(status: 'countered', counterAmount: 2600000),
+      ]);
+      final container = await _container(offers: offers);
+      final router = await _pump(tester, container, '/buyer/offers');
+
+      await _tap(tester, find.widgetWithText(KsnButton, 'Accept'));
+      expect(offers.log, ['respond:KSN-O-1:true']);
+      expect(
+        find.text('Counteroffer accepted! Proceed to lock ₱20k GCash hold.'),
+        findsOneWidget,
+      );
+      expect(find.text('Accepted'), findsOneWidget);
+      final proceed = find.widgetWithText(
+        KsnButton,
+        'Proceed to ₱20k GCash Hold',
+      );
+      expect(proceed, findsOneWidget);
+      await _tap(tester, proceed);
+      expect(_uri(router).path, '/property/KSN01/reserve');
+    });
+
+    testWidgets('pending offer links to the agent thread and lot', (
+      tester,
+    ) async {
+      final messages = FakeMessagesRepository([
+        testThread(
+          id: 't1',
+          listingId: 'KSN01',
+          messages: [testMessage(body: 'Is this still available?')],
+        ),
+      ]);
+      final container = await _container(
+        offers: FakeOffersRepository([
+          testOffer(status: 'submitted', amount: 2300000),
+        ]),
+        messages: messages,
+      );
+      final router = await _pump(tester, container, '/buyer/offers');
+
+      expect(find.text('Awaiting Seller'), findsOneWidget);
+      expect(find.text('Your offer (Negotiable)'), findsOneWidget);
+      expect(find.text('₱2,300,000'), findsOneWidget);
+      await _tap(tester, find.widgetWithText(KsnButton, 'Message agent'));
+      expect(_uri(router).path, '/messages');
+      expect(_uri(router).queryParameters['thread'], 't1');
+
+      router.go('/buyer/offers');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _tap(tester, find.widgetWithText(KsnButton, 'View lot'));
+      expect(_uri(router).path, '/property/KSN01');
     });
 
     testWidgets('withdraw asks for confirmation and closes the offer', (
@@ -609,6 +817,11 @@ void main() {
       );
       final router = await _pump(tester, container, '/buyer/profile');
 
+      await tester.scrollUntilVisible(
+        find.text('My reservations'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('My offers'), findsOneWidget);
       expect(find.text('1 active offer'), findsOneWidget);
       expect(find.text('My reservations'), findsOneWidget);
@@ -616,7 +829,125 @@ void main() {
 
       await _tap(tester, find.text('My offers'));
       expect(_uri(router).path, '/buyer/offers');
-      expect(find.text('Your offers'), findsOneWidget);
+      expect(find.text('Offers & counters'), findsOneWidget);
+    });
+  });
+
+  group('inquiries flow', () {
+    testWidgets('inquiries tabs split replies, sent notes and active offers', (
+      tester,
+    ) async {
+      final messages = FakeMessagesRepository([
+        testThread(
+          id: 't1',
+          listingId: 'KSN01',
+          messages: [
+            testMessage(
+              id: 'm1',
+              fromBuyer: true,
+              body: 'Is this still available?',
+              sentAt: '2026-12-20T01:00:00Z',
+            ),
+            testMessage(
+              id: 'm2',
+              fromBuyer: false,
+              body: 'Yes, we can arrange a visit this weekend.',
+              sentAt: '2026-12-21T05:00:00Z',
+            ),
+          ],
+        ),
+        testThread(
+          id: 't2',
+          listingId: 'KSN02',
+          messages: [
+            testMessage(
+              id: 'm3',
+              fromBuyer: true,
+              body: 'Please share the survey plan.',
+              sentAt: '2026-12-20T02:00:00Z',
+            ),
+          ],
+        ),
+      ]);
+      final container = await _container(
+        listings: FakeListingsRepository([
+          testListing(),
+          testListing(
+            id: 'KSN02',
+            slug: 'ksn02',
+            title: 'Dumaguete corner lot',
+          ),
+        ]),
+        messages: messages,
+        offers: FakeOffersRepository([
+          testOffer(status: 'submitted', amount: 2300000),
+        ]),
+      );
+      final router = await _pump(tester, container, '/buyer/inquiries');
+
+      expect(find.text('Inquiries & offers'), findsOneWidget);
+      expect(find.text('3 active'), findsOneWidget);
+      expect(find.text('All (3)'), findsOneWidget);
+      expect(find.text('Replied (1)'), findsOneWidget);
+      expect(find.text('Offers (1)'), findsOneWidget);
+      expect(find.text('Agent Replied'), findsOneWidget);
+      expect(find.text('Latest reply'), findsOneWidget);
+      expect(
+        find.text('“Yes, we can arrange a visit this weekend.”'),
+        findsOneWidget,
+      );
+      expect(find.text('Follow up in chat'), findsOneWidget);
+      expect(find.text('Offer Pending'), findsOneWidget);
+      expect(find.text('Your offer (Negotiable)'), findsOneWidget);
+      expect(find.widgetWithText(KsnButton, 'Message agent'), findsOneWidget);
+      expect(find.widgetWithText(KsnButton, 'Review counter'), findsOneWidget);
+
+      await _tap(tester, find.text('Replied (1)'));
+      expect(find.text('Agent Replied'), findsOneWidget);
+      expect(find.text('Offer Pending'), findsNothing);
+      expect(find.text('Follow up in chat'), findsNothing);
+      await _tap(tester, find.widgetWithText(KsnButton, 'Chat'));
+      expect(_uri(router).path, '/messages');
+      expect(_uri(router).queryParameters['thread'], 't1');
+
+      router.go('/buyer/inquiries');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _tap(tester, find.text('Replied (1)'));
+      await _tap(tester, find.widgetWithText(KsnButton, 'Visit'));
+      expect(_uri(router).path, '/property/KSN01/schedule-visit');
+
+      router.go('/buyer/inquiries');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _tap(tester, find.text('Replied (1)'));
+      await _tap(tester, find.widgetWithText(KsnButton, 'Reserve'));
+      expect(_uri(router).path, '/property/KSN01/reserve');
+
+      router.go('/buyer/inquiries');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _tap(tester, find.text('Offers (1)'));
+      expect(find.text('Agent Replied'), findsNothing);
+      expect(find.text('Offer Pending'), findsOneWidget);
+      await _tap(tester, find.widgetWithText(KsnButton, 'Message agent'));
+      expect(_uri(router).path, '/messages');
+      expect(_uri(router).queryParameters['thread'], 't1');
+
+      router.go('/buyer/inquiries');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _tap(tester, find.text('Offers (1)'));
+      await _tap(tester, find.widgetWithText(KsnButton, 'Review counter'));
+      expect(_uri(router).path, '/buyer/offers/KSN-O-1');
+
+      router.go('/buyer/inquiries');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _tap(tester, find.text('All (3)'));
+      await _tap(tester, find.widgetWithText(KsnButton, 'Follow up in chat'));
+      expect(_uri(router).path, '/messages');
+      expect(_uri(router).queryParameters['thread'], 't2');
     });
   });
 
@@ -637,11 +968,27 @@ void main() {
             testReservation(id: 'r1', reference: 'KSN-R-1', status: 'payments'),
           ],
         ),
+        messages: FakeMessagesRepository([
+          testThread(
+            id: 't1',
+            listingId: 'KSN01',
+            messages: [
+              testMessage(
+                id: 'm1',
+                fromBuyer: false,
+                body: 'Yes, we can arrange a visit this weekend.',
+              ),
+            ],
+          ),
+        ]),
       );
       await container.read(offersProvider.future);
       await container.read(reservationsProvider.future);
 
       await _pumpScreen(tester, container, const MyOffersScreen());
+      expect(tester.takeException(), isNull);
+
+      await _pumpScreen(tester, container, const MyInquiriesScreen());
       expect(tester.takeException(), isNull);
 
       await _pumpScreen(tester, container, const MyReservationsScreen());

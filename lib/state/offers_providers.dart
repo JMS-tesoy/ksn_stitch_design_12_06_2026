@@ -110,6 +110,18 @@ class OffersNotifier extends AsyncNotifier<List<Offer>> {
     await _silentRefresh();
     return offer;
   }
+
+  Future<Offer> counter(String reference, {required int amount}) async {
+    final repo = ref.read(offersRepositoryProvider);
+    final Offer offer;
+    try {
+      offer = await repo.buyerCounter(reference, amount: amount);
+    } catch (error) {
+      throw KsnActionException(offerErrorMessage(error));
+    }
+    await _silentRefresh();
+    return offer;
+  }
 }
 
 final offersProvider = AsyncNotifierProvider<OffersNotifier, List<Offer>>(
@@ -125,7 +137,10 @@ final activeOffersCountProvider = Provider<int>(
   (ref) => ref.watch(activeOffersProvider).length,
 );
 
-final offerByReferenceProvider = Provider.family<Offer?, String>((ref, reference) {
+final offerByReferenceProvider = Provider.family<Offer?, String>((
+  ref,
+  reference,
+) {
   final offers = ref.watch(offersProvider).valueOrNull ?? const <Offer>[];
   for (final offer in offers) {
     if (offer.reference == reference) return offer;

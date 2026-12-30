@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../auth/auth_models.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 
@@ -9,10 +10,20 @@ const kBuyerHome = '/buyer/home';
 const kAgentHome = '/agent/dashboard';
 const kAuthRoute = '/auth';
 const kLoginRoute = '/auth?mode=login';
+const kCompleteProfileRoute = '/auth/complete-profile';
 
 /// Where the signed-in role lands; also the target of the auth → home handoff.
 String homeFor(UserRole role) =>
     role == UserRole.agent ? kAgentHome : kBuyerHome;
+
+/// Landing route after signed-in profile setup. An agent persona without an
+/// approved agent account goes through the application workflow instead of
+/// entering the advisor workspace.
+String profileSetupDestination(KsnProfile profile) {
+  if (profile.isActiveAgent && profile.isAgentAccount) return kAgentHome;
+  if (profile.isAgentAccount && !profile.isActiveAgent) return '/become-agent';
+  return kBuyerHome;
+}
 
 /// Signed-in role without subscribing to changes; defaults to buyer when no
 /// ProviderScope is above [context] (isolated widget tests).
@@ -49,6 +60,9 @@ String? notificationRoute(String? href) {
     case 'reservations':
       if (rest.isEmpty) return '/buyer/reservations';
       if (rest.length == 1) return target('/buyer/reservations/${rest.first}');
+      if (rest.length == 2 && rest[1] == 'handover') {
+        return target('/buyer/reservations/${rest.first}/handover');
+      }
       return null;
     case 'visits':
       return rest.isEmpty ? '/profile/visits' : null;
@@ -78,11 +92,21 @@ String? notificationRoute(String? href) {
         case 'offers':
           return rest.length == 1 ? '/agent/offers' : null;
         case 'reservations':
-          return rest.length == 1 ? '/agent/reservations' : null;
+          if (rest.length == 1) return '/agent/reservations';
+          if (rest.length == 3 && rest[2] == 'handover') {
+            return target('/agent/reservations/${rest[1]}/handover');
+          }
+          return null;
         case 'messages':
           return rest.length == 1 ? target('/agent/inbox') : null;
         case 'inbox':
           return rest.length == 1 ? target('/agent/inbox') : null;
+        case 'analytics':
+          return rest.length == 1 ? '/agent/analytics' : null;
+        case 'co-broke':
+          return rest.length == 1 ? '/agent/co-broke' : null;
+        case 'flyer':
+          return rest.length == 1 ? '/agent/flyer' : null;
       }
       return null;
   }

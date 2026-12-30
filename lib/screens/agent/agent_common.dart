@@ -6,6 +6,7 @@ import '../../data/repositories/repo_errors.dart';
 import '../../data/schedule.dart';
 import '../../models/agent_services.dart';
 import '../../models/listing.dart';
+import '../../models/negotiation.dart';
 import '../../state/agent_listings_providers.dart';
 import '../../state/agent_services_providers.dart';
 import '../../state/messages_providers.dart';
@@ -15,9 +16,11 @@ import '../../widgets/ksn_widgets.dart';
 
 String agentListingStatusLabel(String status) => switch (status) {
   'active' => 'Live',
+  'pending_review' => 'In review',
   'draft' => 'Draft',
   'paused' => 'Paused',
   'sold' => 'Sold',
+  'reserved' => 'Reserved',
   _ => status,
 };
 
@@ -33,6 +36,11 @@ class AgentListingStatusBadge extends StatelessWidget {
         KsnColors.onPrimaryContainer,
         KsnColors.primary,
       ),
+      'pending_review' => (
+        KsnColors.secondaryContainer,
+        KsnColors.onSecondaryContainer,
+        KsnColors.secondary,
+      ),
       'draft' => (
         KsnColors.surfaceContainer,
         KsnColors.onSurfaceVariant,
@@ -44,6 +52,11 @@ class AgentListingStatusBadge extends StatelessWidget {
         KsnColors.secondary,
       ),
       'sold' => (KsnColors.primary, KsnColors.onPrimary, KsnColors.onPrimary),
+      'reserved' => (
+        KsnColors.secondaryContainer,
+        KsnColors.onSecondaryContainer,
+        KsnColors.secondary,
+      ),
       _ => (
         KsnColors.surfaceContainer,
         KsnColors.onSurfaceVariant,
@@ -262,10 +275,7 @@ class _PaymentReferenceSheetState extends State<_PaymentReferenceSheet> {
               const SizedBox(height: 8),
               Text(widget.summary, style: KsnText.labelMd),
               const SizedBox(height: 6),
-              Text(
-                widget.instructions,
-                style: KsnText.labelMd.variant,
-              ),
+              Text(widget.instructions, style: KsnText.labelMd.variant),
               const SizedBox(height: 14),
               KsnTextField(
                 label: 'Payment reference',
@@ -418,9 +428,7 @@ class _AgentActionDialogState extends State<_AgentActionDialog> {
                   label: widget.cancelLabel,
                   style: KsnButtonStyle.outlined,
                   height: 44,
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).pop(),
+                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
                 ),
               ),
               const SizedBox(width: 10),
@@ -441,8 +449,15 @@ class _AgentActionDialogState extends State<_AgentActionDialog> {
 }
 
 class AgentListingCard extends ConsumerStatefulWidget {
-  const AgentListingCard({super.key, required this.listing});
+  const AgentListingCard({
+    super.key,
+    required this.listing,
+    this.reservation,
+    this.manageActions = false,
+  });
   final Listing listing;
+  final Reservation? reservation;
+  final bool manageActions;
 
   @override
   ConsumerState<AgentListingCard> createState() => _AgentListingCardState();
@@ -470,7 +485,8 @@ class _AgentListingCardState extends ConsumerState<AgentListingCard> {
     final listing = widget.listing;
     final next = listing.status == 'active' ? 'paused' : 'active';
     _run(
-      () => ref.read(agentListingsProvider.notifier).setStatus(listing.id, next),
+      () =>
+          ref.read(agentListingsProvider.notifier).setStatus(listing.id, next),
       next == 'paused'
           ? '${listing.title} paused — off the market for now.'
           : '${listing.title} is live again.',
@@ -482,8 +498,8 @@ class _AgentListingCardState extends ConsumerState<AgentListingCard> {
     _run(
       () => ref
           .read(agentListingsProvider.notifier)
-          .setStatus(listing.id, 'active'),
-      '${listing.title} published. It is now live in the public catalog.',
+          .setStatus(listing.id, 'pending_review'),
+      '${listing.title} submitted for review.',
     );
   }
 
@@ -559,11 +575,17 @@ class _AgentListingCardState extends ConsumerState<AgentListingCard> {
     final services =
         ref.watch(agentServicesProvider).valueOrNull ??
         AgentServicesState.initial();
-    final threads = ref.watch(messagesProvider).valueOrNull ?? const <InquiryThread>[];
+    final threads =
+        ref.watch(messagesProvider).valueOrNull ?? const <InquiryThread>[];
     final visits = ref.watch(visitsProvider).valueOrNull ?? const <Viewing>[];
     final boosted = services.isListingBoosted(listing.id);
     final inquiries = listingInquiryCount(threads, listing.id);
     final visitCount = listingVisitCount(visits, listing.id, listing.agentId);
+    final activeReservation =
+        widget.reservation?.isActive == true ? widget.reservation : null;
+    final readiness = listingReadiness(listing);
+    final showReadiness =
+        widget.manageActions || activeReservation != null;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -591,7 +613,11 @@ class _AgentListingCardState extends ConsumerState<AgentListingCard> {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          AgentListingStatusBadge(status: listing.status),
+                          AgentListingStatusBadge(
+                            status: activeReservation != null
+                                ? 'reserved'
+                                : listing.status,
+                          ),
                           if (boosted)
                             const KsnPill(
                               'Boosted',
@@ -599,11 +625,18 @@ class _AgentListingCardState extends ConsumerState<AgentListingCard> {
                               fg: KsnColors.primary,
                               icon: Icons.rocket_launch_outlined,
                             ),
+                          if (activeReservation != null)
+                            const KsnPill(
+                              'Reserved · ₱20k Hold',
+                              bg: KsnColors.secondaryContainer,
+                              fg: KsnColors.onSecondaryContainer,
+                              wrapLabel: true,
+                            ),
                           Text(
                             listing.id,
-                            style: KsnText.labelSm
-                                .variant
-                                .weight(FontWeight.w700),
+                            style: KsnText.labelSm.variant.weight(
+                              FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),
@@ -624,15 +657,45 @@ class _AgentListingCardState extends ConsumerState<AgentListingCard> {
                       const SizedBox(height: 4),
                       Text(
                         listingPrice(listing),
-                        style: KsnText.titleMd
-                            .tabular
-                            .colored(KsnColors.primary),
+                        style: KsnText.titleMd.tabular.colored(
+                          KsnColors.primary,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
+            if (activeReservation != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Buyer: ${activeReservation.contactName.trim().isEmpty ? 'Buyer' : activeReservation.contactName.trim()}',
+                style: KsnText.labelMd.weight(FontWeight.w600),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '7-day hold · expires ${formatShortDate(activeReservation.holdExpiresAt)}',
+                style: KsnText.labelSm.variant,
+              ),
+            ],
+            if (showReadiness) ...[
+              const SizedBox(height: 8),
+              KsnPill(
+                activeReservation != null && readiness.percent == 100
+                    ? '${readiness.label} · Closing Docs'
+                    : readiness.label,
+                bg: readiness.percent == 100
+                    ? KsnColors.primaryContainer
+                    : KsnColors.surfaceContainer,
+                fg: readiness.percent == 100
+                    ? KsnColors.onPrimaryContainer
+                    : KsnColors.onSurfaceVariant,
+                icon: readiness.percent == 100
+                    ? Icons.verified_outlined
+                    : Icons.description_outlined,
+                wrapLabel: true,
+              ),
+            ],
             const SizedBox(height: 10),
             Row(
               children: [
@@ -666,6 +729,42 @@ class _AgentListingCardState extends ConsumerState<AgentListingCard> {
             Wrap(
               runSpacing: 6,
               children: [
+                if (widget.manageActions) ...[
+                  _action(
+                    tooltip: 'Share & QR for ${listing.title}',
+                    icon: Icons.qr_code_2,
+                    onTap: () =>
+                        context.push('/agent/flyer?lot=${listing.id}'),
+                  ),
+                  _action(
+                    tooltip: 'Analytics for ${listing.title}',
+                    icon: Icons.insights_outlined,
+                    onTap: () =>
+                        context.push('/agent/analytics?lot=${listing.id}'),
+                  ),
+                  if (activeReservation != null) ...[
+                    _action(
+                      tooltip: 'Message buyer for ${listing.title}',
+                      icon: Icons.chat_bubble_outline,
+                      onTap: () => context.push('/agent/inbox'),
+                    ),
+                    _action(
+                      tooltip: 'Track closing for ${listing.title}',
+                      icon: Icons.fact_check_outlined,
+                      highlighted: true,
+                      onTap: () => context.push(
+                        '/agent/reservations/${Uri.encodeComponent(activeReservation.reference)}/handover',
+                      ),
+                    ),
+                  ],
+                  if (listing.status != 'sold' && readiness.percent < 100)
+                    _action(
+                      tooltip: 'Complete docs for ${listing.title}',
+                      icon: Icons.upload_file_outlined,
+                      onTap: () =>
+                          context.push('/agent/post-listing?id=${listing.id}'),
+                    ),
+                ],
                 if (listing.status == 'active')
                   _action(
                     tooltip: 'Preview ${listing.title}',
@@ -701,11 +800,11 @@ class _AgentListingCardState extends ConsumerState<AgentListingCard> {
                   ),
                 if (listing.status == 'draft')
                   _action(
-                    tooltip: 'Publish ${listing.title}',
+                    tooltip: 'Submit ${listing.title} for review',
                     icon: Icons.publish_outlined,
                     onTap: _publishDraft,
                   ),
-                if (listing.status != 'sold')
+                if (listing.status == 'active' || listing.status == 'paused')
                   _action(
                     tooltip: 'Mark ${listing.title} as sold',
                     icon: Icons.verified_outlined,

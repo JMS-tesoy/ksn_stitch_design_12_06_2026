@@ -84,8 +84,11 @@ void main() {
 
     test('sorts by newest, price and area with unpriced lots last', () {
       expect(
-        applyListingFilters(listings, const ListingFilters(), ListingSort.newest)
-            .map((l) => l.id),
+        applyListingFilters(
+          listings,
+          const ListingFilters(),
+          ListingSort.newest,
+        ).map((l) => l.id),
         ['b', 'a', 'c'],
       );
       expect(
@@ -143,16 +146,16 @@ void main() {
       expect(kTimeSlots.map((s) => s.value), [
         '09:00',
         '10:30',
-        '13:00',
-        '14:30',
-        '16:00',
+        '13:30',
+        '15:00',
+        '16:30',
       ]);
       expect(kTimeSlots.map((s) => s.label), [
         '9:00 AM',
         '10:30 AM',
-        '1:00 PM',
-        '2:30 PM',
-        '4:00 PM',
+        '1:30 PM',
+        '3:00 PM',
+        '4:30 PM',
       ]);
       expect(kBookingWindowDays, 75);
     });
@@ -175,8 +178,9 @@ void main() {
 
     test('formatters match the web labels', () {
       expect(formatViewingTime('09:00'), '9:00 AM');
-      expect(formatViewingTime('13:00'), '1:00 PM');
-      expect(formatViewingTime('16:00'), '4:00 PM');
+      expect(formatViewingTime('13:30'), '1:30 PM');
+      expect(formatViewingTime('15:00'), '3:00 PM');
+      expect(formatViewingTime('16:30'), '4:30 PM');
       expect(formatViewingTime('11:15'), '11:15 AM');
       expect(formatViewingDate('2027-01-06'), 'Wed, Jan 6, 2027');
       expect(formatVisitWhen('2027-01-06', '10:30'), 'Wed, Jan 6 · 10:30 AM');

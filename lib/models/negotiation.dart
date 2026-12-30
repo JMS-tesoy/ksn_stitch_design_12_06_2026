@@ -22,6 +22,7 @@ class Offer {
     required this.buyerPhone,
     required this.createdAt,
     required this.respondedAt,
+    this.expiresAt,
     required this.history,
   });
 
@@ -32,6 +33,7 @@ class Offer {
   final String buyerName, buyerEmail, buyerPhone;
   final String createdAt;
   final String? respondedAt;
+  final String? expiresAt;
   final List<OfferEvent> history;
 
   static String _s(dynamic v) => v is String ? v : (v == null ? '' : '$v');
@@ -71,6 +73,9 @@ class Offer {
       respondedAt: row['responded_at'] is String
           ? row['responded_at'] as String
           : null,
+      expiresAt: row['expires_at'] is String
+          ? row['expires_at'] as String
+          : null,
       history: [
         for (final e in events)
           OfferEvent(
@@ -88,7 +93,36 @@ class Offer {
   bool get isAccepted => status == 'accepted';
   bool get isCountered => status == 'countered';
   bool get isSubmitted => status == 'submitted';
+
+  /// True after the buyer sends a revised offer while the advisor has not
+  /// responded yet. Status returns to `submitted` so the existing advisor
+  /// accept/counter/decline workflow keeps working.
+  bool get isCounterSent =>
+      isSubmitted &&
+      history.isNotEmpty &&
+      history.last.label.startsWith('Buyer countered');
+
+  DateTime? get expiresOn =>
+      expiresAt == null ? null : DateTime.tryParse(expiresAt!)?.toLocal();
+
+  bool isExpired({DateTime? now}) {
+    if (!isActive) return false;
+    final deadline = expiresOn;
+    if (deadline == null) return false;
+    return !(now ?? DateTime.now()).isBefore(deadline);
+  }
+
+  String? expiryLabel({DateTime? now}) {
+    final deadline = expiresOn;
+    if (deadline == null) return null;
+    final remaining = deadline.difference(now ?? DateTime.now());
+    if (remaining <= Duration.zero) return 'Expired';
+    final hours = (remaining.inSeconds / 3600).ceil();
+    return 'Expires in ${hours}h';
+  }
 }
+
+const Duration kOfferCounterWindow = Duration(hours: 48);
 
 const List<({String value, String label, String note})> kOfferTerms = [
   (value: 'cash', label: 'Cash', note: 'Full payment at closing'),
@@ -174,6 +208,23 @@ class Reservation {
     final reserved = DateTime.tryParse(reservedAt)?.toLocal();
     return reserved?.add(const Duration(days: kReservationHoldDays));
   }
+}
+
+String reservationHoldRemainingLabel(
+  Reservation reservation, {
+  DateTime? now,
+}) {
+  if (reservation.isClosed) return '';
+  final until = reservation.holdUntil;
+  if (until == null) return '';
+  final remaining = until.difference(now ?? DateTime.now());
+  if (remaining <= Duration.zero) return '';
+  final days = remaining.inDays;
+  final hours = remaining.inHours % 24;
+  if (days > 0) return '${days}d ${hours}h left';
+  if (remaining.inHours > 0) return '${remaining.inHours}h left';
+  if (remaining.inMinutes > 0) return '${remaining.inMinutes}m left';
+  return '<1m left';
 }
 
 const int kReservationFee = 20000;

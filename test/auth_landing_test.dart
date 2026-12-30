@@ -74,6 +74,61 @@ void main() {
       expect(tracker.takePendingNotices(), isEmpty);
     });
 
+    test('oauth callback codes are consumed without a landing or notice', () {
+      final tracker = AuthLandingTracker.instance;
+      expect(
+        tracker.handleDeepLink(
+          Uri.parse('ksnpropertyfinder://auth-callback/oauth?code=abc'),
+        ),
+        isTrue,
+      );
+      expect(tracker.pending, isNull);
+      expect(tracker.consumeLanding(), isNull);
+      expect(tracker.takePendingNotices(), isEmpty);
+    });
+
+    test('oauth access denied and failures become callback failures', () {
+      final tracker = AuthLandingTracker.instance;
+      expect(
+        tracker.handleDeepLink(
+          Uri.parse(
+            'ksnpropertyfinder://auth-callback/oauth?error=access_denied',
+          ),
+        ),
+        isTrue,
+      );
+      var notices = tracker.takePendingNotices();
+      expect(notices.single.oauthFailure?.issue, OAuthCallbackIssue.cancelled);
+      expect(
+        notices.single.oauthFailure?.message,
+        googleSignInCancelledMessage,
+      );
+
+      expect(
+        tracker.handleDeepLink(
+          Uri.parse(
+            'ksnpropertyfinder://auth-callback/oauth?error=server_error&error_description=provider+failed',
+          ),
+        ),
+        isTrue,
+      );
+      notices = tracker.takePendingNotices();
+      expect(notices.single.oauthFailure?.issue, OAuthCallbackIssue.failed);
+      expect(notices.single.oauthFailure?.message, googleSignInFailedMessage);
+    });
+
+    test('oauth callbacks without a code or error fail safely', () {
+      final tracker = AuthLandingTracker.instance;
+      expect(
+        tracker.handleDeepLink(
+          Uri.parse('ksnpropertyfinder://auth-callback/oauth'),
+        ),
+        isTrue,
+      );
+      final notices = tracker.takePendingNotices();
+      expect(notices.single.oauthFailure?.issue, OAuthCallbackIssue.failed);
+    });
+
     test('latest queued notice wins', () {
       final tracker = AuthLandingTracker.instance;
       tracker.handleDeepLink(

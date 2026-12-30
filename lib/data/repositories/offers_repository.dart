@@ -32,7 +32,8 @@ class OffersRepository {
         .toList();
   }
 
-  Future<Offer?> fetchByReference(String reference) async {    final c = client;
+  Future<Offer?> fetchByReference(String reference) async {
+    final c = client;
     if (c == null) return null;
     final row = await c
         .from('offers')
@@ -108,11 +109,24 @@ class OffersRepository {
     return _withEvents(Map<String, dynamic>.from(data as Map));
   }
 
-  /// Releases expired reservation holds before offers/reservations are read.
-  /// Failures are ignored so reads never fail because expiry did not run.
+  Future<Offer> buyerCounter(String reference, {required int amount}) async {
+    final c = client;
+    if (c == null) throw StateError('Supabase is not configured.');
+    final data = await c.rpc(
+      'buyer_counter_offer',
+      params: {'p_reference': reference, 'p_amount': amount},
+    );
+    return _withEvents(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Releases expired reservation holds and offer counters before offers are
+  /// read. Failures are ignored so reads never fail because expiry did not run.
   Future<void> expireStale() async {
     final c = client;
     if (c == null) return;
+    try {
+      await c.rpc('expire_stale_offers');
+    } catch (_) {}
     try {
       await c.rpc('expire_stale_reservations');
     } catch (_) {}

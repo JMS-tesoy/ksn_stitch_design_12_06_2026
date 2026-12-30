@@ -780,18 +780,19 @@ void main() {
       expect(find.text('3 parcels compared'), findsOneWidget);
       for (final label in [
         'Asking price',
-        'Price per m²',
+        'Price per sqm',
         'Lot area',
         'Property type',
-        'Verification',
-        'Access',
+        'Title status',
+        'Road & access',
         'Legal details',
-        'Payment terms',
+        'Payment options',
         'Listed on',
-        'Advisor',
+        'Agency',
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
+      expect(find.text('KSN Property Finder'), findsNWidgets(3));
       expect(find.text('Bunga coastal lot'), findsOneWidget);
       expect(find.text('Talisay ridge lot'), findsOneWidget);
       expect(find.text('Dumaguete corner lot'), findsOneWidget);

@@ -17,6 +17,8 @@ class SupabaseConfig {
   static String get recoveryRedirect =>
       '$appScheme://$appCallbackHost/recovery';
 
+  static String get oauthRedirect => '$appScheme://$appCallbackHost/oauth';
+
   static String? validate({required String url, required String anonKey}) {
     final value = url.trim();
     if (value.isEmpty) return 'SUPABASE_URL is missing.';

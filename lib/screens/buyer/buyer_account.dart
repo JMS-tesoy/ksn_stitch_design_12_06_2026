@@ -10,13 +10,15 @@ import '../../auth/auth_policy.dart';
 import '../../auth/auth_service.dart';
 import '../../auth/avatar_prep.dart';
 import '../../config/supabase_config.dart';
+import '../../data/listing_filters.dart';
 import '../../data/repositories/repo_errors.dart';
 import '../../data/repositories/viewings_repository.dart';
 import '../../data/schedule.dart';
 import '../../data/visit_invite.dart';
 import '../../models/agent_application.dart';
 import '../../models/listing.dart';
-import '../../models/models.dart';
+import '../../models/negotiation.dart';
+import '../../models/workspace.dart';
 import '../../router/navigation.dart';
 import '../../state/agent_application_providers.dart';
 import '../../state/compare_providers.dart';
@@ -26,9 +28,13 @@ import '../../state/messages_providers.dart';
 import '../../state/notifications_providers.dart';
 import '../../state/offers_providers.dart';
 import '../../state/reservations_providers.dart';
+import '../../state/search_history.dart';
 import '../../state/visits_providers.dart';
+import '../../state/workspace_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/ksn_compare.dart';
 import '../../widgets/ksn_widgets.dart';
+import 'workspace/workspace_routes.dart';
 
 /// Small lot summary row used in many account screens.
 class LotSummary extends StatelessWidget {
@@ -119,16 +125,16 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
     final savedIds = favoritesAsync.valueOrNull ?? const <String>{};
     final catalog = listingsAsync.valueOrNull ?? const <Listing>[];
     final all = catalog.where((l) => savedIds.contains(l.id)).toList();
-    final provinces = <String>[];
+    final cities = <String>[];
     for (final l in all) {
-      if (l.province.trim().isNotEmpty && !provinces.contains(l.province)) {
-        provinces.add(l.province);
+      if (l.city.trim().isNotEmpty && !cities.contains(l.city)) {
+        cities.add(l.city);
       }
     }
-    final tab = _tab.clamp(0, provinces.length);
+    final tab = _tab.clamp(0, cities.length);
     final shown = tab == 0
         ? all
-        : all.where((l) => l.province == provinces[tab - 1]).toList();
+        : all.where((l) => l.city == cities[tab - 1]).toList();
     final loading =
         (listingsAsync.isLoading && catalog.isEmpty) ||
         (favoritesAsync.isLoading && auth.isSignedIn && savedIds.isEmpty);
@@ -200,12 +206,68 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (provinces.isNotEmpty) ...[
+          KsnCard(
+            color: KsnColors.surfaceLow,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            onTap: () => context.push('/compare-lots'),
+            child: Row(
+              children: [
+                const Icon(Icons.compare_arrows, color: KsnColors.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Compare lots side-by-side', style: KsnText.titleMd),
+                      Text(
+                        'Keep up to 4 saved lots in one shortlist',
+                        style: KsnText.labelMd.variant,
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          KsnCard(
+            color: KsnColors.surfaceLow,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            onTap: () => context.push(kWorkspaceRoot),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.workspace_premium_outlined,
+                  color: KsnColors.primary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Open property decision workspace',
+                        style: KsnText.titleMd,
+                      ),
+                      Text(
+                        'Score lots, track documents and next steps',
+                        style: KsnText.labelMd.variant,
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (cities.isNotEmpty) ...[
             KsnTabBarLite(
               tabs: [
                 'All (${all.length})',
-                for (final p in provinces)
-                  '$p (${all.where((l) => l.province == p).length})',
+                for (final c in cities)
+                  '$c (${all.where((l) => l.city == c).length})',
               ],
               index: tab,
               onChanged: (i) => setState(() => _tab = i),
@@ -268,10 +330,7 @@ class _SavedLotsScreenState extends ConsumerState<SavedLotsScreen> {
                     : () => context.push('/property/$priceDropId'),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.trending_down,
-                      color: KsnColors.secondary,
-                    ),
+                    const Icon(Icons.trending_down, color: KsnColors.secondary),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -380,6 +439,26 @@ class _SavedCard extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(lot.locationLine, style: KsnText.labelMd.variant),
+                const SizedBox(height: 8),
+                GestureDetector(
+                  onTap: () => toggleCompareLot(context, ref, lot),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.compare_arrows,
+                        size: 16,
+                        color: KsnColors.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        ref.watch(compareIdsProvider).contains(lot.id)
+                            ? 'In compare'
+                            : 'Compare',
+                        style: KsnText.labelMd.colored(KsnColors.primary),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -512,7 +591,7 @@ class CompareLotsScreen extends ConsumerWidget {
         flag: 'Lowest price',
       ),
       _CompareRowSpec(
-        'Price per m²',
+        'Price per sqm',
         (l) {
           final rate = _perSqm(l);
           return rate == null ? 'Not provided' : '${php(rate)} / sqm';
@@ -528,7 +607,7 @@ class CompareLotsScreen extends ConsumerWidget {
       ),
       _CompareRowSpec('Property type', (l) => l.propertyType),
       _CompareRowSpec(
-        'Verification',
+        'Title status',
         (l) =>
             l.titleStatus ??
             (l.verificationStatus == 'needs_verification'
@@ -536,7 +615,7 @@ class CompareLotsScreen extends ConsumerWidget {
                 : 'Verification not shown'),
       ),
       _CompareRowSpec(
-        'Access',
+        'Road & access',
         (l) => l.accessibility.isNotEmpty
             ? l.accessibility.join(' · ')
             : (l.roadAccess ?? 'Not provided'),
@@ -548,12 +627,13 @@ class CompareLotsScreen extends ConsumerWidget {
             : '${l.legalDetails.first}${l.legalDetails.length > 1 ? ' (+${l.legalDetails.length - 1} more)' : ''}',
       ),
       _CompareRowSpec(
-        'Payment terms',
-        (l) =>
-            l.paymentTerms.isNotEmpty ? l.paymentTerms.join(' · ') : 'Not provided',
+        'Payment options',
+        (l) => l.paymentTerms.isNotEmpty
+            ? l.paymentTerms.join(' · ')
+            : 'Not provided',
       ),
       _CompareRowSpec('Listed on', (l) => _listedOnLabel(l.listedAt)),
-      _CompareRowSpec('Advisor', (l) => 'KSN advisory desk'),
+      _CompareRowSpec('Agency', (l) => 'KSN Property Finder'),
     ];
 
     return KsnPage(
@@ -724,7 +804,10 @@ class CompareLotsScreen extends ConsumerWidget {
             const SizedBox(height: 4),
             GestureDetector(
               onTap: () => context.push('/property/${l.id}'),
-              child: Text(l.title, style: KsnText.titleMd.copyWith(fontSize: 15)),
+              child: Text(
+                l.title,
+                style: KsnText.titleMd.copyWith(fontSize: 15),
+              ),
             ),
             const SizedBox(height: 2),
             Text('${l.city}, ${l.province}', style: KsnText.labelSm.variant),
@@ -732,8 +815,7 @@ class CompareLotsScreen extends ConsumerWidget {
             KsnButton(
               label: 'Request a visit',
               height: 40,
-              onPressed: () =>
-                  context.push('/property/${l.id}/schedule-visit'),
+              onPressed: () => context.push('/property/${l.id}/schedule-visit'),
             ),
             const SizedBox(height: 6),
             KsnButton(
@@ -1368,6 +1450,18 @@ class ProfileScreen extends ConsumerWidget {
     final activeVisits = ref.watch(activeVisitsProvider);
     final activeOffers = ref.watch(activeOffersCountProvider);
     final activeReservations = ref.watch(activeReservationsCountProvider);
+    final reservations =
+        ref.watch(reservationsProvider).valueOrNull ?? const <Reservation>[];
+    Reservation? handoverReservation;
+    for (final r in reservations) {
+      if (r.status.toLowerCase() != 'cancelled' &&
+          r.reference.trim().isNotEmpty) {
+        handoverReservation = r;
+        break;
+      }
+    }
+    final savedSearches =
+        ref.watch(searchHistoryProvider).valueOrNull?.saved ?? const [];
     final nextVisit = ref.watch(nextVisitProvider);
     final threads =
         ref.watch(messagesProvider).valueOrNull ?? const <InquiryThread>[];
@@ -1381,9 +1475,7 @@ class ProfileScreen extends ConsumerWidget {
             return '';
           }();
     final tone = ksnAvatarToneColors(profile.avatarTone);
-    final roleLabel = profile.role == UserRole.agent
-        ? (profile.isActiveAgent ? 'Agent' : 'Agent (pending)')
-        : 'Buyer';
+    final roleLabel = auth.isAgentMode ? 'Agent' : 'Buyer';
     final location = profile.location.trim().isEmpty
         ? 'Negros Island'
         : profile.location;
@@ -1394,6 +1486,16 @@ class ProfileScreen extends ConsumerWidget {
     final applicationStatus =
         ref.watch(agentApplicationProvider).valueOrNull?.status ??
         (profile.agentStatus == 'none' ? null : profile.agentStatus);
+    final workspaceEvaluations =
+        ref.watch(workspaceEvaluationsProvider).valueOrNull ??
+        const <WorkspaceEvaluation>[];
+    final workspaceChecklists =
+        ref.watch(workspaceChecklistsProvider).valueOrNull ??
+        const <WorkspaceChecklist>[];
+    final workspaceToVerify = workspaceChecklists.fold<int>(
+      0,
+      (sum, item) => sum + item.needsVerificationCount,
+    );
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -1525,10 +1627,51 @@ class ProfileScreen extends ConsumerWidget {
                   '${php(prefs.minBudget)} – ${php(prefs.maxBudget)}',
                 ),
                 _kv('Land types', typesLabel),
+                if (prefs.preferredProvince.trim().isNotEmpty)
+                  _kv('Preferred province', prefs.preferredProvince),
+                if (prefs.targetCities.isNotEmpty)
+                  _kv('Priority towns', prefs.targetCities.join(', ')),
                 _kv('Contact', contactPreferenceLabel(prefs.contactPreference)),
               ],
             ),
           ),
+          const SizedBox(height: 24),
+          Text('Decision workspace', style: KsnText.headlineSm),
+          const SizedBox(height: 8),
+          _group([
+            KsnListRow(
+              key: const ValueKey('profile-workspace-entry'),
+              icon: Icons.workspace_premium_outlined,
+              title: 'My Property Workspace',
+              subtitle: workspaceEvaluations.isEmpty
+                  ? 'Evaluate lots and compare your options'
+                  : '${workspaceEvaluations.length} evaluated · $workspaceToVerify to verify',
+              onTap: () => context.push(kWorkspaceRoot),
+            ),
+            KsnListRow(
+              key: const ValueKey('profile-evaluations-entry'),
+              icon: Icons.fact_check_outlined,
+              title: 'Property evaluations',
+              subtitle: workspaceEvaluations.isEmpty
+                  ? 'No evaluations yet'
+                  : '${workspaceEvaluations.length} propert${workspaceEvaluations.length == 1 ? 'y' : 'ies'} evaluated',
+              onTap: () => context.push(kWorkspaceEvaluations),
+            ),
+            KsnListRow(
+              key: const ValueKey('profile-evaluate-entry'),
+              icon: Icons.rate_review_outlined,
+              title: 'Evaluate a property',
+              subtitle: 'Rate a lot and record private notes',
+              onTap: () => context.push(kWorkspaceEvaluate),
+            ),
+            KsnListRow(
+              key: const ValueKey('profile-compare-entry'),
+              icon: Icons.compare_arrows,
+              title: 'Smart comparison',
+              subtitle: 'Compare up to 3 evaluated properties',
+              onTap: () => context.push(kWorkspaceCompare),
+            ),
+          ]),
           const SizedBox(height: 24),
           if (recent.isNotEmpty) ...[
             KsnSectionHeader(
@@ -1594,7 +1737,7 @@ class ProfileScreen extends ConsumerWidget {
             ),
             KsnListRow(
               icon: Icons.forum_outlined,
-              title: 'Sent inquiries',
+              title: 'Sent inquiries & offers',
               subtitle: threads.isEmpty
                   ? 'No conversations yet'
                   : '${threads.length} active thread${threads.length == 1 ? '' : 's'}${unreadReplies > 0 ? ' · $unreadReplies new' : ''}',
@@ -1616,12 +1759,24 @@ class ProfileScreen extends ConsumerWidget {
                   : '$activeReservations active hold${activeReservations == 1 ? '' : 's'}',
               onTap: () => context.push('/buyer/reservations'),
             ),
+            if (handoverReservation != null)
+              KsnListRow(
+                icon: Icons.description_outlined,
+                title: 'Reservation handover',
+                subtitle:
+                    'Continue documents for ${handoverReservation.reference}',
+                onTap: () => context.push(
+                  '/buyer/reservations/${handoverReservation!.reference}/handover',
+                ),
+              ),
             KsnListRow(
               icon: Icons.notifications_active_outlined,
               title: 'Saved search alerts',
-              subtitle: prefs.newListings
-                  ? 'New lot alerts on'
-                  : 'New lot alerts off',
+              subtitle: savedSearches.isEmpty
+                  ? (prefs.newListings
+                        ? 'New lot alerts on'
+                        : 'New lot alerts off')
+                  : '${savedSearches.length} saved search${savedSearches.length == 1 ? '' : 'es'} · ${prefs.newListings ? 'alerts on' : 'alerts off'}',
               onTap: () => context.push('/profile/settings'),
             ),
           ]),
@@ -1737,12 +1892,35 @@ class ProfileScreen extends ConsumerWidget {
   );
 }
 
-class _AdvisorApplicationCard extends StatelessWidget {
+class _AdvisorApplicationCard extends ConsumerStatefulWidget {
   const _AdvisorApplicationCard({required this.status});
   final String? status;
 
   @override
+  ConsumerState<_AdvisorApplicationCard> createState() =>
+      _AdvisorApplicationCardState();
+}
+
+class _AdvisorApplicationCardState
+    extends ConsumerState<_AdvisorApplicationCard> {
+  bool _switching = false;
+
+  Future<void> _openAgentWorkspace() async {
+    if (_switching) return;
+    setState(() => _switching = true);
+    try {
+      await ref.read(authProvider.notifier).switchPersona(kAccountTypeAgent);
+      if (mounted) context.go('/agent/dashboard');
+    } catch (error) {
+      if (mounted) showKsnToast(context, authFailureMessage(error));
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final status = widget.status;
     final meta = agentApplicationStatusMeta(status);
     final String eyebrow;
     final String heading;
@@ -1755,9 +1933,9 @@ class _AdvisorApplicationCard extends StatelessWidget {
       heading = 'Agent workspace active';
       description =
           'Manage your parcel portfolio, buyer inquiries, and visit requests.';
-      actionLabel = 'Open agent workspace';
+      actionLabel = _switching ? 'Opening…' : 'Open agent workspace';
       icon = Icons.verified_outlined;
-      onTap = () => context.go('/agent/dashboard');
+      onTap = _switching ? () {} : _openAgentWorkspace;
     } else if (status != null && meta != null) {
       eyebrow = 'Advisor application';
       heading = meta.label;
@@ -1950,6 +2128,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late bool _newListings;
   late bool _priceDrops;
   late bool _advisorNotes;
+  late String _preferredProvince;
+  late Set<String> _targetCities;
 
   bool _busy = false;
   bool _avatarBusy = false;
@@ -1974,6 +2154,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _newListings = prefs.newListings;
     _priceDrops = prefs.priceDrops;
     _advisorNotes = prefs.advisorNotes;
+    _preferredProvince = prefs.preferredProvince;
+    _targetCities = {...prefs.targetCities};
   }
 
   @override
@@ -2089,6 +2271,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           newListings: _newListings,
           priceDrops: _priceDrops,
           advisorNotes: _advisorNotes,
+          preferredProvince: _preferredProvince,
+          targetCities: kCityList.where(_targetCities.contains).toList(),
         ),
       );
       if (!mounted) return;
@@ -2307,6 +2491,42 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             ],
           ),
           const SizedBox(height: 16),
+          Text('Preferred province', style: KsnText.labelMd.variant),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final province in kProvinceList)
+                KsnChip(
+                  province,
+                  selected: _preferredProvince == province,
+                  onTap: () => setState(
+                    () => _preferredProvince = _preferredProvince == province
+                        ? ''
+                        : province,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('Target cities & towns', style: KsnText.labelMd.variant),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final city in kCityList)
+                KsnChip(
+                  city,
+                  selected: _targetCities.contains(city),
+                  onTap: () => setState(() {
+                    if (!_targetCities.remove(city)) _targetCities.add(city);
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
           Text('Preferred contact method', style: KsnText.labelMd.variant),
           const SizedBox(height: 8),
           Wrap(
@@ -2424,12 +2644,35 @@ class _SettingsAlertsScreenState extends ConsumerState<SettingsAlertsScreen> {
       );
     }
     final prefs = profile.preferences;
+    final savedSearchCount =
+        ref.watch(searchHistoryProvider).valueOrNull?.saved.length ?? 0;
     return KsnPage(
       title: 'Settings & alerts',
       onBack: () => ksnPop(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text('Appearance', style: KsnText.headlineSm),
+          const SizedBox(height: 8),
+          _group([
+            _nav(
+              'Light mode · Negros Forest',
+              'Active theme for this version',
+              () => showKsnToast(
+                context,
+                'Light mode is active. Dark mode is not available yet.',
+              ),
+            ),
+            _nav(
+              'Dusk Charcoal',
+              'Dark theme · coming soon',
+              () => showKsnToast(
+                context,
+                'Dark mode is coming soon in a future update.',
+              ),
+            ),
+          ]),
+          const SizedBox(height: 24),
           Text('Notifications & alerts', style: KsnText.headlineSm),
           const SizedBox(height: 8),
           _group([
@@ -2479,6 +2722,29 @@ class _SettingsAlertsScreenState extends ConsumerState<SettingsAlertsScreen> {
               () => context.push('/profile/edit'),
             ),
             _nav(
+              'Saved searches',
+              savedSearchCount == 0
+                  ? 'No saved searches yet'
+                  : '$savedSearchCount saved search${savedSearchCount == 1 ? '' : 'es'}',
+              () => context.push('/search'),
+            ),
+            _nav(
+              'Government ID verification',
+              'Optional buyer verification · not available in app yet',
+              () => showKsnToast(
+                context,
+                'Government ID upload is not available in the app yet.',
+              ),
+            ),
+            _nav(
+              'Two-factor SMS login',
+              'Extra sign-in protection · coming soon',
+              () => showKsnToast(
+                context,
+                'Two-factor SMS login is not available yet.',
+              ),
+            ),
+            _nav(
               'Password & account security',
               'Change password or delete your account',
               () => context.push('/profile/security'),
@@ -2497,6 +2763,11 @@ class _SettingsAlertsScreenState extends ConsumerState<SettingsAlertsScreen> {
               'Report a listing or issue',
               'Daily support · 8 AM – 6 PM PHT',
               () => showKsnToast(context, 'Support will reach out shortly'),
+            ),
+            _nav(
+              'Deactivate buyer account',
+              'Manage account closure from security settings',
+              () => context.push('/profile/security'),
             ),
           ]),
         ],
@@ -2743,6 +3014,26 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
             formatVisitWhen(v.dateKey, v.time),
             style: KsnText.labelMd.tabular,
           ),
+          if (v.localRepresentative.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.groups_outlined,
+                  size: 18,
+                  color: KsnColors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Local representative: ${v.localRepresentative.trim()}',
+                    style: KsnText.labelMd.variant,
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           if (lot != null)
             LotSummary(
@@ -2765,6 +3056,23 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(_advisoryDesk, style: KsnText.labelMd.variant),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(
+                v.isLiveVideo ? Icons.videocam_outlined : Icons.directions_walk,
+                size: 18,
+                color: KsnColors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  visitFormatLabel(v.visitFormat),
+                  style: KsnText.labelMd.variant,
+                ),
               ),
             ],
           ),
@@ -2861,7 +3169,7 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
                 onPressed: () => _addToCalendar(v, lot),
               ),
             ],
-          ] else
+          ] else ...[
             Row(
               children: [
                 Expanded(
@@ -2888,6 +3196,17 @@ class _MySiteVisitsScreenState extends ConsumerState<MySiteVisitsScreen> {
                 ),
               ],
             ),
+            if (done && lot != null) ...[
+              const SizedBox(height: 8),
+              KsnButton(
+                label: 'Send offer',
+                icon: Icons.local_offer_outlined,
+                style: KsnButtonStyle.outlined,
+                height: 44,
+                onPressed: () => context.push('/property/${lot.id}/offer'),
+              ),
+            ],
+          ],
         ],
       ),
     );
@@ -2965,6 +3284,8 @@ class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
               contactEmail: v.contactEmail,
               contactPhone: v.contactPhone,
               note: v.note,
+              visitFormat: v.visitFormat,
+              localRepresentative: v.localRepresentative,
             ),
           );
       ref.invalidate(availableSlotsProvider(v.listingId));
@@ -3247,48 +3568,120 @@ class _MyInquiriesScreenState extends ConsumerState<MyInquiriesScreen> {
     return null;
   }
 
+  bool _isReplied(InquiryThread t) {
+    final last = t.lastMessage;
+    return t.unread > 0 || (last != null && !last.fromBuyer);
+  }
+
+  String? _latestAdvisorReply(InquiryThread t) {
+    for (final message in t.messages.reversed) {
+      if (!message.fromBuyer && message.body.trim().isNotEmpty) {
+        return message.body.trim();
+      }
+    }
+    return null;
+  }
+
+  InquiryThread? _threadForListing(
+    List<InquiryThread> threads,
+    String listingId,
+  ) {
+    for (final thread in threads) {
+      if (thread.listingId == listingId) return thread;
+    }
+    return null;
+  }
+
+  int _stamp(String iso) => DateTime.tryParse(iso)?.millisecondsSinceEpoch ?? 0;
+
+  Future<void> _refresh() async {
+    await Future.wait([
+      ref.read(messagesProvider.notifier).refresh(),
+      ref.read(offersProvider.notifier).refresh(),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final async = ref.watch(messagesProvider);
+    final messagesAsync = ref.watch(messagesProvider);
+    final offersAsync = ref.watch(offersProvider);
     final catalog =
         ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
-    final threads = async.valueOrNull ?? const <InquiryThread>[];
-    final unread = threads.where((t) => t.unread > 0).toList();
-    final tab = _tab.clamp(0, 1);
-    final shown = tab == 0 ? threads : unread;
+    final threads = messagesAsync.valueOrNull ?? const <InquiryThread>[];
+    final activeOffers = (offersAsync.valueOrNull ?? const <Offer>[])
+        .where((offer) => offer.isActive)
+        .toList();
+    final replied = threads.where(_isReplied).toList();
+    final allCount = threads.length + activeOffers.length;
+    final tab = _tab.clamp(0, 2);
+
+    final entries = <({int kind, int index, int stamp})>[
+      for (var i = 0; i < threads.length; i++)
+        if (tab != 2 && (tab == 0 || _isReplied(threads[i])))
+          (kind: 0, index: i, stamp: _stamp(threads[i].lastMessageAt)),
+      for (var i = 0; i < activeOffers.length; i++)
+        if (tab == 0 || tab == 2)
+          (
+            kind: 1,
+            index: i,
+            stamp: _stamp(
+              activeOffers[i].respondedAt ?? activeOffers[i].createdAt,
+            ),
+          ),
+    ]..sort((a, b) => b.stamp.compareTo(a.stamp));
+
+    final loading =
+        messagesAsync.isLoading &&
+        offersAsync.isLoading &&
+        threads.isEmpty &&
+        activeOffers.isEmpty;
+    final hasError =
+        (messagesAsync.hasError || offersAsync.hasError) &&
+        threads.isEmpty &&
+        activeOffers.isEmpty;
 
     Widget body;
-    if (async.isLoading && threads.isEmpty) {
+    if (loading) {
       body = const Padding(
         padding: EdgeInsets.symmetric(vertical: 48),
         child: KsnLoading(label: 'Loading inquiries…'),
       );
-    } else if (async.hasError && threads.isEmpty) {
+    } else if (hasError) {
       body = Padding(
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: KsnErrorView(
           message: repositoryErrorMessage(
-            async.error,
+            messagesAsync.error ?? offersAsync.error,
             'Unable to load your inquiries. Check your connection and try again.',
           ),
-          onRetry: () => ref.read(messagesProvider.notifier).refresh(),
+          onRetry: _refresh,
         ),
       );
-    } else if (shown.isEmpty) {
+    } else if (entries.isEmpty) {
       body = Padding(
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: KsnEmptyView(
-          message: tab == 0
-              ? 'No inquiries yet. Message the advisory desk from any listing.'
-              : 'No unread replies right now.',
+          message: switch (tab) {
+            0 =>
+              'No inquiries or active offers yet. Message the advisory desk from any listing.',
+            1 => 'No advisor replies yet.',
+            _ => 'No active offers. Open any parcel and choose Make an offer.',
+          },
           icon: Icons.forum_outlined,
         ),
       );
     } else {
       body = Column(
         children: [
-          for (final t in shown) ...[
-            _card(t, _listingFor(catalog, t.listingId)),
+          for (final entry in entries) ...[
+            if (entry.kind == 0)
+              _threadCard(threads[entry.index], catalog)
+            else
+              _offerCard(
+                activeOffers[entry.index],
+                _listingFor(catalog, activeOffers[entry.index].listingId),
+                threads,
+              ),
             const SizedBox(height: 16),
           ],
         ],
@@ -3297,14 +3690,16 @@ class _MyInquiriesScreenState extends ConsumerState<MyInquiriesScreen> {
 
     return KsnPage(
       title: 'Inquiries & offers',
-      subtitle: threads.isEmpty
-          ? null
-          : '${threads.length} conversation${threads.length == 1 ? '' : 's'}',
+      trailing: allCount == 0 ? null : KsnPill('$allCount active'),
       onBack: () => ksnPop(context),
       child: Column(
         children: [
           KsnTabBarLite(
-            tabs: ['All (${threads.length})', 'Unread (${unread.length})'],
+            tabs: [
+              'All ($allCount)',
+              'Replied (${replied.length})',
+              'Offers (${activeOffers.length})',
+            ],
             index: tab,
             onChanged: (i) => setState(() => _tab = i),
           ),
@@ -3315,27 +3710,36 @@ class _MyInquiriesScreenState extends ConsumerState<MyInquiriesScreen> {
     );
   }
 
-  Widget _card(InquiryThread t, Listing? lot) {
-    final last = t.lastMessage;
+  Widget _threadCard(InquiryThread t, List<Listing> catalog) {
+    final lot = _listingFor(catalog, t.listingId);
+    final replied = _isReplied(t);
+    final reply = _latestAdvisorReply(t);
     return KsnCard(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              t.unread > 0
-                  ? KsnPill(
-                      '${t.unread} new repl${t.unread == 1 ? 'y' : 'ies'}',
-                    )
-                  : KsnPill(
-                      'Sent',
-                      bg: KsnColors.surfaceContainer,
-                      fg: KsnColors.onSurfaceVariant,
-                    ),
-              const Spacer(),
-              Text(
-                relativeTimeLabel(t.lastMessageAt),
-                style: KsnText.labelSm.variant,
+              Flexible(
+                child: replied
+                    ? KsnPill('Agent Replied', wrapLabel: true)
+                    : KsnPill(
+                        'Sent',
+                        bg: KsnColors.surfaceContainer,
+                        fg: KsnColors.onSurfaceVariant,
+                        wrapLabel: true,
+                      ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  relativeTimeLabel(t.lastMessageAt),
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KsnText.labelSm.variant,
+                ),
               ),
             ],
           ),
@@ -3350,44 +3754,165 @@ class _MyInquiriesScreenState extends ConsumerState<MyInquiriesScreen> {
               'This listing is no longer available.',
               style: KsnText.labelMd.variant,
             ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
+          Text(_advisoryDesk, style: KsnText.labelSm.variant),
+          if (reply != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: KsnColors.surfaceLow,
+                borderRadius: BorderRadius.circular(KsnRadius.md),
+                border: Border.all(
+                  color: KsnColors.outlineVariant.withValues(alpha: .6),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Latest reply',
+                    style: KsnText.labelSm.colored(KsnColors.primary),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '“$reply”',
+                    style: KsnText.bodyMd.variant,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (!replied)
+            KsnButton(
+              label: 'Follow up in chat',
+              style: KsnButtonStyle.outlined,
+              height: 44,
+              onPressed: () => context.push('/messages?thread=${t.id}'),
+            )
+          else if (lot == null)
+            KsnButton(
+              label: 'Chat',
+              style: KsnButtonStyle.outlined,
+              height: 44,
+              onPressed: () => context.push('/messages?thread=${t.id}'),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: KsnButton(
+                    label: 'Chat',
+                    style: KsnButtonStyle.outlined,
+                    height: 44,
+                    onPressed: () => context.push('/messages?thread=${t.id}'),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: KsnButton(
+                    label: 'Visit',
+                    style: KsnButtonStyle.tonal,
+                    height: 44,
+                    onPressed: () =>
+                        context.push('/property/${lot.id}/schedule-visit'),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: KsnButton(
+                    label: 'Reserve',
+                    height: 44,
+                    onPressed: () =>
+                        context.push('/property/${lot.id}/reserve'),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _offerCard(Offer offer, Listing? lot, List<InquiryThread> threads) {
+    final countered = offer.isCountered && offer.counterAmount != null;
+    final badge = countered
+        ? (offer.isExpired() ? 'Counter Expired' : 'Counter Received')
+        : offer.isCounterSent
+        ? 'Counter Sent'
+        : 'Offer Pending';
+    final label = countered
+        ? 'Seller counter'
+        : offer.isCounterSent
+        ? 'Your revised offer'
+        : 'Your offer (Negotiable)';
+    final amount = countered ? offer.counterAmount! : offer.amount;
+    return KsnCard(
+      onTap: () => context.push('/buyer/offers/${offer.reference}'),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(
             children: [
-              const Icon(
-                Icons.support_agent,
-                size: 18,
-                color: KsnColors.onSurfaceVariant,
+              Flexible(
+                child: countered
+                    ? KsnPill(badge, wrapLabel: true)
+                    : KsnPill.sand(badge),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(_advisoryDesk, style: KsnText.labelMd.variant),
+                child: Text(
+                  relativeTimeLabel(offer.respondedAt ?? offer.createdAt),
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KsnText.labelSm.variant,
+                ),
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          if (lot != null)
+            LotSummary(
+              lot: lot,
+              onTap: () => context.push('/property/${lot.id}'),
+            )
+          else
+            Text(
+              'This listing is no longer available.',
+              style: KsnText.labelMd.variant,
+            ),
+          const SizedBox(height: 6),
+          Text(_advisoryDesk, style: KsnText.labelSm.variant),
           const SizedBox(height: 10),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: KsnColors.surfaceLow,
+              color: KsnColors.secondaryContainer.withValues(alpha: .4),
               borderRadius: BorderRadius.circular(KsnRadius.md),
+              border: Border.all(
+                color: KsnColors.warmSand.withValues(alpha: .7),
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  last == null
-                      ? 'Latest message'
-                      : last.fromBuyer
-                      ? 'You'
-                      : _advisoryDesk,
-                  style: KsnText.labelSm.variant,
-                ),
-                Text(
-                  last?.body ?? 'No messages yet',
-                  style: KsnText.bodyMd,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
+                Expanded(child: Text(label, style: KsnText.labelMd)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      php(amount),
+                      style: KsnText.titleMd.colored(KsnColors.primary).tabular,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -3397,23 +3922,28 @@ class _MyInquiriesScreenState extends ConsumerState<MyInquiriesScreen> {
             children: [
               Expanded(
                 child: KsnButton(
-                  label: 'Open chat',
+                  label: 'Message agent',
+                  style: KsnButtonStyle.tonal,
                   height: 44,
-                  onPressed: () => context.push('/messages?thread=${t.id}'),
+                  onPressed: () {
+                    final thread = _threadForListing(threads, offer.listingId);
+                    context.push(
+                      thread == null
+                          ? '/messages'
+                          : '/messages?thread=${thread.id}',
+                    );
+                  },
                 ),
               ),
-              if (lot != null) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: KsnButton(
-                    label: 'Schedule visit',
-                    style: KsnButtonStyle.outlined,
-                    height: 44,
-                    onPressed: () =>
-                        context.push('/property/${lot.id}/schedule-visit'),
-                  ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: KsnButton(
+                  label: 'Review counter',
+                  height: 44,
+                  onPressed: () =>
+                      context.push('/buyer/offers/${offer.reference}'),
                 ),
-              ],
+              ),
             ],
           ),
         ],
@@ -3435,7 +3965,7 @@ class _BuyingGuideScreenState extends State<BuyingGuideScreen> {
   static const _steps = [
     (
       '1. Verify Certified True Copy (TCT / OCT)',
-      'Confirm the title number at the Bacolod, Silay, or Dumaguete Registry of Deeds has no liens or mortgages.',
+      'Confirm the title number at the Dumaguete or Bacolod Registry of Deeds has no liens or mortgages.',
     ),
     (
       '2. Check Tax Declaration & RPT receipts',
@@ -3488,9 +4018,10 @@ class _BuyingGuideScreenState extends State<BuyingGuideScreen> {
         ),
         const SizedBox(height: 24),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text('Buyer checklist', style: KsnText.headlineSm),
+            Expanded(child: Text('Buyer checklist', style: KsnText.headlineSm)),
+            const SizedBox(width: 8),
             Text(
               '${_checked.length} of 4 checked',
               style: KsnText.labelMd.variant,
@@ -3536,7 +4067,7 @@ class _BuyingGuideScreenState extends State<BuyingGuideScreen> {
         ],
         const SizedBox(height: 12),
         Text(
-          'Sample buyer closing costs (₱2.8M lot)',
+          'Sample buyer closing costs (₱2.7M Dauin lot)',
           style: KsnText.headlineSm,
         ),
         const SizedBox(height: 12),
@@ -3544,17 +4075,17 @@ class _BuyingGuideScreenState extends State<BuyingGuideScreen> {
           color: KsnColors.surfaceLow,
           child: Column(
             children: [
-              _cost('Documentary Stamp (1.5%)', '₱42,000'),
+              _cost('Documentary Stamp (1.5%)', '₱40,500'),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 10),
                 child: KsnDivider(),
               ),
-              _cost('Transfer Tax (~0.5%–0.75%)', '₱14,000 – ₱21,000'),
+              _cost('Transfer Tax (~0.5%–0.75%)', '₱13,500 – ₱20,250'),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 10),
                 child: KsnDivider(),
               ),
-              _cost('Registry & Notarial', '~₱28,000'),
+              _cost('Registry & Notarial', '~₱27,000'),
             ],
           ),
         ),

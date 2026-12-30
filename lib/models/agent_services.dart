@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../auth/auth_models.dart';
 import '../data/schedule.dart';
 import 'listing.dart';
 import 'negotiation.dart';
@@ -224,6 +225,69 @@ Map<String, int> leadStatusCounts(List<AgentLead> leads) {
   return counts;
 }
 
+const int kLeadFollowUpHours = 48;
+
+DateTime? _leadActivityStamp(AgentLead lead) =>
+    DateTime.tryParse(lead.lastTouchAt ?? lead.createdAt)?.toLocal();
+
+/// Whether an open lead has gone at least 48 hours without a recorded touch.
+bool leadNeedsFollowUp(AgentLead lead, {DateTime? now}) {
+  if (lead.status == 'closed') return false;
+  final stamp = _leadActivityStamp(lead);
+  if (stamp == null) return false;
+  final current = now ?? DateTime.now();
+  return current.difference(stamp) >= const Duration(hours: kLeadFollowUpHours);
+}
+
+/// Leads waiting 48h+ for follow-up, oldest first.
+List<AgentLead> leadFollowUpQueue(Iterable<AgentLead> leads, {DateTime? now}) {
+  final queue = [
+    for (final lead in leads)
+      if (leadNeedsFollowUp(lead, now: now)) lead,
+  ];
+  queue.sort((a, b) {
+    final sa = _leadActivityStamp(a) ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final sb = _leadActivityStamp(b) ?? DateTime.fromMillisecondsSinceEpoch(0);
+    return sa.compareTo(sb);
+  });
+  return queue;
+}
+
+typedef ListingReadiness = ({int percent, String label, List<String> missing});
+
+/// Document and verification readiness shown on agent listing cards.
+ListingReadiness listingReadiness(Listing listing) {
+  final missing = <String>[];
+  final detail = <String>[];
+  if (!listing.documents.containsKey('tct')) {
+    missing.add('tct');
+    detail.add('Pending TCT PDF');
+  }
+  if (!listing.documents.containsKey('rpt')) {
+    missing.add('rpt');
+    detail.add('Add ${DateTime.now().year} RPT');
+  }
+  if (!listing.roadRightOfWayVerified) {
+    missing.add('road_access');
+    detail.add('Add road right-of-way');
+  }
+  if (!listing.floodFreeElevated) {
+    missing.add('flood_free');
+    detail.add('Add flood-free check');
+  }
+  const total = 4;
+  final ready = total - missing.length;
+  final percent = (ready * 100 / total).round();
+  if (missing.isEmpty) {
+    return (percent: 100, label: '100% Verified Ready', missing: missing);
+  }
+  return (
+    percent: percent,
+    label: '$percent% Ready · ${detail.first}',
+    missing: missing,
+  );
+}
+
 class AgentVerificationFile {
   const AgentVerificationFile({
     required this.name,
@@ -264,7 +328,12 @@ class AgentVerification {
 
   factory AgentVerification.initial() => const AgentVerification(
     status: 'action_required',
-    documents: {'identity': false, 'license': false, 'authority': false},
+    documents: {
+      'identity': false,
+      'license': false,
+      'authority': false,
+      'tax_dec': false,
+    },
   );
 
   factory AgentVerification.fromRow(
@@ -285,6 +354,7 @@ class AgentVerification {
         'identity': row['doc_identity'] == true,
         'license': row['doc_license'] == true,
         'authority': row['doc_authority'] == true,
+        'tax_dec': row['doc_tax_dec'] == true,
       },
       files: files,
       submittedAt: stamp(row['submitted_at']),
@@ -302,27 +372,64 @@ const String kVerificationBucket = 'verification-docs';
 const int kVerificationDocMaxBytes = 5 * 1024 * 1024;
 const String kVerificationDocHint = 'JPEG, PNG, WebP, or PDF, up to 5 MB.';
 
-const List<({String id, String label, String description})> kVerificationDocs =
-    [
-      (
-        id: 'identity',
-        label: 'Government ID',
-        description:
-            'A clear copy of your passport, driver’s licence, UMID, or PRC ID.',
-      ),
-      (
-        id: 'license',
-        label: 'PRC broker licence',
-        description:
-            'Current real estate broker licence, if you practise under a PRC licence.',
-      ),
-      (
-        id: 'authority',
-        label: 'Seller authority',
-        description:
-            'Signed authority to sell, or proof you own the parcel you are listing.',
-      ),
-    ];
+typedef VerificationDocSpec = ({
+  String id,
+  String label,
+  String description,
+});
+
+/// Required verification documents for advisors (broker / salesperson) and the
+/// legacy default when no seller type has been chosen yet.
+const List<VerificationDocSpec> kVerificationDocs = [
+  (
+    id: 'identity',
+    label: 'Government ID',
+    description:
+        'A clear copy of your passport, driver’s licence, UMID, or PRC ID.',
+  ),
+  (
+    id: 'license',
+    label: 'PRC broker licence',
+    description:
+        'Current real estate broker licence, if you practise under a PRC licence.',
+  ),
+  (
+    id: 'authority',
+    label: 'Seller authority',
+    description:
+        'Signed authority to sell, or proof you own the parcel you are listing.',
+  ),
+];
+
+/// Direct owners verify with a government ID and the lot’s title instead of a
+/// PRC licence. The title is stored in the existing authority slot.
+const List<VerificationDocSpec> kOwnerVerificationDocs = [
+  (
+    id: 'identity',
+    label: 'Government ID',
+    description:
+        'A clear copy of your PhilSys ID, passport, driver’s licence, or UMID.',
+  ),
+  (
+    id: 'authority',
+    label: 'Transfer Certificate of Title (TCT)',
+    description:
+        'Title for the lot you own. Required per lot to earn the Verified badge.',
+  ),
+];
+
+const List<VerificationDocSpec> kOptionalVerificationDocs = [
+  (
+    id: 'tax_dec',
+    label: 'Latest Tax Declaration / RPT',
+    description: 'Optional proof of tax standing. Clear photo or PDF.',
+  ),
+];
+
+List<VerificationDocSpec> verificationDocsForSellerType(String sellerType) =>
+    sellerType == kSellerTypeOwner
+    ? kOwnerVerificationDocs
+    : kVerificationDocs;
 
 const Map<String, ({String label, String note})> kVerificationStatusMeta = {
   'action_required': (
@@ -352,14 +459,23 @@ class BillingPlan {
   });
 
   final String id, name, tagline;
-  final int priceMonthly, listingLimit;
+  final int priceMonthly;
+  /// `-1` means unlimited live listings.
+  final int listingLimit;
   final List<String> features;
+
+  bool get isUnlimited => listingLimit < 0;
+
+  bool allowsLiveCount(int count) => isUnlimited || count <= listingLimit;
+
+  String get listingLimitLabel =>
+      isUnlimited ? 'Unlimited' : '$listingLimit';
 }
 
 const List<BillingPlan> kBillingPlans = [
   BillingPlan(
     id: 'starter',
-    name: 'Starter',
+    name: 'Free',
     tagline: 'For a small, focused portfolio.',
     priceMonthly: 0,
     listingLimit: 3,
@@ -373,24 +489,12 @@ const List<BillingPlan> kBillingPlans = [
     id: 'pro',
     name: 'Pro',
     tagline: 'For active independent advisors.',
-    priceMonthly: 1499,
-    listingLimit: 15,
+    priceMonthly: 499,
+    listingLimit: -1,
     features: [
-      'Up to 15 live listings',
-      'Priority listing review',
-      'Lead inbox & visit tracker',
-    ],
-  ),
-  BillingPlan(
-    id: 'brokerage',
-    name: 'Brokerage',
-    tagline: 'For teams and multi-agent offices.',
-    priceMonthly: 3999,
-    listingLimit: 60,
-    features: [
-      'Up to 60 live listings',
-      'Team lead routing',
-      'Priority advisor support',
+      'Unlimited active lot listings',
+      '20% off Featured listing boosts',
+      'Priority PRC Verified badge in search',
     ],
   ),
 ];
@@ -399,7 +503,7 @@ BillingPlan planById(String id) {
   for (final plan in kBillingPlans) {
     if (plan.id == id) return plan;
   }
-  return kBillingPlans[1];
+  return kBillingPlans.first;
 }
 
 int planPrice(BillingPlan plan, String cycle) =>
@@ -540,36 +644,43 @@ class BoostPackage {
     required this.price,
     required this.tagline,
     required this.placement,
+    this.badge = '',
+    this.estimatedReach = '',
   });
 
   final String id, name, tagline, placement;
   final int days, price;
+  final String badge, estimatedReach;
 }
 
 const List<BoostPackage> kBoostPackages = [
   BoostPackage(
     id: 'spotlight',
-    name: 'Spotlight',
-    days: 3,
-    price: 499,
-    tagline: 'A short push for a new listing.',
-    placement: 'Highlighted card · 3 days',
+    name: '7-Day Spotlight',
+    days: 7,
+    price: 299,
+    tagline: 'Top of Bacong & Dauin search',
+    placement: 'Top of Bacong & Dauin search · ~1,500 views',
+    estimatedReach: '3x views (~1,500 buyers)',
   ),
   BoostPackage(
     id: 'featured',
-    name: 'Featured',
-    days: 7,
-    price: 1199,
-    tagline: 'A full week near the front of results.',
-    placement: 'Featured placement · 7 days',
+    name: '14-Day Featured',
+    days: 14,
+    price: 549,
+    tagline: 'Home carousel + Map pin',
+    placement: 'Home carousel + Map pin · ~3,200 views',
+    badge: 'Popular',
+    estimatedReach: '4x views (~3,200 buyers)',
   ),
   BoostPackage(
     id: 'top',
-    name: 'Top of search',
-    days: 14,
-    price: 2499,
-    tagline: 'Two weeks at the top of matching searches.',
-    placement: 'Top placement · 14 days',
+    name: '30-Day Negros Wide',
+    days: 30,
+    price: 990,
+    tagline: 'All Negros feeds + push alert',
+    placement: 'All Negros feeds + push alert · ~6,500 views',
+    estimatedReach: '6x views (~6,500 buyers)',
   ),
 ];
 
@@ -578,6 +689,20 @@ BoostPackage boostPackageById(String id) {
     if (item.id == id) return item;
   }
   return kBoostPackages[0];
+}
+
+/// Manual payment channels offered on the boost payment sheet.
+const List<({String value, String label})> kBoostPaymentOptions = [
+  (value: 'gcash', label: 'GCash'),
+  (value: 'maya', label: 'Maya'),
+  (value: 'card', label: 'Card'),
+];
+
+String boostPaymentLabel(String value) {
+  for (final option in kBoostPaymentOptions) {
+    if (option.value == value) return option.label;
+  }
+  return 'GCash';
 }
 
 class AgentBoost {
@@ -682,6 +807,7 @@ class AgentServicesState {
     required this.invoices,
     required this.boosts,
     this.boostRequests = const [],
+    this.sellerType = '',
   });
 
   static const Object _unset = Object();
@@ -692,17 +818,20 @@ class AgentServicesState {
   final List<AgentBillingInvoice> invoices;
   final List<AgentBoost> boosts;
   final List<AgentBoostRequest> boostRequests;
+  final String sellerType;
 
-  factory AgentServicesState.initial() => AgentServicesState(
-    verification: AgentVerification.initial(),
-    planId: 'starter',
-    cycle: 'monthly',
-    renewalOn: toDateKey(addDays(DateTime.now(), 15)),
-    paymentMethod: null,
-    invoices: const [],
-    boosts: const [],
-    boostRequests: const [],
-  );
+  factory AgentServicesState.initial({String sellerType = ''}) =>
+      AgentServicesState(
+        verification: AgentVerification.initial(),
+        planId: 'starter',
+        cycle: 'monthly',
+        renewalOn: toDateKey(addDays(DateTime.now(), 15)),
+        paymentMethod: null,
+        invoices: const [],
+        boosts: const [],
+        boostRequests: const [],
+        sellerType: sellerType,
+      );
 
   AgentServicesState copyWith({
     AgentVerification? verification,
@@ -713,6 +842,7 @@ class AgentServicesState {
     List<AgentBillingInvoice>? invoices,
     List<AgentBoost>? boosts,
     List<AgentBoostRequest>? boostRequests,
+    String? sellerType,
   }) {
     return AgentServicesState(
       verification: verification ?? this.verification,
@@ -725,13 +855,17 @@ class AgentServicesState {
       invoices: invoices ?? this.invoices,
       boosts: boosts ?? this.boosts,
       boostRequests: boostRequests ?? this.boostRequests,
+      sellerType: sellerType ?? this.sellerType,
     );
   }
 
   BillingPlan get plan => planById(planId);
 
+  List<VerificationDocSpec> get requiredDocs =>
+      verificationDocsForSellerType(sellerType);
+
   int get missingDocCount =>
-      kVerificationDocs.where((doc) => !verification.hasFile(doc.id)).length;
+      requiredDocs.where((doc) => !verification.hasFile(doc.id)).length;
 
   Set<String> get boostedListingIds => {
     for (final boost in boosts)

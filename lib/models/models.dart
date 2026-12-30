@@ -4,7 +4,11 @@ enum Zoning { agricultural, residential, coastal, commercial }
 
 enum TitleStatus { clean, titled, taxDec }
 
-enum MapStyle { terrain, minimal }
+enum MapStyle { terrain, satellite, street, minimal }
+
+enum MapLayer { lotBoundaries }
+
+enum MapAreaScope { visibleMap, radius5Km, radius15Km, negros }
 
 enum PinDisplay { price, cluster }
 
@@ -90,15 +94,27 @@ class MapFilterState {
   const MapFilterState({
     this.mapStyle = MapStyle.terrain,
     this.pinDisplay = PinDisplay.price,
+    this.layers = const {},
+    this.areaScope = MapAreaScope.negros,
   });
   final MapStyle mapStyle;
   final PinDisplay pinDisplay;
+  final Set<MapLayer> layers;
+  final MapAreaScope areaScope;
 
-  MapFilterState copyWith({MapStyle? mapStyle, PinDisplay? pinDisplay}) =>
-      MapFilterState(
-        mapStyle: mapStyle ?? this.mapStyle,
-        pinDisplay: pinDisplay ?? this.pinDisplay,
-      );
+  bool get showLotBoundaries => layers.contains(MapLayer.lotBoundaries);
+
+  MapFilterState copyWith({
+    MapStyle? mapStyle,
+    PinDisplay? pinDisplay,
+    Set<MapLayer>? layers,
+    MapAreaScope? areaScope,
+  }) => MapFilterState(
+    mapStyle: mapStyle ?? this.mapStyle,
+    pinDisplay: pinDisplay ?? this.pinDisplay,
+    layers: layers ?? this.layers,
+    areaScope: areaScope ?? this.areaScope,
+  );
 }
 
 class Inquiry {

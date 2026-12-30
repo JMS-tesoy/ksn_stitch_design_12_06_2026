@@ -107,6 +107,67 @@ void main() {
       expect(offer.isAccepted, isFalse);
     });
 
+    test('Offer parses counter expiry and detects buyer counter revisions', () {
+      final deadline = DateTime.utc(2026, 12, 24, 12);
+      final countered = Offer.fromRow({
+        'id': 'o1',
+        'reference': 'KSN-O-1',
+        'listing_id': 'KSN01',
+        'amount': '2300000',
+        'status': 'countered',
+        'counter_amount': '2600000',
+        'expires_at': '2026-12-24T12:00:00Z',
+        'offer_events': [
+          {'id': 1, 'at': '2026-12-22T01:00:00Z', 'label': 'Offer submitted'},
+          {
+            'id': 2,
+            'at': '2026-12-22T02:00:00Z',
+            'label': 'Advisor countered at ₱2,600,000',
+          },
+        ],
+      });
+      expect(countered.expiresOn, deadline.toLocal());
+      expect(
+        countered.isExpired(
+          now: deadline.toLocal().subtract(const Duration(hours: 1)),
+        ),
+        isFalse,
+      );
+      expect(
+        countered.expiryLabel(
+          now: deadline.toLocal().subtract(const Duration(hours: 1)),
+        ),
+        'Expires in 1h',
+      );
+      expect(countered.isExpired(now: deadline.toLocal()), isTrue);
+      expect(countered.expiryLabel(now: deadline.toLocal()), 'Expired');
+
+      final revised = Offer.fromRow({
+        'id': 'o1',
+        'reference': 'KSN-O-1',
+        'listing_id': 'KSN01',
+        'amount': '2450000',
+        'status': 'submitted',
+        'offer_events': [
+          {'id': 1, 'at': '2026-12-22T01:00:00Z', 'label': 'Offer submitted'},
+          {
+            'id': 2,
+            'at': '2026-12-22T02:00:00Z',
+            'label': 'Advisor countered at ₱2,600,000',
+          },
+          {
+            'id': 3,
+            'at': '2026-12-22T03:00:00Z',
+            'label': 'Buyer countered at ₱2450000',
+          },
+        ],
+      });
+      expect(revised.isCounterSent, isTrue);
+      expect(revised.expiresAt, isNull);
+      expect(revised.expiryLabel(), isNull);
+      expect(countered.isCounterSent, isFalse);
+    });
+
     test('Reservation.fromRow parses fields and computes hold window', () {
       final row = Reservation.fromRow({
         'id': 'r1',
@@ -200,6 +261,14 @@ void main() {
       expect(
         offerErrorMessage(StateError('INVALID_COUNTER')),
         'Enter a counteroffer at or above the buyer’s offer and no more than 120% of the asking price.',
+      );
+      expect(
+        offerErrorMessage(StateError('INVALID_REVISION')),
+        'Enter a revised offer at or above your current offer and no more than the seller’s counter.',
+      );
+      expect(
+        offerErrorMessage(StateError('OFFER_EXPIRED')),
+        'This counteroffer has expired. Make a new offer to continue.',
       );
       expect(
         offerErrorMessage(StateError('INVALID_MESSAGE')),
@@ -363,6 +432,48 @@ void main() {
       expect(s.offers.log, ['respond:KSN-O-1:false']);
       expect(s.container.read(activeOffersCountProvider), 0);
     });
+
+    test(
+      'buyer can counter an advisor counteroffer and errors map cleanly',
+      () async {
+        final s = await _setup(
+          offers: [
+            testOffer(
+              reference: 'KSN-O-1',
+              status: 'countered',
+              counterAmount: 2600000,
+            ),
+          ],
+        );
+        await s.container.read(offersProvider.future);
+        final notifier = s.container.read(offersProvider.notifier);
+
+        final revised = await notifier.counter('KSN-O-1', amount: 2450000);
+        expect(revised.amount, 2450000);
+        expect(revised.status, 'submitted');
+        expect(revised.counterAmount, isNull);
+        expect(revised.isCounterSent, isTrue);
+        expect(revised.expiresAt, isNull);
+        expect(s.offers.log, contains('counter:KSN-O-1:2450000'));
+        expect(
+          s.container.read(offerByReferenceProvider('KSN-O-1'))?.amount,
+          2450000,
+        );
+        expect(s.container.read(activeOffersCountProvider), 1);
+
+        s.offers.buyerCounterError = StateError('OFFER_EXPIRED');
+        await expectLater(
+          notifier.counter('KSN-O-1', amount: 2400000),
+          throwsA(
+            isA<KsnActionException>().having(
+              (e) => e.message,
+              'message',
+              'This counteroffer has expired. Make a new offer to continue.',
+            ),
+          ),
+        );
+      },
+    );
 
     test('maps repository failures to KsnActionException', () async {
       final s = await _setup();

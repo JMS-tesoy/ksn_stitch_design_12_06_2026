@@ -10,6 +10,7 @@ import '../../router/navigation.dart';
 import '../../state/agent_leads_providers.dart';
 import '../../state/agent_listings_providers.dart';
 import '../../state/listings_providers.dart';
+import '../../state/reservations_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ksn_widgets.dart';
 import '../buyer/negotiation_common.dart';
@@ -166,6 +167,19 @@ class _AgentOffersScreenState extends ConsumerState<AgentOffersScreen> {
         ref.watch(agentListingsProvider).valueOrNull ?? const <Listing>[];
     final catalog =
         ref.watch(listingsProvider).valueOrNull ?? const <Listing>[];
+    final reservations =
+        ref.watch(agentReservationsProvider).valueOrNull ??
+        const <Reservation>[];
+
+    String closingRoute(Offer offer) {
+      for (final reservation in reservations) {
+        if (reservation.listingId == offer.listingId &&
+            reservation.isActive) {
+          return '/agent/reservations/${Uri.encodeComponent(reservation.reference)}/handover';
+        }
+      }
+      return '/agent/reservations';
+    }
 
     return KsnPage(
       title: 'Offers',
@@ -301,6 +315,9 @@ class _AgentOffersScreenState extends ConsumerState<AgentOffersScreen> {
                   onOpenListing: () => context.push('/property/${offer.listingId}'),
                   onCopyEmail: () => _copy(offer.buyerEmail, 'Email for ${offer.buyerName}'),
                   onCopyPhone: () => _copy(offer.buyerPhone, 'Phone for ${offer.buyerName}'),
+                  onTrackClosing: offer.isAccepted
+                      ? () => context.push(closingRoute(offer))
+                      : null,
                 ),
               ),
           const SizedBox(height: 8),
@@ -372,12 +389,14 @@ class _OfferCard extends StatelessWidget {
     required this.onOpenListing,
     required this.onCopyEmail,
     required this.onCopyPhone,
+    required this.onTrackClosing,
   });
 
   final Offer offer;
   final Listing? listing;
   final VoidCallback? onAccept, onCounter, onDecline, onOpenListing;
   final VoidCallback onCopyEmail, onCopyPhone;
+  final VoidCallback? onTrackClosing;
 
   Widget _contactLine({
     required IconData icon,
@@ -558,12 +577,27 @@ class _OfferCard extends StatelessWidget {
             ),
           ] else if (offer.isAccepted) ...[
             const SizedBox(height: 8),
-            KsnButton(
-              label: 'Release',
-              icon: Icons.lock_open_outlined,
-              style: KsnButtonStyle.outlined,
-              height: 44,
-              onPressed: onDecline,
+            Row(
+              children: [
+                Expanded(
+                  child: KsnButton(
+                    label: 'Track closing',
+                    icon: Icons.handshake_outlined,
+                    height: 44,
+                    onPressed: onTrackClosing,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: KsnButton(
+                    label: 'Release',
+                    icon: Icons.lock_open_outlined,
+                    style: KsnButtonStyle.outlined,
+                    height: 44,
+                    onPressed: onDecline,
+                  ),
+                ),
+              ],
             ),
           ],
         ],
